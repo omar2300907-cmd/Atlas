@@ -53,7 +53,7 @@ jobs:
           echo "release_id=$INPUT_RELEASE_ID" >> "$GITHUB_OUTPUT"
 
       - name: Redeploy Azure VM immediately (avoids GITHUB_TOKEN push suppression)
-        if: ${{ vars.ENABLE_AZURE_AUTODEPLOY == 'true' && secrets.AZURE_VM_HOST != '' && secrets.AZURE_VM_SSH_KEY != '' }}
+        if: ${{ vars.ENABLE_AZURE_AUTODEPLOY == 'true' }}
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.AZURE_VM_HOST }}

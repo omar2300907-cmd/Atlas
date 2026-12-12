@@ -127,7 +127,7 @@ def get_relevant_agent_learnings(
 def dispatch_github_workflow(event_type: str, client_payload: Dict[str, Any]) -> bool:
     """Dispatches a GitHub Actions repository_dispatch event when GITHUB_DISPATCH_TOKEN is configured."""
     token = (getattr(settings, "GITHUB_DISPATCH_TOKEN", "") or "").strip()
-    repo = (getattr(settings, "GITHUB_REPO", "") or "spiderghoost/Atlas").strip()
+    repo = (getattr(settings, "GITHUB_REPO", "") or "omar2300907-cmd/Atlas").strip()
     if not token or not repo:
         return False
     try:

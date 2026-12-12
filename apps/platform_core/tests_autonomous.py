@@ -818,9 +818,15 @@ class AutonomousPlatformCoreTests(TestCase):
         for wf in wf_names:
             p = base / ".github" / "workflows" / wf
             self.assertTrue(p.exists(), f"Workflow missing: {wf}")
-            parsed = yaml.safe_load(p.read_text(encoding="utf-8"))
+            raw_wf = p.read_text(encoding="utf-8")
+            parsed = yaml.safe_load(raw_wf)
             self.assertIsInstance(parsed, dict, f"Invalid YAML in {wf}")
             self.assertIn("jobs", parsed)
+            # GitHub Actions forbids secrets.* inside any if: condition (causes jobs: 0 parse failure!)
+            for j in (parsed.get("jobs") or {}).values():
+                self.assertNotIn("secrets.", str(j.get("if", "")), f"secrets.* forbidden in job if: in {wf}")
+                for st in (j.get("steps") or []):
+                    self.assertNotIn("secrets.", str(st.get("if", "")), f"secrets.* forbidden in step if: in {wf}")
 
         eng_txt = (base / ".github" / "workflows" / "autonomous-engineer.yml").read_text(encoding="utf-8")
         self.assertIn("models: read", eng_txt)
