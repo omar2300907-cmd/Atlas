@@ -524,11 +524,19 @@ def execute_proposal_action(
         verified_cnt = 0
         from apps.warehouse.models import MacroObservation
         for tr in pending_qs:
+            cat_l = (tr.category or "").lower()
+            if "gdp" in cat_l:
+                ind_code = "NY.GDP.MKTP.KD.ZG"
+            elif any(k in cat_l for k in ("cpi", "inflation", "macro", "price")):
+                ind_code = "FP.CPI.TOTL.ZG"
+            else:
+                continue
             obs = (
                 MacroObservation.objects.filter(
                     country_id=tr.country_iso3,
-                    indicator_id="FP.CPI.TOTL.ZG",
+                    indicator_id=ind_code,
                     value__isnull=False,
+                    year__gte=tr.prediction_date.year,
                 )
                 .order_by("-year")
                 .first()
@@ -538,20 +546,20 @@ def execute_proposal_action(
             prev_entries.append({
                 "id": tr.id,
                 "outcome_status": tr.outcome_status,
-                "actual_outcome": tr.actual_outcome,
-                "verified_date": tr.verified_date.isoformat() if tr.verified_date else None,
-                "lesson_learned": tr.lesson_learned,
+                "actual_value": tr.actual_value,
+                "verification_date": tr.verification_date.isoformat() if tr.verification_date else None,
+                "lesson_learned_en": tr.lesson_learned_en,
             })
-            actual_val = round(float(obs.value), 1)
+            actual_val = round(float(obs.value), 2)
             in_band = tr.predicted_low <= actual_val <= tr.predicted_high
-            tr.actual_outcome = f"{actual_val}%"
+            tr.actual_value = actual_val
             tr.outcome_status = "accurate" if in_band else "missed"
-            tr.verified_date = timezone.now().date()
-            tr.lesson_learned = (
-                f"Auto-verified against official WDI {obs.year} actual ({actual_val}%): "
+            tr.verification_date = timezone.now().date()
+            tr.lesson_learned_en = (
+                f"Auto-verified against official WDI {obs.year} actual ({actual_val}{tr.unit}): "
                 + ("fell within predicted range." if in_band else "outside predicted range; logged for challenger recalibration.")
             )
-            tr.save(update_fields=["actual_outcome", "outcome_status", "verified_date", "lesson_learned"])
+            tr.save(update_fields=["actual_value", "outcome_status", "verification_date", "lesson_learned_en"])
             verified_cnt += 1
         rollback_snapshot = {"kind": "verify_track_record", "previous_entries": prev_entries}
         result_msg = f"Auto-verified {verified_cnt} matured Track Record prediction(s) against warehouse actuals."
@@ -688,12 +696,12 @@ def revert_proposal_action(proposal: AdminAgentProposal, admin_user=None) -> str
         from datetime import date
         restored = 0
         for row in (snap.get("previous_entries") or []):
-            vdate = date.fromisoformat(row["verified_date"]) if row.get("verified_date") else None
+            vdate = date.fromisoformat(row["verification_date"]) if row.get("verification_date") else None
             restored += TrackRecordEntry.objects.filter(id=row["id"]).update(
                 outcome_status=row.get("outcome_status", "pending"),
-                actual_outcome=row.get("actual_outcome", ""),
-                verified_date=vdate,
-                lesson_learned=row.get("lesson_learned", ""),
+                actual_value=row.get("actual_value"),
+                verification_date=vdate,
+                lesson_learned_en=row.get("lesson_learned_en", ""),
             )
         revert_msg = f"Reverted {restored} Track Record verification(s) back to pending."
 

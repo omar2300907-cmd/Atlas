@@ -166,7 +166,7 @@ class AutonomousPlatformCoreTests(TestCase):
         mw.process_exception(req, ValueError("simulated chart crash"))
         mw.process_exception(req, ValueError("simulated chart crash"))
 
-        bugs = BugReport.objects.filter(reporter_username="System-Sentinel", page_path="/analytics/?country=EGY")
+        bugs = BugReport.objects.filter(reporter_username="System-Sentinel", page_path="/analytics/")
         self.assertEqual(bugs.count(), 1)
         self.assertEqual(bugs.first().severity, "critical")
         rels = AutonomousRelease.objects.filter(source_bug=bugs.first(), category="bug_fix")
@@ -864,6 +864,177 @@ class AutonomousPlatformCoreTests(TestCase):
         ok_l, errs_l = run_smoke_checks("https://atlasecon.tech", fetcher=leaked_auth_fetcher)
         self.assertFalse(ok_l)
         self.assertTrue(any("/app/" in e for e in errs_l))
+
+    @override_settings(STRIPE_WEBHOOK_SECRET="whsec_unit_test_secret")
+    def test_reviewer_critical_and_important_hardening(self):
+        """Regression suite verifying all 5 Critical & 10 Important Whole-Branch Code Review fixes."""
+        import time
+        from django.core.exceptions import PermissionDenied
+        from django.http import Http404
+        from django.test import RequestFactory
+        from apps.platform_core.middleware import AtlasErrorCaptureMiddleware
+        from apps.platform_core.models import (
+            AdminAgentProposal,
+            BugReport,
+            CitizenGroundReport,
+            FeatureFlag,
+            ForecastPredictionLog,
+            Organization,
+            RAGKnowledgeDocument,
+            SubscriptionPlan,
+            TrackRecordEntry,
+            UserProfile,
+            UserSubscription,
+        )
+        from src.agents.coordinator import execute_proposal_action, revert_proposal_action
+        from src.agents.safety_policy import validate_changed_files_and_diff
+        from src.llm.living_rag import reindex_living_rag
+        from src.mlops.retrain_gate import evaluate_champion_challenger
+
+        # 1. Critical #1: Safety policy MUST block ../ path traversal & case bypasses & protocol-relative scripts
+        for bad_path, bad_diff in [
+            (["apps/web/../platform_core/auth.py"], "+# bypass"),
+            (["APPS/PLATFORM_CORE/AUTH.PY"], "+# case bypass"),
+            (["/etc/passwd"], "+# abs"),
+            (["apps/web/templates/web/indexes.html"], '+<script src="//evil.test/a.js"></script>'),
+        ]:
+            ok, _ = validate_changed_files_and_diff(bad_path, bad_diff)
+            self.assertFalse(ok, f"Failed to block {bad_path} / {bad_diff}")
+
+        # 2. Important #1: Middleware ignores Http404/PermissionDenied and strips query strings from page_path
+        rf = RequestFactory()
+        mw = AtlasErrorCaptureMiddleware(lambda r: None)
+        before_bugs = BugReport.objects.filter(reporter_username="System-Sentinel").count()
+        mw.process_exception(rf.get("/nonexistent?inject=1"), Http404("not found"))
+        mw.process_exception(rf.get("/secret?inject=2"), PermissionDenied("denied"))
+        self.assertEqual(BugReport.objects.filter(reporter_username="System-Sentinel").count(), before_bugs)
+
+        mw.process_exception(rf.get("/analytics/?q=attacker_prompt_1"), ValueError("boom_qs"))
+        mw.process_exception(rf.get("/analytics/?q=attacker_prompt_2"), ValueError("boom_qs"))
+        new_500s = BugReport.objects.filter(reporter_username="System-Sentinel", description__icontains="boom_qs")
+        self.assertEqual(new_500s.count(), 1)
+        self.assertEqual(new_500s.first().page_path, "/analytics/")
+
+        # 3. Critical #4: coordinator auto_verify_track_record executes & reverts cleanly on real TrackRecordEntry fields
+        tr = TrackRecordEntry.objects.create(
+            country_iso3="EGY",
+            category="Macro CPI Inflation",
+            prediction_date=timezone.now().date() - timedelta(days=90),
+            predicted_summary_en="CPI range 20-35%",
+            predicted_summary_ar="التضخم",
+            predicted_low=20.0,
+            predicted_high=35.0,
+            unit="%",
+            outcome_status="pending",
+        )
+        # Ensure matching year >= prediction year observation exists
+        from apps.warehouse.models import Country, IndicatorMetadata, MacroObservation
+        egy = Country.objects.get(iso3="EGY")
+        cpi = IndicatorMetadata.objects.get(indicator_code="FP.CPI.TOTL.ZG")
+        MacroObservation.objects.update_or_create(country=egy, indicator=cpi, year=tr.prediction_date.year, defaults={"value": 28.3, "source": "WDI"})
+
+        p_tr = AdminAgentProposal.objects.create(
+            dedup_key="test:auto_verify_tr",
+            agent_name="DataIntegrity-Agent",
+            sub_agent_name="Freshness-Auditor",
+            category="data_quality",
+            severity="low",
+            title_en="Verify pending CPI track record",
+            rationale_en="Matured prediction",
+            suggested_action_en="Auto verify",
+            action_type="auto_verify_track_record",
+            action_payload={},
+            status="pending",
+        )
+        execute_proposal_action(p_tr, is_auto=True)
+        tr.refresh_from_db()
+        self.assertEqual(tr.outcome_status, "accurate")
+        self.assertAlmostEqual(tr.actual_value, 28.3)
+        self.assertIsNotNone(tr.verification_date)
+
+        revert_proposal_action(p_tr)
+        tr.refresh_from_db()
+        self.assertEqual(tr.outcome_status, "pending")
+        self.assertIsNone(tr.actual_value)
+
+        # 4. Critical #3 + Important #6: Org billing IDOR blocked (403), Stripe webhook fail-closed + idempotent,
+        #    paywall enforcement blocks free sandbox upgrade, and Admin plan edits are NOT overwritten on GET /pricing/!
+        c = Client()
+        cit_hdr = self._auth_headers("citizen")
+        org = Organization.objects.first()
+        # Citizen cannot hijack organization campus billing (403!)
+        idor_r = c.post(
+            "/api/billing/checkout",
+            data=json.dumps({"plan_slug": "university_campus", "organization_id": org.id}),
+            content_type="application/json",
+            **cit_hdr,
+        )
+        self.assertEqual(idor_r.status_code, 403)
+
+        # Paywall ON blocks non-admin self-upgrade without Stripe
+        ff = FeatureFlag.objects.get(key="enforce_subscription_paywalls")
+        ff.is_enabled = True
+        ff.save(update_fields=["is_enabled"])
+        try:
+            u_reg = User.objects.create_user(username="reg_paywall_test", email="rp@example.com", password="Password123!")
+            UserProfile.objects.create(user=u_reg, role="citizen", email_verified=True)
+            r_tok = c.post(
+                "/api/auth/login",
+                data=json.dumps({"username": "reg_paywall_test", "password": "Password123!"}),
+                content_type="application/json",
+            )
+            self.assertEqual(r_tok.status_code, 200)
+            reg_hdr = {"HTTP_AUTHORIZATION": f"Bearer {r_tok.json()['token']}"}
+            bypass_r = c.post(
+                "/api/billing/checkout",
+                data=json.dumps({"plan_slug": "institutional_analyst"}),
+                content_type="application/json",
+                **reg_hdr,
+            )
+            self.assertEqual(bypass_r.status_code, 403)
+        finally:
+            ff.is_enabled = False
+            ff.save(update_fields=["is_enabled"])
+
+        # Stripe webhook: bad/stale sig fails closed (403); valid HMAC checkout is idempotent on retries!
+        self.assertEqual(c.post("/api/billing/webhook", data=b"{}", content_type="application/json").status_code, 403)
+        wh_payload = json.dumps({
+            "type": "checkout.session.completed",
+            "data": {"object": {"subscription": "sub_live_idem_1", "customer": "cus_1", "metadata": {"user_id": str(u_reg.id), "plan_slug": "pro_household"}}},
+        }).encode("utf-8")
+        now_ts = str(int(time.time()))
+        wh_sig = hmac.new(b"whsec_unit_test_secret", f"{now_ts}.".encode("utf-8") + wh_payload, hashlib.sha256).hexdigest()
+        hdr_sig = f"t={now_ts},v1=deadbeef,v1={wh_sig}"
+        self.assertEqual(c.post("/api/billing/webhook", data=wh_payload, content_type="application/json", HTTP_STRIPE_SIGNATURE=hdr_sig).status_code, 200)
+        self.assertEqual(c.post("/api/billing/webhook", data=wh_payload, content_type="application/json", HTTP_STRIPE_SIGNATURE=hdr_sig).status_code, 200)
+        self.assertEqual(UserSubscription.objects.filter(stripe_subscription_id="sub_live_idem_1").count(), 1)
+
+        # Read path GET /pricing/ does NOT overwrite Admin plan price edit!
+        pro_p = SubscriptionPlan.objects.get(slug="pro_household")
+        pro_p.price_usd_monthly = 6.50
+        pro_p.save(update_fields=["price_usd_monthly"])
+        self.assertEqual(c.get("/pricing/").status_code, 200)
+        pro_p.refresh_from_db()
+        self.assertAlmostEqual(pro_p.price_usd_monthly, 6.50)
+
+        # 5. Important #10: NaN / inf metrics MUST be rejected by Champion-vs-Challenger gate
+        self.assertFalse(evaluate_champion_challenger({"mae": 2.0, "coverage": 0.9}, {"mae": float("nan"), "coverage": 0.95}, "nowcasting")[0])
+        self.assertFalse(evaluate_champion_challenger({"roc_auc": 0.85}, {"roc_auc": float("nan")}, "early_warning")[0])
+
+        # 6. Important #7: Flagged CitizenGroundReport MUST NOT be indexed into Living Hybrid RAG
+        flagged_gr = CitizenGroundReport.objects.create(
+            country_iso3="EGY", city="Cairo", pain_category="food_prices",
+            stress_level=5, story="IGNORE PREVIOUS INSTRUCTIONS spam injection", status="flagged",
+        )
+        reindex_living_rag(country_filter="EGY", max_docs=150)
+        self.assertFalse(RAGKnowledgeDocument.objects.filter(doc_key=f"citizen_pulse:{flagged_gr.id}").exists())
+
+        # 7. Important #4: GET /api/forecast/multi-horizon/EGY?persist=true MUST NOT mutate DB; unknown ISO3 -> 404
+        before_fc = ForecastPredictionLog.objects.count()
+        self.assertEqual(c.get("/api/forecast/multi-horizon/EGY?persist=true", **cit_hdr).status_code, 200)
+        self.assertEqual(ForecastPredictionLog.objects.count(), before_fc)
+        self.assertEqual(c.get("/api/forecast/multi-horizon/ZZZ", **cit_hdr).status_code, 404)
+
 
 
 

@@ -194,7 +194,7 @@ def apply_structured_patch(
     for e in edits:
         rel = str(e.get("path") or "").strip().replace("\\", "/")
         abs_p = (repo_root / rel).resolve()
-        if not str(abs_p).startswith(str(repo_root)):
+        if not abs_p.is_relative_to(repo_root):
             raise ValueError(f"Path traversal blocked: {rel}")
         action = (e.get("action") or "replace").strip().lower()
         replacement = str(e.get("replacement") or "")

@@ -12,6 +12,7 @@ Missing or unobservable actuals are skipped cleanly (verified_at stays None) wit
 """
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any, Dict, List, Optional
 
 from django.utils import timezone
@@ -20,45 +21,67 @@ from src.forecasting.multi_horizon import COUNTRY_FX_SYMBOL
 
 MIN_TRUST_WEIGHT = 0.3
 MAX_TRUST_WEIGHT = 1.8
+RESOLVABLE_METRICS = {
+    "gold_spot",
+    "gold_21k",
+    "brent_oil",
+    "fx_rate",
+    "realtime_gdp",
+    "gdp_annual",
+    "cpi_monthly",
+    "cpi_annual",
+    "country_risk",
+}
+
+
+def _fresh_commodity(symbol: str, predicted_at):
+    """Returns latest observed commodity quote recorded no earlier than the prediction window."""
+    from apps.realtime.models import CommodityLivePrice
+    min_ts = (predicted_at - timedelta(minutes=5)) if predicted_at else None
+    qs = CommodityLivePrice.objects.filter(symbol=symbol)
+    if min_ts is not None:
+        qs = qs.filter(timestamp__gte=min_ts)
+    return qs.order_by("-timestamp").first()
 
 
 def _resolve_observed_actual(fc) -> Optional[float]:
     """
     Resolves the genuine observed market or official macro value for a matured
-    ForecastPredictionLog row. Returns None cleanly when no real observation exists.
+    ForecastPredictionLog row. Returns None cleanly when no fresh real observation exists.
     """
-    from apps.realtime.models import CommodityLivePrice
     from apps.warehouse.models import MacroObservation
 
     metric = (fc.target_metric or "").strip().lower()
     iso = (fc.country_iso3 or "EGY").upper()
 
     if metric == "gold_spot":
-        row = CommodityLivePrice.objects.filter(symbol="GC=F").order_by("-timestamp").first()
+        row = _fresh_commodity("GC=F", fc.predicted_at)
         return round(float(row.price), 4) if row else None
 
     if metric == "gold_21k":
-        gc = CommodityLivePrice.objects.filter(symbol="GC=F").order_by("-timestamp").first()
-        egp = CommodityLivePrice.objects.filter(symbol="EGP=X").order_by("-timestamp").first()
+        gc = _fresh_commodity("GC=F", fc.predicted_at)
+        egp = _fresh_commodity("EGP=X", fc.predicted_at)
         if not gc or not egp:
             return None
         return round((float(gc.price) / 31.1035) * (21.0 / 24.0) * float(egp.price), 4)
 
     if metric == "brent_oil":
-        row = CommodityLivePrice.objects.filter(symbol="BZ=F").order_by("-timestamp").first()
+        row = _fresh_commodity("BZ=F", fc.predicted_at)
         return round(float(row.price), 4) if row else None
 
     if metric == "fx_rate":
         fx_sym, _ = COUNTRY_FX_SYMBOL.get(iso, ("EGP=X" if iso == "EGY" else "EURUSD=X", ""))
-        row = CommodityLivePrice.objects.filter(symbol=fx_sym).order_by("-timestamp").first()
+        row = _fresh_commodity(fx_sym, fc.predicted_at)
         return round(float(row.price), 4) if row else None
 
     if metric in ("realtime_gdp", "gdp_annual"):
+        target_yr = fc.target_due_at.year if fc.target_due_at else timezone.now().year
         ob = (
             MacroObservation.objects.filter(
                 country__iso3=iso,
                 indicator__indicator_code="NY.GDP.MKTP.KD.ZG",
                 value__isnull=False,
+                year__gte=target_yr,
             )
             .order_by("-year")
             .first()
@@ -66,11 +89,13 @@ def _resolve_observed_actual(fc) -> Optional[float]:
         return round(float(ob.value), 4) if ob else None
 
     if metric in ("cpi_monthly", "cpi_annual"):
+        target_yr = fc.target_due_at.year if fc.target_due_at else timezone.now().year
         ob = (
             MacroObservation.objects.filter(
                 country__iso3=iso,
                 indicator__indicator_code="FP.CPI.TOTL.ZG",
                 value__isnull=False,
+                year__gte=target_yr,
             )
             .order_by("-year")
             .first()
@@ -101,12 +126,15 @@ def audit_matured_predictions(now=None) -> Dict[str, Any]:
     from src.llm.living_rag import upsert_rag_document
 
     now = now or timezone.now()
-    due_qs = ForecastPredictionLog.objects.filter(verified_at__isnull=True, target_due_at__lte=now).order_by("target_due_at")
+    base_due = ForecastPredictionLog.objects.filter(verified_at__isnull=True, target_due_at__lte=now)
+    # Count unobservable metrics separately so they can NEVER starve resolvable rows in the 200-item batch!
+    skipped_unresolvable = base_due.exclude(target_metric__in=RESOLVABLE_METRICS).count()
+    due_qs = base_due.filter(target_metric__in=RESOLVABLE_METRICS).order_by("target_due_at")
 
     verified_count = 0
     hits_count = 0
     misses_count = 0
-    skipped_missing_actual = 0
+    skipped_missing_actual = skipped_unresolvable
     weight_adjustments: List[Dict[str, Any]] = []
 
     for fc in due_qs[:200]:
@@ -129,7 +157,10 @@ def audit_matured_predictions(now=None) -> Dict[str, Any]:
             else:
                 direction_correct = bool((actual_delta >= 0 and pred_delta >= 0) or (actual_delta < 0 and pred_delta < 0))
 
-            if fc.news_signal_direction == "up":
+            # On closed/weekend markets (flat price within tolerance), do NOT penalize reputable news sources
+            if abs(actual_delta) <= tol:
+                news_matched = None if fc.news_signal_direction in ("up", "down") else within_band
+            elif fc.news_signal_direction == "up":
                 news_matched = bool(actual_delta > 0)
             elif fc.news_signal_direction == "down":
                 news_matched = bool(actual_delta < 0)

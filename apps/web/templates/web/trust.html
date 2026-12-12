@@ -187,14 +187,15 @@ const TRUST = {
         </div>`;
       }).join("");
     }
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const srcEl = document.getElementById("tr-src-list");
     if (srcEl) {
       const srcs = this.data.source_credibility_leaderboard || [];
       srcEl.innerHTML = srcs.slice(0, 6).map((src) => {
         const cls = src.empirical_trust_weight >= 1.1 ? "pill-green" : (src.empirical_trust_weight <= 0.85 ? "pill-amber" : "pill-neutral");
         return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--hairline);font-size:0.8rem;">
-          <div><strong>${src.name}</strong> <span class="muted">(${src.trust_tier})</span></div>
-          <span class="pill ${cls}" style="font-size:0.7rem;">Weight ${src.empirical_trust_weight}x</span>
+          <div><strong>${esc(src.name)}</strong> <span class="muted">(${esc(src.trust_tier)})</span></div>
+          <span class="pill ${cls}" style="font-size:0.7rem;">Weight ${Number(src.empirical_trust_weight || 1).toFixed(2)}x</span>
         </div>`;
       }).join("") || `<p class="muted" style="font-size:0.8rem;margin:0;">${ar ? "تُحسب أوزان المصادر تلقائياً مع كل دورة تحقق." : "Source trust weights update automatically as forecasts mature."}</p>`;
     }
@@ -202,7 +203,7 @@ const TRUST = {
     if (recEl) {
       const rfs = this.data.recent_verified_forecasts || [];
       recEl.innerHTML = rfs.slice(0, 6).map((rf) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--hairline);font-size:0.79rem;gap:8px;">
-        <div><strong>${rf.country_iso3} · ${rf.target_metric}</strong> <span class="muted">(${rf.horizon})</span><div class="muted" style="font-size:0.72rem;">Pred ${rf.predicted_range[1]} vs Actual ${rf.actual_value}</div></div>
+        <div><strong>${esc(rf.country_iso3)} · ${esc(rf.target_metric)}</strong> <span class="muted">(${esc(rf.horizon)})</span><div class="muted" style="font-size:0.72rem;">Pred ${esc(rf.predicted_range[1])} vs Actual ${esc(rf.actual_value)}</div></div>
         <span class="pill ${rf.within_band ? "pill-green" : "pill-amber"}" style="font-size:0.68rem;">${rf.within_band ? "HIT" : "MISS"}</span>
       </div>`).join("") || `<p class="muted" style="font-size:0.8rem;margin:0;">${ar ? "ستظهر نتائج التدقيق الساعي واليومي هنا فور نضوجها." : "Hourly and daily automated forecast checks will appear here as windows mature."}</p>`;
     }

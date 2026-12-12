@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
@@ -128,6 +129,8 @@ def evaluate_champion_challenger(
     if t == "early_warning":
         champ_auc = float(champion_metrics.get("roc_auc", 0.0))
         chall_auc = float(challenger_metrics.get("roc_auc", 0.0))
+        if not (math.isfinite(champ_auc) and math.isfinite(chall_auc)):
+            return False, "Rejected: non-finite (NaN/inf) ROC-AUC metric detected."
         if chall_auc < 0.70:
             return False, f"Rejected: challenger ROC-AUC {chall_auc:.4f} below minimum floor 0.7000."
         if chall_auc < champ_auc - 0.005:
@@ -139,6 +142,8 @@ def evaluate_champion_challenger(
     chall_mae = float(challenger_metrics.get("mae", 999.0))
     chall_cov = float(challenger_metrics.get("coverage", 0.0))
 
+    if not (math.isfinite(champ_mae) and math.isfinite(chall_mae) and math.isfinite(chall_cov)):
+        return False, "Rejected: non-finite (NaN/inf) MAE or coverage metric detected."
     if chall_cov < 0.85:
         return False, f"Rejected: challenger 90% conformal coverage {chall_cov:.3f} dropped below 0.850."
     if chall_mae > champ_mae + 0.05:

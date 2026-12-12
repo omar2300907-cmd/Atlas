@@ -117,6 +117,7 @@ def get_relevant_agent_learnings(
             "lesson_text": m.lesson_text,
             "evidence_ref": m.evidence_ref,
             "confidence_score": round(float(m.confidence_score), 2),
+            "times_applied": int(m.times_applied or 0),
             "created_at": m.created_at.isoformat(),
         }
         for m in chosen
@@ -284,72 +285,101 @@ def drain_queued_releases() -> int:
 
 def revert_autonomous_release(release: AutonomousRelease, admin_user=None) -> str:
     """
-    Idempotent 1-click Revert for any AutonomousRelease:
+    Idempotent, concurrency-safe 1-click Revert for any AutonomousRelease:
+      - Uses atomic row lock (`select_for_update`) so double-clicks cannot dispatch duplicate reverts
       - Rejects if already reverted/auto_reverted (no duplicate rollback or Git dispatch)
       - Instantly disables linked FeatureFlag (<1s kill-switch)
       - Reverts local DB/RAG/ML snapshot OR dispatches GitHub atlas-revert-release workflow
       - Records an avoid_pattern lesson in AgentLearningMemory so agents never repeat it!
     """
-    if release.status in ("reverted", "auto_reverted"):
-        raise ValueError(f"Release {release.release_id} was already reverted.")
-    if release.status not in ("deployed", "reviewing", "building", "queued"):
-        raise ValueError(f"Release {release.release_id} in status '{release.status}' cannot be reverted.")
+    from django.db import transaction
 
-    notes: List[str] = []
+    with transaction.atomic():
+        locked = (
+            AutonomousRelease.objects.select_for_update()
+            .select_related("source_bug")
+            .filter(id=release.id)
+            .first()
+        )
+        if not locked:
+            raise ValueError(f"Release {release.release_id} not found.")
+        if locked.status in ("reverted", "auto_reverted"):
+            raise ValueError(f"Release {locked.release_id} was already reverted.")
+        if locked.status not in ("deployed", "reviewing", "building", "queued"):
+            raise ValueError(f"Release {locked.release_id} in status '{locked.status}' cannot be reverted.")
 
-    if release.feature_flag_key:
-        FeatureFlag.objects.filter(key=release.feature_flag_key).update(is_enabled=False)
-        notes.append(f"Disabled feature flag '{release.feature_flag_key}' immediately.")
+        notes: List[str] = []
+        if locked.feature_flag_key:
+            FeatureFlag.objects.filter(key=locked.feature_flag_key).update(is_enabled=False)
+            notes.append(f"Disabled feature flag '{locked.feature_flag_key}' immediately.")
 
-    snap = release.rollback_snapshot or {}
-    snap_kind = snap.get("kind")
-    if snap_kind == "ml_checkpoint" and snap.get("checkpoint_dir"):
-        from pathlib import Path
-        from src.mlops.retrain_gate import restore_ml_checkpoint
-        restored = restore_ml_checkpoint(Path(snap["checkpoint_dir"]), Path(snap.get("target_dir") or settings.BASE_DIR / "results"))
-        notes.append(f"Restored {restored} ML champion artifact(s) from checkpoint.")
-    elif snap_kind == "rag_corridor" and snap.get("created_doc_keys"):
-        from apps.platform_core.models import RAGKnowledgeDocument
-        deleted, _ = RAGKnowledgeDocument.objects.filter(doc_key__in=snap["created_doc_keys"]).delete()
-        notes.append(f"Removed {deleted} auto-created Living RAG document(s).")
-    elif release.commit_sha:
+        snap = locked.rollback_snapshot or {}
+        snap_kind = snap.get("kind")
+        dispatch_commit = ""
+        if snap_kind == "ml_checkpoint" and snap.get("checkpoint_dir"):
+            from pathlib import Path
+            from src.mlops.retrain_gate import restore_ml_checkpoint
+            restored = restore_ml_checkpoint(Path(snap["checkpoint_dir"]), Path(snap.get("target_dir") or settings.BASE_DIR / "results"))
+            notes.append(f"Restored {restored} ML champion artifact(s) from checkpoint.")
+        elif snap_kind == "rag_corridor":
+            from apps.platform_core.models import RAGKnowledgeDocument
+            deleted = 0
+            if snap.get("created_doc_keys"):
+                deleted, _ = RAGKnowledgeDocument.objects.filter(doc_key__in=snap["created_doc_keys"]).delete()
+            restored_cnt = 0
+            for row in (snap.get("updated_docs") or []):
+                restored_cnt += RAGKnowledgeDocument.objects.filter(doc_key=row["doc_key"]).update(
+                    content_en=row.get("content_en", ""),
+                    content_ar=row.get("content_ar", ""),
+                )
+            notes.append(f"Reverted Living RAG corridor sync ({deleted} removed, {restored_cnt} restored).")
+        elif locked.commit_sha:
+            dispatch_commit = locked.commit_sha
+        else:
+            notes.append("Cancelled queued/local release cleanly.")
+
+        if locked.source_bug_id:
+            BugReport.objects.filter(id=locked.source_bug_id, status="solved").update(
+                status="open",
+                admin_note=f"Reopened after Admin reverted {locked.release_id}.",
+            )
+
+        locked.status = "reverted"
+        locked.reverted_by = admin_user
+        locked.reverted_at = timezone.now()
+        locked.save(update_fields=["status", "reverted_by", "reverted_at", "updated_at"])
+
+    # Dispatch external git revert workflow AFTER releasing DB transaction lock
+    if dispatch_commit:
         dispatched = dispatch_github_workflow(
             "atlas-revert-release",
             {
-                "release_id": release.release_id,
-                "commit_sha": release.commit_sha,
-                "title": release.title,
+                "release_id": locked.release_id,
+                "commit_sha": dispatch_commit,
+                "title": locked.title,
             },
         )
         notes.append(
-            f"Dispatched automated git revert workflow for commit {release.commit_sha[:10]}."
+            f"Dispatched automated git revert workflow for commit {dispatch_commit[:10]}."
             if dispatched
-            else f"Marked commit {release.commit_sha[:10]} reverted (configure GITHUB_DISPATCH_TOKEN to auto-push git revert)."
-        )
-    else:
-        notes.append("Cancelled queued/local release cleanly.")
-
-    if release.source_bug_id:
-        BugReport.objects.filter(id=release.source_bug_id, status="solved").update(
-            status="open",
-            admin_note=f"Reopened after Admin reverted {release.release_id}.",
+            else f"Marked commit {dispatch_commit[:10]} reverted (configure GITHUB_DISPATCH_TOKEN to auto-push git revert)."
         )
 
     msg = " ".join(notes)
+    AutonomousRelease.objects.filter(id=locked.id).update(revert_result=msg)
     release.status = "reverted"
     release.reverted_by = admin_user
-    release.reverted_at = timezone.now()
+    release.reverted_at = locked.reverted_at
     release.revert_result = msg
-    release.save(update_fields=["status", "reverted_by", "reverted_at", "revert_result", "updated_at"])
 
     # Durable Self-Learning: remember why this release was reverted!
     record_agent_learning(
         agent_name="ATLAS-Director",
         lesson_type="avoid_pattern",
         outcome="reverted",
-        scope_key=(release.source_bug.page_path if release.source_bug_id else release.category),
-        lesson_text=f"Admin reverted {release.release_id} ({release.title}): avoid repeating this change pattern without narrower scope or clearer verification.",
-        evidence_ref=release.release_id,
+        scope_key=(locked.source_bug.page_path if locked.source_bug_id else locked.category),
+        lesson_text=f"Admin reverted {locked.release_id} ({locked.title}): avoid repeating this change pattern without narrower scope or clearer verification.",
+        evidence_ref=locked.release_id,
         confidence_score=0.95,
     )
     return msg

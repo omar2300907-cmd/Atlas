@@ -29,20 +29,72 @@ jobs:
 
       - name: Post-Deploy Live Smoke Check Sentinel
         id: smoke
+        env:
+          LIVE_URL: ${{ vars.ATLAS_LIVE_URL || 'https://atlasecon.tech' }}
         run: |
           sleep 5
-          python3 scripts/smoke_check_live.py --url "${{ vars.ATLAS_LIVE_URL || 'https://atlasecon.tech' }}"
+          python3 scripts/smoke_check_live.py --url "$LIVE_URL"
 
-      - name: Automatic Git Revert & Redeploy on Live Smoke Check Failure
+      - name: Automatic Git Revert on Live Smoke Check Failure
+        id: autorev
         if: failure() && steps.smoke.outcome == 'failure'
         run: |
+          set -euo pipefail
           LAST_MSG=$(git log -1 --pretty=%s)
           if echo "$LAST_MSG" | grep -q "^Revert "; then
             echo "[Sentinel] HEAD is already a Revert commit; halting loop to prevent ping-pong."
             exit 1
           fi
+          BAD_SHA=$(git rev-parse HEAD)
           git config user.name "atlas-smoke-sentinel[bot]"
           git config user.email "atlassupportmail@gmail.com"
           git revert --no-edit HEAD
+          REV_SHA=$(git rev-parse HEAD)
           git push origin main
-          echo "[Sentinel] Automatically reverted failed commit on main; Azure redeploy triggered."
+          echo "bad_sha=$BAD_SHA" >> "$GITHUB_OUTPUT"
+          echo "rev_sha=$REV_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Redeploy Reverted Main Immediately to Azure VM
+        if: failure() && steps.autorev.outcome == 'success'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.AZURE_VM_HOST }}
+          username: azureuser
+          key: ${{ secrets.AZURE_VM_SSH_KEY }}
+          script: |
+            bash /home/azureuser/Atlas/scripts/update_atlas.sh
+
+      - name: Report Auto-Revert to ATLAS Control Plane (HMAC)
+        if: failure() && steps.autorev.outcome == 'success'
+        env:
+          ATLAS_BASE_URL: ${{ vars.ATLAS_LIVE_URL || 'https://atlasecon.tech' }}
+          ATLAS_AUTOMATION_SECRET: ${{ secrets.ATLAS_AUTOMATION_SECRET }}
+          BAD_SHA: ${{ steps.autorev.outputs.bad_sha }}
+          REV_SHA: ${{ steps.autorev.outputs.rev_sha }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, hmac, json, os, urllib.request
+          secret = (os.environ.get("ATLAS_AUTOMATION_SECRET") or "").strip()
+          base = (os.environ.get("ATLAS_BASE_URL") or "").rstrip("/")
+          if not secret or not base:
+              raise SystemExit(0)
+          body = json.dumps({
+              "category": "bug_fix",
+              "title": f"Auto-reverted broken deploy {os.environ.get('BAD_SHA', '')[:10]}",
+              "commit_sha": os.environ.get("BAD_SHA", ""),
+              "revert_commit_sha": os.environ.get("REV_SHA", ""),
+              "smoke_check_passed": False,
+              "status": "auto_reverted",
+          }).encode("utf-8")
+          sig = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+          req = urllib.request.Request(
+              f"{base}/api/internal/releases/callback",
+              data=body,
+              headers={"Content-Type": "application/json", "X-ATLAS-Signature": f"sha256={sig}"},
+              method="POST",
+          )
+          try:
+              urllib.request.urlopen(req, timeout=15)
+          except Exception as exc:
+              print(f"[warn] Auto-revert callback error: {exc}")
+          PY

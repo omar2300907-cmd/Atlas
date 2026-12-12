@@ -3,20 +3,25 @@ ATLAS Graduation-Safe Subscription Billing & Entitlement Engine
 ===============================================================
 Provides 4 SaaS tiers (Free Citizen, Pro Household, Institutional Analyst,
 and Organization-level University Campus), Stripe Checkout + HMAC Webhook
-integration with zero-cost sandbox preview fallback, Organization inheritance
-for students/faculty, and an OFF-by-default `enforce_subscription_paywalls`
-FeatureFlag so university demos remain 100% frictionless until switched ON.
+integration with zero-cost sandbox preview fallback (strictly blocked when
+paywalls are enforced or Stripe errors occur), strict Org-Admin RBAC on
+organization plans, Organization inheritance for students/faculty, and an
+OFF-by-default `enforce_subscription_paywalls` FeatureFlag.
 """
 from __future__ import annotations
 
 import hashlib
 import hmac
 import time
+import urllib.parse
 from datetime import timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from django.conf import settings
+from django.db.models import Q
 from django.utils import timezone
+
+TRUSTED_CHECKOUT_HOSTS = {"atlasecon.tech", "www.atlasecon.tech", "localhost", "127.0.0.1"}
 
 DEFAULT_PLANS: List[Dict[str, Any]] = [
     {
@@ -108,11 +113,14 @@ FEATURE_TIER_REQUIREMENTS: Dict[str, set] = {
 
 
 def seed_default_plans_and_flags() -> None:
-    """Idempotently seeds the 4 ATLAS SaaS plans and the OFF-by-default paywall FeatureFlag."""
+    """
+    Idempotently seeds the 4 ATLAS SaaS plans and OFF-by-default paywall flag using
+    `get_or_create` so Admin price/feature edits are NEVER overwritten on read paths.
+    """
     from apps.platform_core.models import FeatureFlag, SubscriptionPlan
 
     for spec in DEFAULT_PLANS:
-        SubscriptionPlan.objects.update_or_create(
+        SubscriptionPlan.objects.get_or_create(
             slug=spec["slug"],
             defaults={
                 "name_en": spec["name_en"],
@@ -141,10 +149,30 @@ def seed_default_plans_and_flags() -> None:
     )
 
 
+def ensure_plans_seeded_readonly_safe() -> None:
+    """Avoids unnecessary SQLite writes on GET read paths once plans already exist."""
+    from apps.platform_core.models import SubscriptionPlan
+    if not SubscriptionPlan.objects.exists():
+        seed_default_plans_and_flags()
+
+
+def _sanitize_redirect_url(url: str, fallback: str) -> str:
+    raw = (url or "").strip()
+    if not raw:
+        return fallback
+    try:
+        parsed = urllib.parse.urlparse(raw)
+        if parsed.scheme in ("http", "https") and (parsed.hostname or "").lower() in TRUSTED_CHECKOUT_HOSTS:
+            return raw
+    except Exception:
+        pass
+    return fallback
+
+
 def get_effective_subscription(user) -> Dict[str, Any]:
     """
-    Resolves the highest active subscription for `user`, checking BOTH direct personal
-    UserSubscription rows AND inherited Organization-level subscriptions (e.g., university_campus).
+    Resolves the highest non-expired active subscription for `user`, checking BOTH direct
+    personal UserSubscription rows AND inherited Organization-level subscriptions.
     """
     from apps.platform_core.models import (
         FeatureFlag,
@@ -153,16 +181,22 @@ def get_effective_subscription(user) -> Dict[str, Any]:
         UserSubscription,
     )
 
-    seed_default_plans_and_flags()
+    ensure_plans_seeded_readonly_safe()
+    now = timezone.now()
     paywall_on = FeatureFlag.is_active("enforce_subscription_paywalls", default=False)
+    valid_period = Q(current_period_end__isnull=True) | Q(current_period_end__gt=now)
 
     candidates: List[Tuple[float, str, Optional[str], SubscriptionPlan, str]] = []
 
     if user and getattr(user, "is_authenticated", False):
-        # 1. Personal active/trialing subscriptions
-        for sub in UserSubscription.objects.filter(
-            user=user, status__in=["active", "trialing"]
-        ).select_related("plan"):
+        # 1. Personal active/trialing non-expired subscriptions
+        for sub in (
+            UserSubscription.objects.filter(valid_period, user=user, status__in=["active", "trialing"])
+            .select_related("plan")
+        ):
+            # When paywalls are strictly enforced, ignore sandbox preview records for non-admin users
+            if paywall_on and (sub.stripe_subscription_id or "").startswith("sandbox_"):
+                continue
             candidates.append((float(sub.plan.price_usd_monthly), "user", None, sub.plan, sub.status))
 
         # 2. Inherited Organization-level subscriptions (e.g. MIU university_campus)
@@ -172,9 +206,12 @@ def get_effective_subscription(user) -> Dict[str, Any]:
             ).values_list("organization_id", flat=True)
         )
         if org_ids:
-            for osub in UserSubscription.objects.filter(
-                organization_id__in=org_ids, status__in=["active", "trialing"]
-            ).select_related("plan", "organization"):
+            for osub in (
+                UserSubscription.objects.filter(valid_period, organization_id__in=org_ids, status__in=["active", "trialing"])
+                .select_related("plan", "organization")
+            ):
+                if paywall_on and (osub.stripe_subscription_id or "").startswith("sandbox_"):
+                    continue
                 candidates.append((
                     float(osub.plan.price_usd_monthly),
                     "organization",
@@ -213,7 +250,7 @@ def check_entitlement(user, feature_key: str) -> Tuple[bool, str]:
     Graduation-safe entitlement guard:
       1. When `enforce_subscription_paywalls` FeatureFlag is OFF -> ALWAYS allowed.
       2. Admins and `*_demo` presentation accounts -> ALWAYS exempt.
-      3. Otherwise checks effective subscription (including Organization inheritance!).
+      3. Otherwise checks effective non-expired paid subscription (incl. Org inheritance!).
     """
     from apps.platform_core.models import FeatureFlag
 
@@ -245,55 +282,73 @@ def create_checkout_session(
     cancel_url: str = "",
 ) -> Dict[str, Any]:
     """
-    Starts a real Stripe Checkout Session when STRIPE_SECRET_KEY & stripe_price_id are configured,
-    or cleanly activates a zero-cost Sandbox Preview subscription otherwise.
+    Starts a real Stripe Checkout Session when STRIPE_SECRET_KEY & stripe_price_id are configured.
+    Never falls back to granting free active plans on Stripe errors or when paywalls are enforced!
+    Enforces strict Admin / Org-Admin authorization on organization-scoped plans.
     """
-    from apps.platform_core.models import Organization, OrganizationMembership, SubscriptionPlan, UserSubscription
+    from apps.platform_core.models import (
+        FeatureFlag,
+        Organization,
+        OrganizationMembership,
+        SubscriptionPlan,
+        UserSubscription,
+    )
 
-    seed_default_plans_and_flags()
+    ensure_plans_seeded_readonly_safe()
     plan = SubscriptionPlan.objects.filter(slug=(plan_slug or "").strip(), is_active=True).first()
     if not plan:
         raise ValueError(f"Unknown or inactive subscription plan '{plan_slug}'.")
 
+    prof = getattr(user, "atlas_profile", None)
+    if prof and prof.is_guest:
+        raise PermissionError("Guest preview accounts cannot activate paid subscriptions; please sign up first.")
+
+    is_platform_admin = bool(getattr(user, "is_superuser", False) or (prof and prof.role == "admin"))
+
     target_org = None
     if plan.billing_scope == "organization":
-        if organization_id:
-            target_org = Organization.objects.filter(id=organization_id, is_active=True).first()
-        else:
-            mem = OrganizationMembership.objects.filter(
-                user=user, is_active=True, organization__is_active=True
-            ).select_related("organization").first()
-            target_org = mem.organization if mem else Organization.objects.filter(is_active=True).first()
+        if organization_id is None:
+            raise ValueError("organization_id is required for organization-scoped plans.")
+        target_org = Organization.objects.filter(id=int(organization_id), is_active=True).first()
+        if not target_org:
+            raise ValueError("Target organization not found.")
+        is_org_admin = OrganizationMembership.objects.filter(
+            organization=target_org, user=user, org_role="org_admin", is_active=True
+        ).exists()
+        if not (is_platform_admin or is_org_admin):
+            raise PermissionError("Only Platform Admin or this Organization's Org Admin can manage campus billing.")
+
+    safe_success = _sanitize_redirect_url(success_url, "https://atlasecon.tech/pricing/?checkout=success")
+    safe_cancel = _sanitize_redirect_url(cancel_url, "https://atlasecon.tech/pricing/?checkout=canceled")
 
     stripe_key = (getattr(settings, "STRIPE_SECRET_KEY", "") or "").strip()
     if stripe_key and plan.stripe_price_id:
-        try:
-            import stripe
-            stripe.api_key = stripe_key
-            session = stripe.checkout.Session.create(
-                mode="subscription",
-                line_items=[{"price": plan.stripe_price_id, "quantity": 1}],
-                success_url=success_url or "https://atlasecon.tech/pricing/?checkout=success",
-                cancel_url=cancel_url or "https://atlasecon.tech/pricing/?checkout=canceled",
-                client_reference_id=str(user.id),
-                metadata={
-                    "user_id": str(user.id),
-                    "plan_slug": plan.slug,
-                    "organization_id": str(target_org.id) if target_org else "",
-                },
-            )
-            return {
-                "mode": "stripe_live",
-                "status": "checkout_created",
+        import stripe
+        stripe.api_key = stripe_key
+        session = stripe.checkout.Session.create(
+            mode="subscription",
+            line_items=[{"price": plan.stripe_price_id, "quantity": 1}],
+            success_url=safe_success,
+            cancel_url=safe_cancel,
+            client_reference_id=str(user.id),
+            metadata={
+                "user_id": str(user.id),
                 "plan_slug": plan.slug,
-                "checkout_url": session.url,
-                "message": "Redirecting to secure Stripe Checkout.",
-            }
-        except Exception as exc:
-            # Clean fallback to sandbox preview if Stripe API or key rejects
-            fallback_note = f"Stripe unavailable ({exc}); activated sandbox preview."
-    else:
-        fallback_note = "Stripe sandbox preview active (no credit card charged)."
+                "organization_id": str(target_org.id) if target_org else "",
+            },
+        )
+        return {
+            "mode": "stripe_live",
+            "status": "checkout_created",
+            "plan_slug": plan.slug,
+            "checkout_url": session.url,
+            "message": "Redirecting to secure Stripe Checkout.",
+        }
+
+    # Fail closed if paywalls are strictly enforced in production without Stripe Checkout configured!
+    paywall_on = FeatureFlag.is_active("enforce_subscription_paywalls", default=False)
+    if paywall_on and float(plan.price_usd_monthly) > 0.0 and not is_platform_admin:
+        raise PermissionError("Live Stripe checkout is required to upgrade while paywalls are enforced.")
 
     period_end = timezone.now() + timedelta(days=30)
     if plan.billing_scope == "organization" and target_org is not None:
@@ -322,50 +377,71 @@ def create_checkout_session(
         "plan_slug": plan.slug,
         "plan_name_en": plan.name_en,
         "checkout_url": None,
-        "message": fallback_note,
+        "message": "Stripe sandbox preview active (no credit card charged; excluded from live paywall bypass).",
     }
 
 
-def verify_stripe_webhook(raw_body: bytes, sig_header: str) -> bool:
-    """Fail-closed Stripe-Signature (t=...,v1=...) HMAC-SHA256 verifier."""
+def verify_stripe_webhook(raw_body: bytes, sig_header: str, tolerance_sec: int = 300) -> bool:
+    """
+    Fail-closed Stripe-Signature (t=...,v1=...,v1=...) HMAC-SHA256 verifier supporting
+    Stripe signing-secret rotation (multiple v1 values) and 5-minute replay tolerance.
+    """
     secret = (getattr(settings, "STRIPE_WEBHOOK_SECRET", "") or "").strip()
     if not secret or not sig_header:
         return False
-    parts = {}
+    ts_str = ""
+    v1_sigs: List[str] = []
     for item in sig_header.split(","):
         if "=" in item:
             k, v = item.split("=", 1)
-            parts[k.strip()] = v.strip()
-    ts = parts.get("t", "")
-    v1 = parts.get("v1", "")
-    if not ts or not v1:
+            k, v = k.strip(), v.strip()
+            if k == "t":
+                ts_str = v
+            elif k == "v1" and v:
+                v1_sigs.append(v)
+    if not ts_str or not v1_sigs:
         return False
-    signed_payload = f"{ts}.".encode("utf-8") + (raw_body or b"")
+    try:
+        ts_int = int(ts_str)
+    except ValueError:
+        return False
+    if abs(int(time.time()) - ts_int) > tolerance_sec:
+        return False
+
+    signed_payload = f"{ts_str}.".encode("utf-8") + (raw_body or b"")
     expected = hmac.new(secret.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, v1)
+    return any(hmac.compare_digest(expected, cand) for cand in v1_sigs)
 
 
 def compute_admin_mrr() -> Dict[str, Any]:
-    """Aggregates live Monthly Recurring Revenue (MRR) and subscriber distribution for Admin."""
+    """Aggregates live (non-sandbox, non-expired) MRR and separate sandbox preview telemetry for Admin."""
     from apps.platform_core.models import FeatureFlag, SubscriptionPlan, UserSubscription
 
-    seed_default_plans_and_flags()
+    ensure_plans_seeded_readonly_safe()
+    now = timezone.now()
+    valid_period = Q(current_period_end__isnull=True) | Q(current_period_end__gt=now)
     active_subs = list(
-        UserSubscription.objects.filter(status__in=["active", "trialing"]).select_related("plan")
+        UserSubscription.objects.filter(valid_period, status__in=["active", "trialing"]).select_related("plan")
     )
-    mrr_usd = round(sum(float(s.plan.price_usd_monthly) for s in active_subs), 2)
-    mrr_egp = round(sum(float(s.plan.price_egp_monthly) for s in active_subs), 2)
-    paid_count = sum(1 for s in active_subs if float(s.plan.price_usd_monthly) > 0.0)
+    live_subs = [s for s in active_subs if not (s.stripe_subscription_id or "").startswith("sandbox_")]
+    sandbox_subs = [s for s in active_subs if (s.stripe_subscription_id or "").startswith("sandbox_")]
+
+    mrr_usd = round(sum(float(s.plan.price_usd_monthly) for s in live_subs), 2)
+    mrr_egp = round(sum(float(s.plan.price_egp_monthly) for s in live_subs), 2)
+    sandbox_mrr_usd = round(sum(float(s.plan.price_usd_monthly) for s in sandbox_subs), 2)
+    paid_count = sum(1 for s in live_subs if float(s.plan.price_usd_monthly) > 0.0)
 
     by_plan: List[Dict[str, Any]] = []
     for p in SubscriptionPlan.objects.filter(is_active=True).order_by("sort_order"):
-        cnt = sum(1 for s in active_subs if s.plan_id == p.id)
+        cnt = sum(1 for s in live_subs if s.plan_id == p.id)
+        sbx_cnt = sum(1 for s in sandbox_subs if s.plan_id == p.id)
         by_plan.append({
             "slug": p.slug,
             "name_en": p.name_en,
             "billing_scope": p.billing_scope,
             "price_usd_monthly": p.price_usd_monthly,
             "active_subscribers": cnt,
+            "sandbox_preview_subscribers": sbx_cnt,
             "plan_mrr_usd": round(cnt * float(p.price_usd_monthly), 2),
         })
 
@@ -373,7 +449,9 @@ def compute_admin_mrr() -> Dict[str, Any]:
         "mrr_usd": mrr_usd,
         "mrr_egp": mrr_egp,
         "arr_usd": round(mrr_usd * 12.0, 2),
+        "sandbox_mrr_usd": sandbox_mrr_usd,
         "active_paid_subscriptions": paid_count,
+        "sandbox_preview_subscriptions": len(sandbox_subs),
         "total_active_subscriptions": len(active_subs),
         "paywall_enforced": FeatureFlag.is_active("enforce_subscription_paywalls", default=False),
         "by_plan": by_plan,

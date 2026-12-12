@@ -1826,8 +1826,9 @@ def internal_release_callback(request):
     ):
         if data.get(fld) is not None:
             setattr(rel, fld, data[fld])
-    if data.get("pr_number") is not None:
-        rel.pr_number = int(data["pr_number"])
+    raw_pr_num = data.get("pr_number")
+    if raw_pr_num is not None and str(raw_pr_num).strip().isdigit():
+        rel.pr_number = int(str(raw_pr_num).strip())
     for bfld in ("tests_passed", "playwright_passed", "smoke_check_passed"):
         if data.get(bfld) is not None:
             setattr(rel, bfld, bool(data[bfld]))
@@ -1841,9 +1842,9 @@ def internal_release_callback(request):
             rel.reverted_at = dj_tz.now()
     rel.save()
 
-    # Auto-register FeatureFlag if supplied by the autonomous UI/feature release
+    # Keep FeatureFlag strictly synced on deploy AND disable on revert/auto_revert!
     if rel.feature_flag_key:
-        FeatureFlag.objects.get_or_create(
+        FeatureFlag.objects.update_or_create(
             key=rel.feature_flag_key,
             defaults={
                 "name": rel.title[:140],

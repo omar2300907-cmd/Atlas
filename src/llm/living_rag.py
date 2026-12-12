@@ -300,8 +300,8 @@ def reindex_living_rag(
             source_updated_at=n.published_at,
         )
 
-    # 6. Resident Ground-Truth Pulse
-    pulse_qs = CitizenGroundReport.objects.all().order_by("-created_at")
+    # 6. Resident Ground-Truth Pulse (strictly approved reports only — never flagged/spam)
+    pulse_qs = CitizenGroundReport.objects.filter(status="approved").order_by("-created_at")
     if iso_filter:
         pulse_qs = pulse_qs.filter(country_iso3=iso_filter)
     for gr in pulse_qs[:25]:

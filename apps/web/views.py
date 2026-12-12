@@ -162,10 +162,10 @@ def admin_panel_view(request):
 @ensure_csrf_cookie
 def pricing_view(request):
     """Public editorial SaaS Pricing & University Campus Licensing page (intentionally unauthenticated)."""
-    from apps.platform_core.billing import seed_default_plans_and_flags
+    from apps.platform_core.billing import ensure_plans_seeded_readonly_safe
     from apps.platform_core.models import FeatureFlag, SubscriptionPlan
 
-    seed_default_plans_and_flags()
+    ensure_plans_seeded_readonly_safe()
     ctx = _base_context("pricing")
     ctx["plans"] = list(SubscriptionPlan.objects.filter(is_active=True).order_by("sort_order"))
     ctx["paywall_enforced"] = FeatureFlag.is_active("enforce_subscription_paywalls", default=False)

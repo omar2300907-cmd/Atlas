@@ -36,7 +36,7 @@ jobs:
         run: |
           pip install -q -r requirements-hf.txt
 
-      - name: Pull Warehouse Delta, Curate Snapshots & Run Champion-Challenger Gate
+      - name: Pull Warehouse Delta, Load into SQLite, Curate Snapshots & Evaluate Gate
         run: |
           python manage.py migrate --noinput
           python manage.py seed_atlas_v2_demo
@@ -47,11 +47,14 @@ jobs:
           os.environ.setdefault("DJANGO_SETTINGS_MODULE", "atlas.settings")
           django.setup()
 
-          from src.mlops.retrain_gate import build_training_snapshots
+          from apps.warehouse.models import Country, IndicatorMetadata, MacroObservation
+          from src.mlops.retrain_gate import build_training_snapshots, evaluate_champion_challenger
+          from src.forecasting.quant_researcher import run_quant_research_tournament
           from src.llm.living_rag import reindex_living_rag
 
           secret = (os.environ.get("ATLAS_AUTOMATION_SECRET") or "").strip()
           base = (os.environ.get("ATLAS_BASE_URL") or "").rstrip("/")
+          loaded = 0
           if secret and base:
               try:
                   sig = hmac.new(secret.encode("utf-8"), b"", hashlib.sha256).hexdigest()
@@ -61,13 +64,30 @@ jobs:
                   )
                   with urllib.request.urlopen(req, timeout=20) as resp:
                       delta = json.loads(resp.read().decode("utf-8"))
-                      print(f"[ML Retrain] Pulled {delta.get('count', 0)} live warehouse observations.")
+                  valid_c = set(Country.objects.values_list("iso3", flat=True))
+                  valid_i = set(IndicatorMetadata.objects.values_list("indicator_code", flat=True))
+                  for r in (delta.get("observations") or []):
+                      if r.get("country_id") in valid_c and r.get("indicator_id") in valid_i:
+                          MacroObservation.objects.update_or_create(
+                              country_id=r["country_id"],
+                              indicator_id=r["indicator_id"],
+                              year=int(r["year"]),
+                              defaults={"value": float(r["value"]), "source": r.get("source") or "WDI", "is_imputed": bool(r.get("is_imputed", False))},
+                          )
+                          loaded += 1
+                  print(f"[ML Retrain] Loaded {loaded} live warehouse observations into runner SQLite.")
               except Exception as exc:
                   print(f"[warn] Delta pull skipped: {exc}")
 
           snap = build_training_snapshots(Path("results/mlops_snapshots"))
+          exp = run_quant_research_tournament(horizon="monthly", fetch_remote=False)
+          approved, gate_msg = evaluate_champion_challenger(
+              {"mae": exp.champion_mae or 99.0, "coverage": 0.90},
+              {"mae": exp.challenger_mae or 99.0, "coverage": (exp.band_coverage_pct or 0.0) / 100.0},
+              task="nowcasting",
+          )
           rag = reindex_living_rag(max_docs=400)
-          print(f"[ML Retrain] Snapshots curated: {snap['macro_rows']} macro rows, {snap['qa_rows']} QA rows; RAG indexed: {rag['total_indexed']}.")
+          print(f"[ML Retrain] Snapshots={snap['macro_rows']} macro/{snap['qa_rows']} QA; Gate={approved} ({gate_msg}); RAG={rag['total_indexed']}.")
           PY
 
       - name: Upload curated training snapshots artifact

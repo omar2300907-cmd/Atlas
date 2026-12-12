@@ -462,6 +462,10 @@ const ADM = {
   esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   },
+  safeUrl(u) {
+    const s = String(u || "").trim();
+    return /^https?:\/\//i.test(s) ? this.esc(s) : "";
+  },
   mountDeepBtn() {
     const wrap = document.getElementById("btn-run-deep-wrap");
     if (!wrap) return;
@@ -688,14 +692,17 @@ const ADM = {
             <span>Tests: <strong>${r.tests_passed ? "PASS" : "PENDING"}</strong></span>
             <span>Playwright: <strong>${r.playwright_passed ? "PASS" : "PENDING"}</strong></span>
             <span>Smoke: <strong>${r.smoke_check_passed ? "PASS" : "PENDING"}</strong></span>
-            ${r.pr_url ? `<a href="${esc(r.pr_url)}" target="_blank" rel="noopener" style="color:var(--ocean);text-decoration:underline;">PR #${r.pr_number || ""}</a>` : ""}
+            ${this.safeUrl(r.pr_url) ? `<a href="${this.safeUrl(r.pr_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--ocean);text-decoration:underline;">PR #${r.pr_number || ""}</a>` : ""}
           </div>
           ${r.coderabbit_summary ? `<div style="margin-top:5px;font-size:0.77rem;color:#047857;font-weight:600;">CodeRabbit Note: ${esc(r.coderabbit_summary)}</div>` : ""}
           ${r.revert_result ? `<div style="margin-top:5px;font-size:0.77rem;color:#B45309;font-weight:600;">Revert Log: ${esc(r.revert_result)}${r.reverted_by ? ` (${esc(r.reverted_by)})` : ""}</div>` : ""}
         </div>`;
       }
       const p = entry.data;
-      const links = (p.evidence_urls || []).slice(0, 3).map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener" style="color:var(--ocean);font-size:0.74rem;text-decoration:underline;margin-inline-end:10px;">${esc(u.replace(/^https?:\/\//, "").slice(0, 48))}</a>`).join("");
+      const links = (p.evidence_urls || []).slice(0, 3).map((u) => {
+        const su = this.safeUrl(u);
+        return su ? `<a href="${su}" target="_blank" rel="noopener noreferrer" style="color:var(--ocean);font-size:0.74rem;text-decoration:underline;margin-inline-end:10px;">${esc(String(u).replace(/^https?:\/\//, "").slice(0, 48))}</a>` : "";
+      }).join("");
       const badgeCls = p.status === "reverted" ? "pill-amber" : (p.status === "dismissed" ? "pill-neutral" : "pill-green");
       const badgeTxt = p.status === "auto_applied" ? (ar ? "طُبّق تلقائياً" : "Auto-Applied") : (p.status === "reverted" ? (ar ? "تم التراجع" : "Reverted") : p.status.replace("_", " "));
       const revertBtn = p.can_revert
@@ -819,7 +826,7 @@ const ADM = {
         <td><code>${esc(e.experiment_id)}</code></td>
         <td>
           <strong>${esc(e.challenger_algorithm)}</strong>
-          <div class="muted" style="font-size:0.72rem;">${e.paper_url ? `<a href="${esc(e.paper_url)}" target="_blank" rel="noopener" style="color:var(--ocean);text-decoration:underline;">${esc(e.paper_title.slice(0, 75))}</a>` : esc(e.paper_title.slice(0, 75))}</div>
+          <div class="muted" style="font-size:0.72rem;">${this.safeUrl(e.paper_url) ? `<a href="${this.safeUrl(e.paper_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--ocean);text-decoration:underline;">${esc(e.paper_title.slice(0, 75))}</a>` : esc(e.paper_title.slice(0, 75))}</div>
         </td>
         <td>${esc(e.horizon)}</td>
         <td>${e.champion_mae != null ? e.champion_mae : "--"}</td>

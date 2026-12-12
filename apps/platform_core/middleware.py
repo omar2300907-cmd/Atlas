@@ -19,12 +19,21 @@ class AtlasErrorCaptureMiddleware:
         return self.get_response(request)
 
     def process_exception(self, request, exception):
+        from django.core.exceptions import PermissionDenied, SuspiciousOperation
+        from django.http import Http404
+        from django.http.multipartparser import MultiPartParserError
+
+        # Never treat expected 4xx HTTP exceptions as critical 500 crashes
+        if isinstance(exception, (Http404, PermissionDenied, SuspiciousOperation, MultiPartParserError)):
+            return None
+
         try:
             from apps.platform_core.models import BugReport
             from apps.api.routers_admin_lab import _resolve_bug_page_name
             from src.agents.release_manager import enqueue_bug_autofix
 
-            page_path = (request.get_full_path() or request.path or "/")[:240]
+            # Use path only (strip raw query string to prevent dedup bypass & prompt injection)
+            page_path = (request.path or "/")[:240]
             exc_name = exception.__class__.__name__
             title = f"HTTP 500 {exc_name} on {page_path}"[:200]
             cutoff = timezone.now() - timedelta(hours=24)
