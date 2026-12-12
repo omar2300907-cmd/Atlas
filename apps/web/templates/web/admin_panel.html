@@ -445,9 +445,9 @@ const ADM = {
         ATLAS_CORE.api("/admin/organizations"),
         ATLAS_CORE.api("/admin/behavior-analytics?days=30&role=all").catch(() => null),
         ATLAS_CORE.api("/admin/bugs?status=all").catch(() => null),
-        ATLAS_CORE.api("/admin/releases").catch(() => ({ releases: [], counts: {} })),
+        ATLAS_CORE.api("/admin/releases").catch(() => ({ active: [], history: [], counts: {} })),
         ATLAS_CORE.api("/admin/feature-flags").catch(() => ({ flags: [] })),
-        ATLAS_CORE.api("/admin/learnings?limit=25").catch(() => ({ learnings: [], counts: {} })),
+        ATLAS_CORE.api("/admin/learnings?limit=25").catch(() => ({ learnings: [] })),
       ]);
       this.agentData = ag;
       this.dsData = dsRes;
@@ -461,7 +461,7 @@ const ADM = {
       if (dsRes) this.renderBehavior();
       const k = d.kpis;
       const autoCnt = (ag?.counts?.auto_applied ?? 0) + (relRes?.counts?.active ?? 0);
-      const learnCnt = learnRes?.counts?.active_total ?? 0;
+      const learnCnt = relRes?.counts?.learnings_total ?? (learnRes?.learnings || []).length;
       const openBugs = k.open_bug_reports ?? bugsRes?.counts?.open ?? 0;
       document.getElementById("adm-kpis").innerHTML = `
         <div class="metric-tile"><div class="metric-tile-label">Registered Users</div><div class="metric-tile-val">${k.total_users}</div><span class="muted">Across 6 account roles</span></div>
@@ -567,9 +567,8 @@ const ADM = {
     }
 
     // Update unified 2-tab counts (merging AdminAgentProposal + AutonomousRelease)
-    const relAll = this.releasesData?.releases || [];
-    const relActive = relAll.filter((r) => !["reverted", "failed"].includes(r.status));
-    const relHist = relAll.filter((r) => ["reverted", "failed"].includes(r.status));
+    const relActive = this.releasesData?.active || [];
+    const relHist = this.releasesData?.history || [];
     const propActiveCount = (cnts.auto_applied || 0) + (cnts.approved || 0);
     const propHistCount = (cnts.reverted || 0) + (cnts.dismissed || 0);
     document.getElementById("ptab-auto_applied").textContent = `${ar ? "التحديثات التلقائية والإصدارات (قابلة للتراجع)" : "Auto-Shipped & Revertible"} (${propActiveCount + relActive.length})`;
@@ -589,17 +588,18 @@ const ADM = {
   renderProposals() {
     const ar = ATLAS_CORE.lang === "ar";
     const esc = this.esc;
-    const relAll = this.releasesData?.releases || [];
+    const relActive = this.releasesData?.active || [];
+    const relHist = this.releasesData?.history || [];
     const propsAuto = this.agentData?.proposals?.auto_applied || [];
     const propsHist = this.agentData?.proposals?.history || [];
 
     const items = [];
     if (this.propTab === "auto_applied") {
-      relAll.filter((r) => !["reverted", "failed"].includes(r.status)).forEach((r) => items.push({ kind: "release", ts: r.created_at, data: r }));
+      relActive.forEach((r) => items.push({ kind: "release", ts: r.created_at, data: r }));
       propsAuto.forEach((p) => items.push({ kind: "proposal", ts: p.created_at, data: p }));
       propsHist.filter((p) => p.status === "approved").forEach((p) => items.push({ kind: "proposal", ts: p.created_at, data: p }));
     } else {
-      relAll.filter((r) => ["reverted", "failed"].includes(r.status)).forEach((r) => items.push({ kind: "release", ts: r.created_at, data: r }));
+      relHist.forEach((r) => items.push({ kind: "release", ts: r.created_at, data: r }));
       propsHist.filter((p) => p.status !== "approved").forEach((p) => items.push({ kind: "proposal", ts: p.created_at, data: p }));
     }
     items.sort((a, b) => new Date(b.ts || 0) - new Date(a.ts || 0));
@@ -636,9 +636,9 @@ const ADM = {
               ${revertBtn}
             </div>
           </div>
-          ${r.rationale ? `<p style="margin:7px 0 5px;font-size:0.84rem;color:var(--ink-soft);line-height:1.55;">${esc(r.rationale)}</p>` : ""}
+          ${r.summary ? `<p style="margin:7px 0 5px;font-size:0.84rem;color:var(--ink-soft);line-height:1.55;">${esc(r.summary)}</p>` : ""}
           <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:0.76rem;margin-top:6px;">
-            <span class="muted">Agent: <strong>${esc(r.agent_name)}</strong></span>
+            <span class="muted">Priority: <strong>P${r.priority || 2}</strong></span>
             ${r.source_bug_id ? `<span class="muted">Bug: <strong>${esc(r.source_bug_id)}</strong></span>` : ""}
             <span>Tests: <strong>${r.tests_passed ? "PASS" : "PENDING"}</strong></span>
             <span>Playwright: <strong>${r.playwright_passed ? "PASS" : "PENDING"}</strong></span>
@@ -646,7 +646,7 @@ const ADM = {
             ${r.pr_url ? `<a href="${esc(r.pr_url)}" target="_blank" rel="noopener" style="color:var(--ocean);text-decoration:underline;">PR #${r.pr_number || ""}</a>` : ""}
           </div>
           ${r.coderabbit_summary ? `<div style="margin-top:5px;font-size:0.77rem;color:#047857;font-weight:600;">CodeRabbit Note: ${esc(r.coderabbit_summary)}</div>` : ""}
-          ${r.revert_reason ? `<div style="margin-top:5px;font-size:0.77rem;color:#B45309;font-weight:600;">Revert Log: ${esc(r.revert_reason)}${r.reverted_by ? ` (${esc(r.reverted_by)})` : ""}</div>` : ""}
+          ${r.revert_result ? `<div style="margin-top:5px;font-size:0.77rem;color:#B45309;font-weight:600;">Revert Log: ${esc(r.revert_result)}${r.reverted_by ? ` (${esc(r.reverted_by)})` : ""}</div>` : ""}
         </div>`;
       }
       const p = entry.data;
@@ -681,14 +681,12 @@ const ADM = {
   },
   async revertRelease(releaseId) {
     const ar = ATLAS_CORE.lang === "ar";
-    const reason = prompt(ar ? "سبب التراجع (يُحفظ كدرس تعليمي للوكلاء):" : "Optional reason for reverting (saved into Agent Self-Learning Memory so agents avoid repeating it):", "Reverted by Admin via Mission Control");
-    if (reason === null) return;
+    if (!confirm(ar ? "هل تريد التراجع عن هذا الإصدار؟ سيُحفظ كدرس تعليمي للوكلاء." : "Revert this autonomous release? It will disable its feature flag, queue a git revert, and record a lesson in Agent Self-Learning Memory.")) return;
     try {
       const r = await ATLAS_CORE.api(`/admin/releases/${encodeURIComponent(releaseId)}/revert`, {
         method: "POST",
-        body: JSON.stringify({ reason }),
       });
-      ATLAS_CORE.toast(r.message || `Release ${releaseId} reverted and lesson stored.`);
+      ATLAS_CORE.toast(r.revert_result || `Release ${releaseId} reverted and lesson stored.`);
       await this.load();
     } catch (e) {
       ATLAS_CORE.toast(ar ? "تعذر التراجع عن هذا الإصدار." : "Could not revert this release.");
@@ -740,7 +738,7 @@ const ADM = {
     const cntPill = document.getElementById("adm-learnings-count");
     if (!el) return;
     const rows = this.learningsData?.learnings || [];
-    const total = this.learningsData?.counts?.active_total ?? rows.length;
+    const total = this.releasesData?.counts?.learnings_total ?? rows.length;
     if (cntPill) cntPill.textContent = `${total} Active Lessons`;
     const esc = this.esc;
     if (!rows.length) {
@@ -756,7 +754,7 @@ const ADM = {
             <span class="pill pill-neutral" style="font-size:0.66rem;">${esc(m.agent_name)}</span>
             ${m.scope_key ? `<span class="muted" style="font-size:0.7rem;">Scope: ${esc(m.scope_key)}</span>` : ""}
           </div>
-          <span class="muted" style="font-size:0.69rem;">Conf ${Math.round((m.confidence_score || 0.8) * 100)}% · Reused ${m.applied_count || 0}x</span>
+          <span class="muted" style="font-size:0.69rem;">Conf ${Math.round((m.confidence_score || 0.8) * 100)}% · Reused ${m.times_applied || 0}x</span>
         </div>
         <div style="font-size:0.8rem;line-height:1.45;color:var(--ink);">${esc(m.lesson_text)}</div>
       </div>`;

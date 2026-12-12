@@ -351,4 +351,60 @@ class AutonomousPlatformCoreTests(TestCase):
         emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
         self.assertIsNone(emoji_re.search(html), "Emoji found in admin_panel.html!")
 
+    def test_task5_living_hybrid_rag_indexing_retrieval_and_zero_torch_import(self):
+        """Task 5 RED->GREEN: memory-safe BM25 + pure-NumPy 384-d Living RAG indexes & retrieves without importing torch."""
+        import sys
+        from apps.platform_core.models import AgentLearningMemory, RAGKnowledgeDocument, TrackRecordEntry
+        from src.llm.living_rag import compute_lightweight_384d, reindex_living_rag, search_living_rag
+        from src.llm.atlas_rag import retrieve_rag_context
+
+        # Confirm zero torch dependency in living_rag module
+        self.assertNotIn("torch", sys.modules)
+
+        # Deterministic 384-d unit vector across calls
+        v1 = compute_lightweight_384d("Egypt inflation wheat Black Sea corridor")
+        v2 = compute_lightweight_384d("Egypt inflation wheat Black Sea corridor")
+        self.assertEqual(len(v1), 384)
+        self.assertEqual(v1, v2)
+
+        # Seed a verified TrackRecord lesson and AgentLearningMemory forecasting rule
+        TrackRecordEntry.objects.create(
+            country_iso3="EGY",
+            category="Gold 21K",
+            prediction_date=timezone.now().date() - timedelta(days=14),
+            verification_date=timezone.now().date() - timedelta(days=1),
+            predicted_summary_en="21K gold projected between 5400 and 5600 EGP/g",
+            predicted_summary_ar="توقع ذهب عيار ٢١ بين ٥٤٠٠ و٥٦٠٠ جنيه",
+            predicted_low=5400.0,
+            predicted_high=5600.0,
+            actual_value=5520.0,
+            unit="EGP/g",
+            outcome_status="accurate",
+            lesson_learned_en="Global spot gold momentum plus USD/EGP liquidity drove Cairo 21K gold accurately.",
+        )
+        AgentLearningMemory.objects.create(
+            agent_name="TruthAuditor-Agent",
+            lesson_type="forecasting_rule",
+            outcome="miss_corrected",
+            scope_key="EGY",
+            lesson_text="Weight Brent freight pass-through higher during Red Sea shipping disruptions.",
+            confidence_score=0.90,
+        )
+
+        stats = reindex_living_rag(country_filter="EGY", max_docs=120)
+        self.assertGreaterEqual(stats["total_indexed"], 3)
+        self.assertTrue(RAGKnowledgeDocument.objects.filter(doc_type="macro_release", country_iso3="EGY").exists())
+        self.assertTrue(RAGKnowledgeDocument.objects.filter(doc_type="track_record_lesson", country_iso3="EGY").exists())
+        self.assertTrue(RAGKnowledgeDocument.objects.filter(doc_type="agent_learning").exists())
+
+        hits = search_living_rag("Red Sea shipping disruption Brent freight Egypt", country_iso3="EGY", top_k=5)
+        self.assertGreaterEqual(len(hits), 1)
+        self.assertTrue(any("Red Sea" in h["content"] or "Egypt" in h["title"] for h in hits))
+
+        ctx = retrieve_rag_context("Why did Egypt 21K gold and Red Sea freight costs rise?", user_iso3="EGY")
+        self.assertIn("living_rag_docs", ctx)
+        self.assertGreaterEqual(len(ctx["living_rag_docs"]), 1)
+        self.assertIn("Living Knowledge Base", " ".join(ctx["sources_used"]))
+
+
 
