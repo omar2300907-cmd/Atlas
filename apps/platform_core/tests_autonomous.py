@@ -792,6 +792,80 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertIn("reproduce", sys_p.lower())
         self.assertIn("BUG-0001", usr_p)
 
+    def test_task12_coderabbit_config_workflows_yaml_smoke_check_and_vm_hygiene(self):
+        """Task 12 RED->GREEN: valid YAML for .coderabbit.yaml + 5 workflows, live smoke sentinel & update_atlas.sh hygiene."""
+        import yaml
+        from django.conf import settings as dj_settings
+        from scripts.smoke_check_live import run_smoke_checks
+
+        base = Path(dj_settings.BASE_DIR)
+
+        # 1. Valid .coderabbit.yaml
+        cr_path = base / ".coderabbit.yaml"
+        self.assertTrue(cr_path.exists(), ".coderabbit.yaml missing")
+        cr_cfg = yaml.safe_load(cr_path.read_text(encoding="utf-8"))
+        self.assertIsInstance(cr_cfg, dict)
+        self.assertTrue(cr_cfg.get("reviews", {}).get("auto_review", {}).get("enabled"))
+
+        # 2. All 5 GitHub Actions workflows parse cleanly as valid YAML
+        wf_names = [
+            "deploy-azure-vm.yml",
+            "autonomous-engineer.yml",
+            "revert-release.yml",
+            "ml-retrain.yml",
+            "quant-research.yml",
+        ]
+        for wf in wf_names:
+            p = base / ".github" / "workflows" / wf
+            self.assertTrue(p.exists(), f"Workflow missing: {wf}")
+            parsed = yaml.safe_load(p.read_text(encoding="utf-8"))
+            self.assertIsInstance(parsed, dict, f"Invalid YAML in {wf}")
+            self.assertIn("jobs", parsed)
+
+        eng_txt = (base / ".github" / "workflows" / "autonomous-engineer.yml").read_text(encoding="utf-8")
+        self.assertIn("models: read", eng_txt)
+        self.assertIn("src.agents.safety_policy", eng_txt)
+        self.assertIn("coderabbit", eng_txt.lower())
+
+        dep_txt = (base / ".github" / "workflows" / "deploy-azure-vm.yml").read_text(encoding="utf-8")
+        self.assertIn("smoke_check_live.py", dep_txt)
+        self.assertIn("git revert", dep_txt)
+
+        # 3. scripts/update_atlas.sh handles runtime mlops_status.json cleanly before git pull --ff-only
+        upd_txt = (base / "scripts" / "update_atlas.sh").read_text(encoding="utf-8")
+        self.assertIn("mlops_status.json", upd_txt)
+        self.assertIn("git pull --ff-only origin main", upd_txt)
+
+        # 4. scripts/smoke_check_live.py passes on healthy responses and fails on 500 or unauth /app/ leak
+        def healthy_fetcher(url: str):
+            if url.endswith("/api/health"):
+                return 200, '{"status":"healthy"}', {}
+            if url.endswith("/app/") or url.endswith("/globe/") or url.endswith("/admin-panel/"):
+                return 302, "", {"Location": "/?auth_required=1"}
+            return 200, "OK", {}
+
+        ok_h, errs_h = run_smoke_checks("https://atlasecon.tech", fetcher=healthy_fetcher)
+        self.assertTrue(ok_h, f"Expected healthy smoke check to pass: {errs_h}")
+
+        def broken_health_fetcher(url: str):
+            if url.endswith("/api/health"):
+                return 500, "Server Error", {}
+            return healthy_fetcher(url)
+
+        ok_b, errs_b = run_smoke_checks("https://atlasecon.tech", fetcher=broken_health_fetcher)
+        self.assertFalse(ok_b)
+        self.assertGreaterEqual(len(errs_b), 1)
+
+        def leaked_auth_fetcher(url: str):
+            if url.endswith("/app/"):
+                return 200, "Leaked Workspace!", {}
+            return healthy_fetcher(url)
+
+        ok_l, errs_l = run_smoke_checks("https://atlasecon.tech", fetcher=leaked_auth_fetcher)
+        self.assertFalse(ok_l)
+        self.assertTrue(any("/app/" in e for e in errs_l))
+
+
 
 
 

@@ -1,0 +1,73 @@
+name: ATLAS 1-Click Autonomous Release Revert
+
+on:
+  repository_dispatch:
+    types:
+      - atlas-revert-release
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: "AutonomousRelease ID (e.g. REL-0001)"
+        required: true
+      commit_sha:
+        description: "Commit SHA to revert cleanly on main"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  revert_commit:
+    runs-on: ubuntu-latest
+    env:
+      ATLAS_BASE_URL: ${{ vars.ATLAS_LIVE_URL || 'https://atlasecon.tech' }}
+      ATLAS_AUTOMATION_SECRET: ${{ secrets.ATLAS_AUTOMATION_SECRET }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Revert target commit cleanly & push main
+        id: rev
+        run: |
+          TARGET_SHA="${{ github.event.client_payload.commit_sha || github.event.inputs.commit_sha }}"
+          RELEASE_ID="${{ github.event.client_payload.release_id || github.event.inputs.release_id }}"
+          if [ -z "$TARGET_SHA" ]; then
+            echo "Missing commit_sha"
+            exit 1
+          fi
+          git config user.name "atlas-revert-bot[bot]"
+          git config user.email "atlassupportmail@gmail.com"
+          git revert --no-edit "$TARGET_SHA"
+          REV_SHA=$(git rev-parse HEAD)
+          git push origin main
+          echo "revert_sha=$REV_SHA" >> "$GITHUB_OUTPUT"
+          echo "release_id=$RELEASE_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Notify ATLAS Control Plane (HMAC Callback)
+        run: |
+          python - <<'PY'
+          import hashlib, hmac, json, os, urllib.request
+          secret = (os.environ.get("ATLAS_AUTOMATION_SECRET") or "").strip()
+          base = (os.environ.get("ATLAS_BASE_URL") or "").rstrip("/")
+          if not secret or not base:
+              raise SystemExit(0)
+          body = json.dumps({
+              "release_id": os.environ.get("RELEASE_ID", ""),
+              "status": "reverted",
+              "revert_commit_sha": os.environ.get("REVERT_SHA", ""),
+          }).encode("utf-8")
+          sig = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+          req = urllib.request.Request(
+              f"{base}/api/internal/releases/callback",
+              data=body,
+              headers={"Content-Type": "application/json", "X-ATLAS-Signature": f"sha256={sig}"},
+              method="POST",
+          )
+          urllib.request.urlopen(req, timeout=15)
+          PY
+        env:
+          RELEASE_ID: ${{ steps.rev.outputs.release_id }}
+          REVERT_SHA: ${{ steps.rev.outputs.revert_sha }}

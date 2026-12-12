@@ -1,0 +1,288 @@
+name: ATLAS Autonomous Cloud Engineer Factory
+
+on:
+  repository_dispatch:
+    types:
+      - atlas-auto-bugfix
+      - atlas-competitor-gui
+      - atlas-growth-upgrade
+  schedule:
+    - cron: "0 4 */3 * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Engineering mode (bugfix | competitor-gui | growth)"
+        required: true
+        default: "competitor-gui"
+      release_id:
+        description: "Optional AutonomousRelease ID"
+        required: false
+        default: ""
+      payload_json:
+        description: "Optional JSON payload"
+        required: false
+        default: "{}"
+
+permissions:
+  contents: write
+  pull-requests: write
+  models: read
+
+concurrency:
+  group: atlas-autonomous-engineer
+  cancel-in-progress: false
+
+jobs:
+  engineer_and_ship:
+    runs-on: ubuntu-latest
+    if: ${{ vars.ENABLE_AUTONOMOUS_FACTORY == 'true' || github.event_name == 'workflow_dispatch' }}
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      ATLAS_BASE_URL: ${{ vars.ATLAS_LIVE_URL || 'https://atlasecon.tech' }}
+      ATLAS_AUTOMATION_SECRET: ${{ secrets.ATLAS_AUTOMATION_SECRET }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install runtime & test dependencies
+        run: |
+          pip install -q -r requirements-hf.txt
+          pip install -q playwright
+          playwright install --with-deps chromium
+
+      - name: Determine mode, task payload & fetch Agent Self-Learning Memory
+        id: ctx
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib, hmac, json, os, urllib.request
+          from src.agents.competitor_scout import run_competitor_benchmark
+
+          ev_name = os.environ.get("GITHUB_EVENT_NAME", "")
+          ev_path = os.environ.get("GITHUB_EVENT_PATH", "")
+          event = json.loads(open(ev_path, encoding="utf-8").read()) if ev_path and os.path.exists(ev_path) else {}
+
+          action = event.get("action", "")
+          client_payload = event.get("client_payload") or {}
+          inputs = event.get("inputs") or {}
+
+          if action == "atlas-auto-bugfix":
+              mode = "bugfix"
+              payload = client_payload
+          elif action == "atlas-growth-upgrade":
+              mode = "growth"
+              payload = client_payload
+          elif ev_name == "workflow_dispatch":
+              mode = inputs.get("mode", "competitor-gui")
+              payload = json.loads(inputs.get("payload_json") or "{}")
+              if inputs.get("release_id"):
+                  payload["release_id"] = inputs["release_id"]
+          else:
+              mode = "competitor-gui"
+              payload = client_payload
+
+          # Fetch active AgentLearningMemory & Markov drop-offs from live ATLAS (HMAC-signed)
+          learnings = []
+          behavior = {}
+          secret = (os.environ.get("ATLAS_AUTOMATION_SECRET") or "").strip()
+          base = (os.environ.get("ATLAS_BASE_URL") or "").rstrip("/")
+          if secret and base:
+              try:
+                  sig = hmac.new(secret.encode("utf-8"), b"", hashlib.sha256).hexdigest()
+                  req = urllib.request.Request(
+                      f"{base}/api/internal/behavior-summary",
+                      headers={"X-ATLAS-Signature": f"sha256={sig}", "User-Agent": "ATLAS-CloudFactory/1.0"},
+                  )
+                  with urllib.request.urlopen(req, timeout=15) as resp:
+                      behavior = json.loads(resp.read().decode("utf-8"))
+                      learnings = behavior.get("learnings") or []
+              except Exception as exc:
+                  print(f"[warn] Could not fetch behavior/learnings from live ATLAS: {exc}")
+
+          if mode == "competitor-gui" and not payload.get("proposal"):
+              bench = run_competitor_benchmark(fetch_remote=True, behavior_summary=behavior)
+              payload["proposal"] = (bench.get("proposals") or [{}])[0]
+
+          open("/tmp/task_payload.json", "w", encoding="utf-8").write(json.dumps(payload))
+          open("/tmp/task_learnings.json", "w", encoding="utf-8").write(json.dumps(learnings))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as gh_out:
+              gh_out.write(f"mode={mode}\n")
+              gh_out.write(f"release_id={payload.get('release_id', '')}\n")
+          PY
+
+      - name: Create autonomous feature branch & run Autonomous Engineer
+        id: build
+        run: |
+          BRANCH="auto/${{ steps.ctx.outputs.mode }}-${{ github.run_id }}"
+          git checkout -b "$BRANCH"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          python -m src.agents.autonomous_engineer \
+            --mode "${{ steps.ctx.outputs.mode }}" \
+            --payload "$(cat /tmp/task_payload.json)" \
+            --learnings "$(cat /tmp/task_learnings.json)" \
+            --output-meta /tmp/engineer_meta.json
+
+      - name: Hard Gate 1 — Deterministic Safety Policy (Denylist, Migrations, Zero-Emoji, XSS)
+        run: |
+          python -m src.agents.safety_policy --base origin/main
+
+      - name: Hard Gate 2 — Django System Check & Full Test Suite
+        run: |
+          python manage.py check
+          python manage.py test apps --verbosity 2
+
+      - name: Hard Gate 3 — Headless Playwright Mobile (375px) & RTL Check
+        run: |
+          python manage.py migrate --noinput
+          python manage.py seed_atlas_v2_demo
+          python manage.py runserver 127.0.0.1:8011 --noreload &
+          SRV_PID=$!
+          sleep 4
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              page = browser.new_page(viewport={"width": 375, "height": 812})
+              errors = []
+              page.on("pageerror", lambda err: errors.append(str(err)))
+              for path in ("/", "/pricing/"):
+                  resp = page.goto(f"http://127.0.0.1:8011{path}", wait_until="domcontentloaded", timeout=15000)
+                  assert resp and resp.status == 200, f"Unexpected HTTP status on {path}"
+                  overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 8")
+                  assert not overflow, f"Horizontal mobile overflow detected at 375px on {path}"
+              browser.close()
+              assert not errors, f"Console page errors detected: {errors}"
+          print("[Playwright 375px Mobile Gate] PASS")
+          PY
+          kill $SRV_PID || true
+
+      - name: Commit, Push & Open Pull Request for CodeRabbit Review
+        id: pr
+        run: |
+          git config user.name "atlas-autonomous-engineer[bot]"
+          git config user.email "atlassupportmail@gmail.com"
+          git add -A
+          git commit -m "auto(${{ steps.ctx.outputs.mode }}): autonomous verified upgrade (${{ steps.ctx.outputs.release_id || github.run_id }})"
+          git push origin "${{ steps.build.outputs.branch }}"
+          PR_URL=$(gh pr create --base main --head "${{ steps.build.outputs.branch }}" \
+            --title "auto(${{ steps.ctx.outputs.mode }}): autonomous ATLAS upgrade" \
+            --body "Generated by ATLAS Autonomous Cloud Engineer. Passed safety_policy, Django test suite, and Playwright 375px checks. Awaiting fail-closed CodeRabbit review.")
+          PR_NUM=$(gh pr view "$PR_URL" --json number -q .number)
+          echo "pr_url=$PR_URL" >> "$GITHUB_OUTPUT"
+          echo "pr_number=$PR_NUM" >> "$GITHUB_OUTPUT"
+
+      - name: Hard Gate 4 — Fail-Closed CodeRabbit Review Gate (Max 2 Repair Loops)
+        id: cr
+        run: |
+          python - <<'PY'
+          import json, os, subprocess, time
+
+          pr_num = os.environ["PR_NUM"]
+          cr_status = "blocked"
+          cr_summary = "CodeRabbit approval not received within timeout (fail-closed)."
+
+          for attempt in range(3):
+              # Wait for CodeRabbit bot review/comment to arrive
+              time.sleep(35)
+              out = subprocess.check_output(
+                  ["gh", "pr", "view", pr_num, "--json", "reviews,comments"],
+                  text=True,
+              )
+              data = json.loads(out)
+              cr_reviews = [r for r in (data.get("reviews") or []) if "coderabbit" in (r.get("author", {}).get("login", "").lower())]
+              if not cr_reviews:
+                  continue
+              latest = cr_reviews[-1]
+              state = (latest.get("state") or "").upper()
+              body = latest.get("body") or ""
+              if state == "APPROVED" or (state == "COMMENTED" and "changes requested" not in body.lower() and "critical" not in body.lower()):
+                  cr_status = "fixed_after_review" if attempt > 0 else "passed"
+                  cr_summary = body[:400] or "CodeRabbit approved cleanly."
+                  break
+              if attempt < 2:
+                  # Trigger targeted repair loop
+                  repair_payload = json.dumps({"pr_number": pr_num, "coderabbit_review": body[:2500]})
+                  rc = subprocess.call([
+                      "python", "-m", "src.agents.autonomous_engineer",
+                      "--mode", "repair-coderabbit",
+                      "--payload", repair_payload,
+                      "--learnings", open("/tmp/task_learnings.json", encoding="utf-8").read(),
+                      "--output-meta", "/tmp/engineer_meta.json",
+                  ])
+                  if rc == 0:
+                      subprocess.check_call(["python", "-m", "src.agents.safety_policy", "--base", "origin/main"])
+                      subprocess.check_call(["python", "manage.py", "test", "apps"])
+                      subprocess.call(["git", "add", "-A"])
+                      subprocess.call(["git", "commit", "-m", f"fix(coderabbit): address review feedback round {attempt + 1}"])
+                      subprocess.check_call(["git", "push"])
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as gh_out:
+              gh_out.write(f"status={cr_status}\n")
+              gh_out.write(f"summary={cr_summary.splitlines()[0][:200]}\n")
+          PY
+        env:
+          PR_NUM: ${{ steps.pr.outputs.pr_number }}
+
+      - name: Auto-Merge ONLY on Clean CodeRabbit Approval & Send HMAC Callback
+        run: |
+          export COMMIT_SHA=""
+          export FINAL_STATUS="needs_review"
+          if [ "${{ steps.cr.outputs.status }}" = "passed" ] || [ "${{ steps.cr.outputs.status }}" = "fixed_after_review" ]; then
+            gh pr merge "${{ steps.pr.outputs.pr_number }}" --squash --delete-branch
+            git fetch origin main
+            export COMMIT_SHA=$(git rev-parse origin/main)
+            export FINAL_STATUS="deployed"
+          fi
+
+          python - <<'PY'
+          import hashlib, hmac, json, os, urllib.request
+          secret = (os.environ.get("ATLAS_AUTOMATION_SECRET") or "").strip()
+          base = (os.environ.get("ATLAS_BASE_URL") or "").rstrip("/")
+          if not secret or not base:
+              print("[info] Skipping HMAC callback (ATLAS_AUTOMATION_SECRET not set).")
+              raise SystemExit(0)
+          meta = json.loads(open("/tmp/engineer_meta.json", encoding="utf-8").read()) if os.path.exists("/tmp/engineer_meta.json") else {}
+          body = json.dumps({
+              "release_id": os.environ.get("RELEASE_ID", ""),
+              "category": "bug_fix" if os.environ.get("MODE") == "bugfix" else "gui_upgrade",
+              "title": meta.get("summary") or f"Autonomous {os.environ.get('MODE')} release",
+              "summary": meta.get("summary", ""),
+              "git_branch": os.environ.get("BRANCH", ""),
+              "pr_number": int(os.environ.get("PR_NUM") or 0) or None,
+              "pr_url": os.environ.get("PR_URL", ""),
+              "commit_sha": os.environ.get("COMMIT_SHA", ""),
+              "coderabbit_status": os.environ.get("CR_STATUS", "blocked"),
+              "coderabbit_summary": os.environ.get("CR_SUMMARY", ""),
+              "tests_passed": True,
+              "playwright_passed": True,
+              "feature_flag_key": meta.get("feature_flag_key", ""),
+              "learned_rules": meta.get("learned_rules") or [],
+              "status": os.environ.get("FINAL_STATUS", "needs_review"),
+          }).encode("utf-8")
+          sig = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+          req = urllib.request.Request(
+              f"{base}/api/internal/releases/callback",
+              data=body,
+              headers={"Content-Type": "application/json", "X-ATLAS-Signature": f"sha256={sig}"},
+              method="POST",
+          )
+          urllib.request.urlopen(req, timeout=15)
+          print("[OK] HMAC callback delivered to ATLAS.")
+          PY
+        env:
+          RELEASE_ID: ${{ steps.ctx.outputs.release_id }}
+          MODE: ${{ steps.ctx.outputs.mode }}
+          BRANCH: ${{ steps.build.outputs.branch }}
+          PR_NUM: ${{ steps.pr.outputs.pr_number }}
+          PR_URL: ${{ steps.pr.outputs.pr_url }}
+          CR_STATUS: ${{ steps.cr.outputs.status }}
+          CR_SUMMARY: ${{ steps.cr.outputs.summary }}

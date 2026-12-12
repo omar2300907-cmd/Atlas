@@ -1,0 +1,66 @@
+name: ATLAS Weekly Autonomous Quant Research Tournament
+
+on:
+  schedule:
+    - cron: "30 3 * * 3"
+  repository_dispatch:
+    types:
+      - atlas-quant-research
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  quant_research_tournament:
+    runs-on: ubuntu-latest
+    if: ${{ vars.ENABLE_AUTONOMOUS_FACTORY == 'true' || github.event_name == 'workflow_dispatch' }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          pip install -q -r requirements-hf.txt
+
+      - name: Run arXiv & OpenAlex Quant Research Walk-Forward Tournament
+        run: |
+          python manage.py migrate --noinput
+          python manage.py seed_atlas_v2_demo
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          import django
+          os.environ.setdefault("DJANGO_SETTINGS_MODULE", "atlas.settings")
+          django.setup()
+          from src.forecasting.quant_researcher import run_quant_research_tournament
+
+          exp = run_quant_research_tournament(horizon="monthly", fetch_remote=True)
+          out = Path("results/quant_research_latest.json")
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_text(json.dumps({
+              "experiment_id": exp.experiment_id,
+              "paper_title": exp.paper_title,
+              "paper_url": exp.paper_url,
+              "challenger_algorithm": exp.challenger_algorithm,
+              "champion_mae": exp.champion_mae,
+              "challenger_mae": exp.challenger_mae,
+              "band_coverage_pct": exp.band_coverage_pct,
+              "verdict": exp.verdict,
+          }, indent=2), encoding="utf-8")
+          print(f"[Quant Research] {exp.experiment_id}: {exp.challenger_algorithm} -> {exp.verdict.upper()}")
+          PY
+
+      - name: Upload Quant Research Tournament Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-quant-research-report
+          path: results/quant_research_latest.json
+          retention-days: 30

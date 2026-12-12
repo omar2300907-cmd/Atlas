@@ -5,11 +5,19 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     if: ${{ vars.ENABLE_AZURE_AUTODEPLOY == 'true' }}
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Pull & Restart ATLAS on Azure VM
         uses: appleboy/ssh-action@v1.2.0
         with:
@@ -18,3 +26,23 @@ jobs:
           key: ${{ secrets.AZURE_VM_SSH_KEY }}
           script: |
             bash /home/azureuser/Atlas/scripts/update_atlas.sh
+
+      - name: Post-Deploy Live Smoke Check Sentinel
+        id: smoke
+        run: |
+          sleep 5
+          python3 scripts/smoke_check_live.py --url "${{ vars.ATLAS_LIVE_URL || 'https://atlasecon.tech' }}"
+
+      - name: Automatic Git Revert & Redeploy on Live Smoke Check Failure
+        if: failure() && steps.smoke.outcome == 'failure'
+        run: |
+          LAST_MSG=$(git log -1 --pretty=%s)
+          if echo "$LAST_MSG" | grep -q "^Revert "; then
+            echo "[Sentinel] HEAD is already a Revert commit; halting loop to prevent ping-pong."
+            exit 1
+          fi
+          git config user.name "atlas-smoke-sentinel[bot]"
+          git config user.email "atlassupportmail@gmail.com"
+          git revert --no-edit HEAD
+          git push origin main
+          echo "[Sentinel] Automatically reverted failed commit on main; Azure redeploy triggered."
