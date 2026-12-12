@@ -1738,6 +1738,66 @@ def admin_list_learnings(request):
     return {"learnings": get_relevant_agent_learnings(limit=30)}
 
 
+class RunResearchIn(Schema):
+    horizon: str = "monthly"
+    fetch_remote: bool = False
+
+
+@lab_admin_router.get("/admin/research-experiments")
+def admin_list_research_experiments(request):
+    """Admin-only Quant Research Scientist Champion-vs-Challenger leaderboard."""
+    require_feature("FR-26")
+    require_roles(request, ["admin"])
+    from apps.platform_core.models import ResearchExperiment
+
+    rows = list(ResearchExperiment.objects.all()[:30])
+    return {
+        "counts": {
+            "total": ResearchExperiment.objects.count(),
+            "promoted": ResearchExperiment.objects.filter(verdict="promoted").count(),
+            "rejected": ResearchExperiment.objects.filter(verdict="rejected").count(),
+        },
+        "experiments": [
+            {
+                "experiment_id": e.experiment_id,
+                "paper_title": e.paper_title,
+                "paper_url": e.paper_url,
+                "source_db": e.source_db,
+                "horizon": e.horizon,
+                "challenger_algorithm": e.challenger_algorithm,
+                "champion_mae": e.champion_mae,
+                "challenger_mae": e.challenger_mae,
+                "champion_hit_rate": e.champion_hit_rate,
+                "challenger_hit_rate": e.challenger_hit_rate,
+                "band_coverage_pct": e.band_coverage_pct,
+                "verdict": e.verdict,
+                "created_at": e.created_at.isoformat(),
+            }
+            for e in rows
+        ],
+    }
+
+
+@lab_admin_router.post("/admin/research/run")
+def admin_run_research_tournament(request, payload: RunResearchIn):
+    """Admin on-demand trigger for Quant Research Scientist walk-forward backtest tournament."""
+    require_feature("FR-26")
+    require_roles(request, ["admin"])
+    from src.forecasting.quant_researcher import run_quant_research_tournament
+
+    exp = run_quant_research_tournament(
+        horizon=(payload.horizon or "monthly").strip()[:24],
+        fetch_remote=bool(payload.fetch_remote),
+    )
+    return {
+        "experiment_id": exp.experiment_id,
+        "challenger_algorithm": exp.challenger_algorithm,
+        "champion_mae": exp.champion_mae,
+        "challenger_mae": exp.challenger_mae,
+        "verdict": exp.verdict,
+    }
+
+
 @lab_admin_router.post("/internal/releases/callback")
 def internal_release_callback(request):
     """HMAC-authenticated webhook called by GitHub Actions Cloud Factory after PR build/review/deploy/revert."""

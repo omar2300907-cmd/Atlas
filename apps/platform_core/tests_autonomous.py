@@ -543,6 +543,92 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertIsNone(emoji_re.search(trust_html), "Emoji found in trust.html!")
         self.assertIsNone(emoji_re.search(analytics_html), "Emoji found in analytics.html!")
 
+    def test_task8_retrain_gate_checkpoint_rollback_and_quant_research_tournament(self):
+        """Task 8 RED->GREEN: Review Focus #4 Champion-Challenger gate, checkpoint restore & Quant Research Scientist."""
+        from apps.platform_core.models import AgentLearningMemory, ResearchExperiment
+        from src.mlops.retrain_gate import (
+            backup_and_promote_artifacts,
+            build_training_snapshots,
+            evaluate_champion_challenger,
+            restore_ml_checkpoint,
+        )
+        from src.forecasting.quant_researcher import (
+            run_quant_research_tournament,
+            search_forecasting_literature,
+        )
+
+        # Review Focus #4: Champion-vs-Challenger strict non-regression gate
+        ok_bad_mae, _ = evaluate_champion_challenger(
+            {"mae": 2.1, "coverage": 0.90}, {"mae": 3.5, "coverage": 0.92}, task="nowcasting"
+        )
+        self.assertFalse(ok_bad_mae)
+        ok_low_cov, _ = evaluate_champion_challenger(
+            {"mae": 2.1, "coverage": 0.90}, {"mae": 1.9, "coverage": 0.72}, task="nowcasting"
+        )
+        self.assertFalse(ok_low_cov)
+        ok_good, _ = evaluate_champion_challenger(
+            {"mae": 2.1, "coverage": 0.90}, {"mae": 1.8, "coverage": 0.91}, task="nowcasting"
+        )
+        self.assertTrue(ok_good)
+        ok_ew_bad, _ = evaluate_champion_challenger(
+            {"roc_auc": 0.88}, {"roc_auc": 0.81}, task="early_warning"
+        )
+        self.assertFalse(ok_ew_bad)
+
+        # Isolated dataset snapshot + checkpoint backup/promote/restore inside TemporaryDirectory
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            snap = build_training_snapshots(tmp_path / "snapshots")
+            self.assertGreaterEqual(snap["macro_rows"], 1)
+            self.assertTrue(Path(snap["macro_path"]).exists())
+            self.assertTrue(Path(snap["qa_path"]).exists())
+
+            prod_dir = tmp_path / "prod"
+            staged_dir = tmp_path / "staged"
+            cp_root = tmp_path / "checkpoints"
+            prod_dir.mkdir()
+            staged_dir.mkdir()
+            f_prod = prod_dir / "model_card.json"
+            f_staged = staged_dir / "model_card.json"
+            f_prod.write_bytes(b'{"version": "champion_v1"}')
+            f_staged.write_bytes(b'{"version": "challenger_v2"}')
+
+            # Rejected challenger MUST NOT overwrite production file
+            rej = backup_and_promote_artifacts([f_prod], {f_prod.name: f_staged}, cp_root, approved=False)
+            self.assertFalse(rej["promoted"])
+            self.assertEqual(f_prod.read_bytes(), b'{"version": "champion_v1"}')
+
+            # Approved challenger backs up champion, promotes challenger, then checkpoint restore recovers exact bytes!
+            prom = backup_and_promote_artifacts([f_prod], {f_prod.name: f_staged}, cp_root, approved=True)
+            self.assertTrue(prom["promoted"])
+            self.assertEqual(f_prod.read_bytes(), b'{"version": "challenger_v2"}')
+            restored = restore_ml_checkpoint(Path(prom["checkpoint_dir"]), prod_dir)
+            self.assertEqual(restored, 1)
+            self.assertEqual(f_prod.read_bytes(), b'{"version": "champion_v1"}')
+
+        # Literature search (offline deterministic mode) & Quant Research Tournament
+        papers = search_forecasting_literature(fetch_remote=False)
+        self.assertGreaterEqual(len(papers), 2)
+        exp = run_quant_research_tournament(horizon="monthly", fetch_remote=False)
+        self.assertTrue(exp.experiment_id.startswith("EXP-"))
+        self.assertIn(exp.verdict, ("promoted", "rejected"))
+        self.assertIsNotNone(exp.champion_mae)
+        self.assertIsNotNone(exp.challenger_mae)
+        self.assertTrue(AgentLearningMemory.objects.filter(evidence_ref=exp.experiment_id).exists())
+
+        # Admin-only Research Leaderboard API (200 Admin, 403 Citizen) + Admin Panel section
+        c = Client()
+        adm_hdr = self._auth_headers("admin")
+        cit_hdr = self._auth_headers("citizen")
+        self.assertEqual(c.get("/api/admin/research-experiments", **cit_hdr).status_code, 403)
+        r_adm = c.get("/api/admin/research-experiments", **adm_hdr)
+        self.assertEqual(r_adm.status_code, 200)
+        self.assertGreaterEqual(len(r_adm.json()["experiments"]), 1)
+
+        c.post("/api/auth/demo-login", data=json.dumps({"role": "admin"}), content_type="application/json")
+        self.assertIn("adm-research-section", c.get("/admin-panel/").content.decode("utf-8"))
+
+
 
 
 
