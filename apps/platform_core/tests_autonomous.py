@@ -733,6 +733,66 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertIn("adm-mrr-section", adm_html)
         self.assertIn('href="/pricing/"', adm_html)
 
+    def test_task11_safety_policy_denylist_skills_competitor_scout_and_engineer_learning_prompt(self):
+        """Task 11 RED->GREEN: Review Focus #2 hard safety denylist (incl. migrations), zero-emoji skills, scout & self-learning prompt."""
+        import re
+        from django.conf import settings as dj_settings
+        from src.agents.safety_policy import validate_changed_files_and_diff
+        from src.agents.competitor_scout import run_competitor_benchmark
+        from src.agents.autonomous_engineer import build_engineer_prompt
+
+        # Denylist MUST block auth, billing, migrations, workflows, safety_policy, emojis, XSS, and >12 files
+        blocked_cases = [
+            (["apps/platform_core/auth.py"], "+# edit"),
+            (["apps/platform_core/billing.py"], "+# edit"),
+            (["apps/platform_core/migrations/0009_auto.py"], "+# migration"),
+            ([".github/workflows/deploy-azure-vm.yml"], "+# ci"),
+            (["src/agents/safety_policy.py"], "+# bypass"),
+            (["apps/web/templates/web/indexes.html"], "+<div>Hello \U0001F680</div>"),
+            (["apps/web/templates/web/indexes.html"], '+<script src="https://evil.test/x.js"></script>'),
+            ([f"apps/web/static/f{i}.js" for i in range(13)], "+const x = 1;"),
+        ]
+        for paths, diff in blocked_cases:
+            ok, violations = validate_changed_files_and_diff(paths, diff)
+            self.assertFalse(ok, f"Safety policy FAILED to block {paths} / {diff}")
+            self.assertGreaterEqual(len(violations), 1)
+
+        # Clean template + view + test patch MUST pass
+        ok_clean, violations_clean = validate_changed_files_and_diff(
+            ["apps/web/templates/web/indexes.html", "apps/platform_core/tests_autonomous.py"],
+            "+<div class='studio-card'>Updated gold carat table</div>\n+def test_fix(): assert True\n",
+        )
+        self.assertTrue(ok_clean, f"Unexpected violations on clean diff: {violations_clean}")
+
+        # Versioned GUI & Dev skill files exist and contain ZERO emojis
+        base = Path(dj_settings.BASE_DIR)
+        gui_skill = (base / "src" / "agents" / "skills" / "atlas_gui_skill.md").read_text(encoding="utf-8")
+        dev_skill = (base / "src" / "agents" / "skills" / "atlas_dev_skill.md").read_text(encoding="utf-8")
+        emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+        self.assertGreater(len(gui_skill), 200)
+        self.assertGreater(len(dev_skill), 200)
+        self.assertIsNone(emoji_re.search(gui_skill))
+        self.assertIsNone(emoji_re.search(dev_skill))
+
+        # Competitor Scout produces grounded, zero-hallucination UI proposals
+        bench = run_competitor_benchmark(
+            fetch_remote=False,
+            behavior_summary={"page_dropoff": [{"page_key": "indexes", "drop_off_rate_pct": 62.0}]},
+        )
+        self.assertGreaterEqual(len(bench["proposals"]), 2)
+        self.assertTrue(all(p.get("grounded_api", "").startswith("/api/") for p in bench["proposals"]))
+
+        # Autonomous Engineer prompt injects AgentLearningMemory + Reproduce-First rule for bugfix
+        sys_p, usr_p = build_engineer_prompt(
+            mode="bugfix",
+            payload={"bug_id": "BUG-0001", "title": "Chart clips on 375px", "page_path": "/analytics/"},
+            learnings=[{"lesson_type": "avoid_pattern", "scope_key": "/analytics/", "lesson_text": "Never remove flex-wrap on mobile action bars."}],
+        )
+        self.assertIn("Never remove flex-wrap on mobile action bars.", sys_p)
+        self.assertIn("reproduce", sys_p.lower())
+        self.assertIn("BUG-0001", usr_p)
+
+
 
 
 

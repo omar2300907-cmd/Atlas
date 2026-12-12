@@ -1,0 +1,259 @@
+"""
+ATLAS Autonomous Cloud Engineer (GitHub Actions PR Factory Worker)
+==================================================================
+Runs inside free 7 GB GitHub Actions runners (`autonomous-engineer.yml`).
+  - Primary LLM:  GitHub Models API (free via GitHub Actions `models: read` GITHUB_TOKEN)
+  - Fallback LLM: Google AI Studio Gemini API (free via GEMINI_API_KEY)
+  - Skills:       Loads `atlas_gui_skill.md` + `atlas_dev_skill.md`
+  - Self-Learning: Injects active `AgentLearningMemory` rules into every prompt so
+                  the engineer avoids reverted patterns and applies CodeRabbit lessons
+  - Safety:       Validates EVERY proposed edit against `safety_policy.py` BEFORE writing
+
+Modes:
+  --mode bugfix            Reproduce-first failing test + minimal surgical fix
+  --mode competitor-gui    Grounded UI/UX upgrade from competitor scout & Markov drop-offs
+  --mode growth            Pricing/onboarding/conversion improvement (non-intrusive)
+  --mode repair-coderabbit Addresses CodeRabbit PR review comments & extracts learned_rules
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from src.agents.safety_policy import validate_changed_files_and_diff
+
+SKILLS_DIR = Path(__file__).resolve().parent / "skills"
+
+
+def _load_skill(filename: str) -> str:
+    p = SKILLS_DIR / filename
+    return p.read_text(encoding="utf-8") if p.exists() else ""
+
+
+def build_engineer_prompt(
+    mode: str,
+    payload: Dict[str, Any],
+    learnings: Optional[List[Dict[str, Any]]] = None,
+) -> Tuple[str, str]:
+    """
+    Constructs grounded (system_prompt, user_prompt) injecting ATLAS GUI & Dev Skills,
+    durable AgentLearningMemory rules, and mode-specific execution contracts.
+    """
+    gui_skill = _load_skill("atlas_gui_skill.md")
+    dev_skill = _load_skill("atlas_dev_skill.md")
+
+    learning_lines: List[str] = []
+    for m in (learnings or [])[:20]:
+        ltype = m.get("lesson_type", "rule")
+        scope = m.get("scope_key", "global")
+        txt = m.get("lesson_text", "")
+        if txt:
+            learning_lines.append(f"- [{ltype} | scope={scope}] {txt}")
+    learning_block = "\n".join(learning_lines) or "- (No prior negative lessons recorded yet; follow all ATLAS skills strictly.)"
+
+    mode_rules = {
+        "bugfix": (
+            "MANDATORY REPRODUCE-FIRST TDD CONTRACT:\n"
+            "1. Include a targeted regression test edit in `apps/platform_core/tests_autonomous.py` that reproduces the exact bug.\n"
+            "2. Include the minimal surgical code/template fix resolving the root cause.\n"
+            "3. Never touch auth, RBAC, billing, settings, migrations, or workflows."
+        ),
+        "competitor-gui": (
+            "COMPETITOR-BENCHMARKED GUI UPGRADE CONTRACT:\n"
+            "1. Follow `atlas_gui_skill.md` strictly (zero emojis, responsive 375px flex-wrap, bilingual EN/AR, RTL logical CSS).\n"
+            "2. Bind strictly to existing verified ATLAS APIs; never invent fake placeholder metrics.\n"
+            "3. Supply a unique snake_case `feature_flag_key` so Admin can toggle this UI improvement instantly."
+        ),
+        "growth": (
+            "GROWTH & CONVERSION UPGRADE CONTRACT:\n"
+            "1. Keep `/pricing/` public and `/app/` strictly authenticated.\n"
+            "2. Never flip `enforce_subscription_paywalls` ON.\n"
+            "3. Zero emojis, clean editorial copy, responsive down to 375px."
+        ),
+        "repair-coderabbit": (
+            "CODERABBIT REVIEW REPAIR CONTRACT:\n"
+            "1. Fix every Critical and Major CodeRabbit finding cleanly without breaking tests.\n"
+            "2. Populate `learned_rules` with 1-2 concise durable engineering lessons distilled from the review."
+        ),
+    }
+
+    system_prompt = (
+        "You are the ATLAS Autonomous Software & UI Engineer operating inside a strictly gated CI/CD factory.\n\n"
+        "=== ATLAS GUI SKILL ===\n"
+        f"{gui_skill}\n\n"
+        "=== ATLAS DEV SKILL ===\n"
+        f"{dev_skill}\n\n"
+        "=== INJECTED AGENT SELF-LEARNING MEMORY (OBEY STRICTLY) ===\n"
+        f"{learning_block}\n\n"
+        "=== MODE CONTRACT ===\n"
+        f"{mode_rules.get(mode, mode_rules['bugfix'])}\n\n"
+        "OUTPUT FORMAT: Return ONLY a valid JSON object with keys:\n"
+        '{"summary": "...", "feature_flag_key": "", "learned_rules": ["..."], '
+        '"edits": [{"path": "relative/path", "action": "replace", "target": "exact old snippet", "replacement": "new snippet"}]}'
+    )
+
+    user_prompt = f"Mode: {mode}\nTask Payload:\n{json.dumps(payload, indent=2, ensure_ascii=False)}"
+    return system_prompt, user_prompt
+
+
+def call_cloud_coding_llm(system_prompt: str, user_prompt: str) -> str:
+    """
+    Calls free GitHub Models API (primary via GITHUB_TOKEN) or free Google AI Studio
+    Gemini API (fallback via GEMINI_API_KEY). Zero paid server keys required.
+    """
+    gh_token = (os.getenv("GITHUB_TOKEN") or "").strip()
+    if gh_token:
+        model_name = os.getenv("ATLAS_GH_MODEL", "gpt-4o-mini")
+        body = json.dumps({
+            "model": model_name,
+            "temperature": 0.15,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://models.inference.ai.azure.com/chat/completions",
+            data=body,
+            headers={
+                "Authorization": f"Bearer {gh_token}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            return data["choices"][0]["message"]["content"]
+        except Exception as gh_exc:
+            if not (os.getenv("GEMINI_API_KEY") or "").strip():
+                raise RuntimeError(f"GitHub Models API failed and GEMINI_API_KEY not set: {gh_exc}")
+
+    gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if gemini_key:
+        g_model = os.getenv("ATLAS_GEMINI_MODEL", "gemini-2.5-flash")
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{g_model}:generateContent?key={gemini_key}"
+        body = json.dumps({
+            "system_instruction": {"parts": [{"text": system_prompt}]},
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+            "generationConfig": {"temperature": 0.15, "responseMimeType": "application/json"},
+        }).encode("utf-8")
+        req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return data["candidates"][0]["content"]["parts"][0]["text"]
+
+    raise RuntimeError("No cloud coding LLM credentials found (set GITHUB_TOKEN with models:read or GEMINI_API_KEY).")
+
+
+def _extract_json_object(raw_text: str) -> Dict[str, Any]:
+    txt = (raw_text or "").strip()
+    m = re.search(r"```(?:json)?\s*(\{.*\})\s*```", txt, re.DOTALL)
+    if m:
+        txt = m.group(1)
+    return json.loads(txt)
+
+
+def apply_structured_patch(
+    response_json_str: str,
+    repo_root: Path,
+    dry_run: bool = False,
+) -> Dict[str, Any]:
+    """
+    Parses structured LLM edits and validates ALL touched paths and added lines
+    against `safety_policy.py` BEFORE writing any file to disk.
+    """
+    plan = _extract_json_object(response_json_str)
+    edits = plan.get("edits") or []
+    if not isinstance(edits, list) or not edits:
+        return {"applied": False, "reason": "No edits returned by model.", "plan": plan}
+
+    touched_paths = [str(e.get("path") or "").strip() for e in edits]
+    synthetic_diff_lines: List[str] = []
+    for e in edits:
+        rep = str(e.get("replacement") or "")
+        for ln in rep.splitlines():
+            synthetic_diff_lines.append("+" + ln)
+
+    ok, violations = validate_changed_files_and_diff(touched_paths, "\n".join(synthetic_diff_lines))
+    if not ok:
+        return {"applied": False, "reason": "Blocked by safety_policy", "violations": violations, "plan": plan}
+
+    if dry_run:
+        return {"applied": False, "dry_run": True, "touched_paths": touched_paths, "plan": plan}
+
+    repo_root = Path(repo_root).resolve()
+    files_written: List[str] = []
+    for e in edits:
+        rel = str(e.get("path") or "").strip().replace("\\", "/")
+        abs_p = (repo_root / rel).resolve()
+        if not str(abs_p).startswith(str(repo_root)):
+            raise ValueError(f"Path traversal blocked: {rel}")
+        action = (e.get("action") or "replace").strip().lower()
+        replacement = str(e.get("replacement") or "")
+        if action == "write":
+            abs_p.parent.mkdir(parents=True, exist_ok=True)
+            abs_p.write_text(replacement, encoding="utf-8")
+            files_written.append(rel)
+        else:
+            if not abs_p.exists():
+                continue
+            old = abs_p.read_text(encoding="utf-8")
+            target = str(e.get("target") or "")
+            if target and target in old:
+                abs_p.write_text(old.replace(target, replacement, 1), encoding="utf-8")
+                files_written.append(rel)
+
+    return {
+        "applied": bool(files_written),
+        "files_written": files_written,
+        "summary": plan.get("summary", ""),
+        "feature_flag_key": plan.get("feature_flag_key", ""),
+        "learned_rules": plan.get("learned_rules") or [],
+    }
+
+
+def run_autonomous_engineer_cli(
+    mode: str,
+    payload_json: str,
+    learnings_json: str = "[]",
+    repo_root: Optional[Path] = None,
+    dry_run: bool = False,
+) -> Dict[str, Any]:
+    payload = json.loads(payload_json) if payload_json else {}
+    learnings = json.loads(learnings_json) if learnings_json else []
+    sys_p, usr_p = build_engineer_prompt(mode=mode, payload=payload, learnings=learnings)
+    raw = call_cloud_coding_llm(sys_p, usr_p)
+    return apply_structured_patch(raw, repo_root=repo_root or Path.cwd(), dry_run=dry_run)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="ATLAS Autonomous Cloud Engineer Worker")
+    parser.add_argument("--mode", choices=["bugfix", "competitor-gui", "growth", "repair-coderabbit"], required=True)
+    parser.add_argument("--payload", default="{}", help="JSON task payload")
+    parser.add_argument("--learnings", default="[]", help="JSON AgentLearningMemory array")
+    parser.add_argument("--output-meta", default="", help="Optional path to write result JSON metadata")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    result = run_autonomous_engineer_cli(
+        mode=args.mode,
+        payload_json=args.payload,
+        learnings_json=args.learnings,
+        dry_run=args.dry_run,
+    )
+    if args.output_meta:
+        Path(args.output_meta).write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 0 if result.get("applied") or args.dry_run else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
