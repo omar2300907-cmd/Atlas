@@ -707,6 +707,33 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertEqual(r_mrr.status_code, 200)
         self.assertGreater(r_mrr.json()["mrr_usd"], 0.0)
 
+    def test_task10_public_pricing_page_accessible_without_login_and_zero_emojis(self):
+        """Task 10 RED->GREEN: Public /pricing/ loads 200 unauthenticated while /app/ stays 302 gated, zero emojis."""
+        import re
+        c = Client()
+        # Public /pricing/ must load 200 without authentication
+        r_price = c.get("/pricing/")
+        self.assertEqual(r_price.status_code, 200)
+        html = r_price.content.decode("utf-8")
+        for tier_name in ("Free Citizen", "Pro Household", "Institutional Analyst", "University Campus"):
+            self.assertIn(tier_name, html)
+
+        emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+        self.assertIsNone(emoji_re.search(html), "Emoji found in pricing.html!")
+
+        # /app/ MUST remain strictly gated (302 -> /?auth_required=1)
+        r_app = c.get("/app/")
+        self.assertEqual(r_app.status_code, 302)
+        self.assertIn("auth_required=1", r_app["Location"])
+
+        # Landing page links to /pricing/ & Admin panel renders #adm-mrr-section
+        self.assertIn('href="/pricing/"', c.get("/").content.decode("utf-8"))
+        c.post("/api/auth/demo-login", data=json.dumps({"role": "admin"}), content_type="application/json")
+        adm_html = c.get("/admin-panel/").content.decode("utf-8")
+        self.assertIn("adm-mrr-section", adm_html)
+        self.assertIn('href="/pricing/"', adm_html)
+
+
 
 
 

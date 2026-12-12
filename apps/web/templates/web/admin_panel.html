@@ -342,6 +342,22 @@
       </div>
     </div>
 
+    <!-- SaaS Revenue & Subscriptions (MRR) — Graduation-Safe Paywall Status -->
+    <div class="studio-card" id="adm-mrr-section" style="margin-bottom:22px;">
+      <div class="studio-card-head" style="flex-wrap:wrap;gap:10px;">
+        <div>
+          <div style="font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--emerald);font-weight:700;">SAAS REVENUE MODEL · STRIPE &amp; CAMPUS LICENSING</div>
+          <h3 class="studio-card-title" style="margin-top:2px;">Revenue &amp; Subscriptions (MRR)</h3>
+          <div class="muted" style="font-size:0.8rem;">Live recurring revenue across Free Citizen, Pro Household, Institutional Analyst, and Organization-wide University Campus plans.</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span class="pill pill-neutral" id="adm-mrr-paywall-pill">Paywall: OFF (Graduation Safe)</span>
+          <a href="/pricing/" class="btn-glass btn-sm">Open Public Pricing Page</a>
+        </div>
+      </div>
+      <div class="grid-4" id="adm-mrr-kpis"></div>
+    </div>
+
     <!-- User Bug Reports & Support Email Log (Shows Bug ID, Exact Page & 1-Click Mark Solved) -->
     <div class="studio-card" id="adm-bugs-section" style="margin-bottom:22px;">
       <div class="studio-card-head" style="flex-wrap:wrap;gap:10px;">
@@ -436,6 +452,7 @@ const ADM = {
   flagsData: null,
   learningsData: null,
   researchData: null,
+  mrrData: null,
   bugsData: null,
   bugTab: "open",
   dsData: null,
@@ -461,7 +478,7 @@ const ADM = {
   async load() {
     this.mountDeepBtn();
     try {
-      const [d, ag, orgRes, dsRes, bugsRes, relRes, flagsRes, learnRes, resRes] = await Promise.all([
+      const [d, ag, orgRes, dsRes, bugsRes, relRes, flagsRes, learnRes, resRes, mrrRes] = await Promise.all([
         ATLAS_CORE.api("/admin/overview"),
         ATLAS_CORE.api("/admin/agents/status"),
         ATLAS_CORE.api("/admin/organizations"),
@@ -471,6 +488,7 @@ const ADM = {
         ATLAS_CORE.api("/admin/feature-flags").catch(() => ({ flags: [] })),
         ATLAS_CORE.api("/admin/learnings?limit=25").catch(() => ({ learnings: [] })),
         ATLAS_CORE.api("/admin/research-experiments").catch(() => ({ experiments: [], counts: {} })),
+        ATLAS_CORE.api("/admin/billing/mrr").catch(() => null),
       ]);
       this.agentData = ag;
       this.dsData = dsRes;
@@ -479,6 +497,7 @@ const ADM = {
       this.flagsData = flagsRes;
       this.learningsData = learnRes;
       this.researchData = resRes;
+      this.mrrData = mrrRes;
       this.renderOrgs(orgRes?.organizations || []);
       document.getElementById("adm-guard").style.display = "none";
       document.getElementById("adm-body").style.display = "block";
@@ -497,6 +516,7 @@ const ADM = {
       this.renderFlags();
       this.renderLearnings();
       this.renderResearch();
+      this.renderMrr();
       this.renderBugs();
 
       document.getElementById("adm-flagged").innerHTML = (d.flagged_prices || []).map((p) => `<div style="padding:12px;border:1px solid var(--hairline);border-radius:12px;margin-bottom:8px;">
@@ -808,6 +828,21 @@ const ADM = {
         <td><span class="pill ${vCls}" style="text-transform:uppercase;font-size:0.68rem;">${esc(e.verdict)}</span></td>
       </tr>`;
     }).join("") || `<tr><td colspan="7" class="muted">No quant research experiments run yet. Click Run Research Tournament to benchmark challengers against Champion Ridge.</td></tr>`;
+  },
+  renderMrr() {
+    const el = document.getElementById("adm-mrr-kpis");
+    const pill = document.getElementById("adm-mrr-paywall-pill");
+    if (!el) return;
+    const m = this.mrrData || { mrr_usd: 0, mrr_egp: 0, arr_usd: 0, active_paid_subscriptions: 0, total_active_subscriptions: 0, paywall_enforced: false, by_plan: [] };
+    if (pill) {
+      pill.className = `pill ${m.paywall_enforced ? "pill-green" : "pill-amber"}`;
+      pill.textContent = m.paywall_enforced ? "Paywalls: ENFORCED" : "Paywalls: OFF (Graduation Safe)";
+    }
+    el.innerHTML = `
+      <div class="metric-tile"><div class="metric-tile-label">Monthly Recurring Revenue</div><div class="metric-tile-val" style="color:var(--emerald);">$${Number(m.mrr_usd || 0).toFixed(2)}</div><span class="muted">${Math.round(m.mrr_egp || 0).toLocaleString()} EGP / mo</span></div>
+      <div class="metric-tile"><div class="metric-tile-label">Annual Run Rate (ARR)</div><div class="metric-tile-val">$${Number(m.arr_usd || 0).toFixed(2)}</div><span class="muted">Projected 12-month SaaS</span></div>
+      <div class="metric-tile"><div class="metric-tile-label">Active Paid Plans</div><div class="metric-tile-val" style="color:var(--ocean);">${m.active_paid_subscriptions || 0}</div><span class="muted">${m.total_active_subscriptions || 0} total active subscriptions</span></div>
+      <div class="metric-tile"><div class="metric-tile-label">Catalog Tiers Live</div><div class="metric-tile-val">${(m.by_plan || []).length || 4}</div><span class="muted">Individual + Campus Org</span></div>`;
   },
   async runResearch() {
     ATLAS_CORE.toast("Running Quant Research walk-forward tournament...");

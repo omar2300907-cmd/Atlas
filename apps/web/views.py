@@ -159,6 +159,19 @@ def admin_panel_view(request):
     return render(request, "web/admin_panel.html", _base_context("admin"))
 
 
+@ensure_csrf_cookie
+def pricing_view(request):
+    """Public editorial SaaS Pricing & University Campus Licensing page (intentionally unauthenticated)."""
+    from apps.platform_core.billing import seed_default_plans_and_flags
+    from apps.platform_core.models import FeatureFlag, SubscriptionPlan
+
+    seed_default_plans_and_flags()
+    ctx = _base_context("pricing")
+    ctx["plans"] = list(SubscriptionPlan.objects.filter(is_active=True).order_by("sort_order"))
+    ctx["paywall_enforced"] = FeatureFlag.is_active("enforce_subscription_paywalls", default=False)
+    return render(request, "web/pricing.html", ctx)
+
+
 @require_web_session
 def country_brief_view(request, country_iso3: str):
     """Printable One-Click Plain-Language Country Story & Action Brief (Save as PDF)."""
