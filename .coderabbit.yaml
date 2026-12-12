@@ -1,0 +1,34 @@
+language: "en-US"
+early_access: false
+reviews:
+  profile: "assertive"
+  request_changes_workflow: true
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "main"
+  path_instructions:
+    - path: "apps/web/templates/**"
+      instructions: >-
+        Enforce strict Zero-Emoji policy (reject any Unicode emojis). Verify
+        responsive mobile safety at 375px (flex-wrap on toolbars, no sticky
+        header overlap), bilingual EN/AR compatibility, dir=rtl logical CSS,
+        and XSS escaping for dynamic strings rendered via innerHTML.
+    - path: "apps/api/**"
+      instructions: >-
+        Verify fail-closed authentication, RBAC via require_roles(), fail-closed
+        HMAC webhook verification on /api/internal/*, and NFR-01 monotonicity
+        (predicted_low <= predicted_mid <= predicted_high).
+    - path: "src/**"
+      instructions: >-
+        Ensure Azure VM runtime code stays memory-safe (<3.8 GB RAM, zero torch
+        or sentence-transformers imports on request paths), enforces strict
+        Champion-vs-Challenger non-regression, and never touches auth, billing,
+        or migration files in autonomous PRs.
+chat:
+  auto_reply: true

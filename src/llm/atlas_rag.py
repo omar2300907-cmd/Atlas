@@ -290,6 +290,14 @@ def retrieve_rag_context(
             "similarity": round(sim, 2),
         })
 
+    # 5. Memory-safe Living Hybrid RAG (BM25 + 384-d cosine across verified docs & learned rules)
+    living_rag_docs: List[Dict[str, Any]] = []
+    try:
+        from src.llm.living_rag import search_living_rag
+        living_rag_docs = search_living_rag(query_text or u_iso, country_iso3=u_iso, top_k=4)
+    except Exception:
+        living_rag_docs = []
+
     # Format compact, high-signal RAG text block for the LLM prompt
     u_imf = u_dos.get("imf_latest") or {}
     u_hum = u_dos.get("human_indicators") or {}
@@ -318,6 +326,11 @@ def retrieve_rag_context(
         lines.append("Related Live Headlines: " + " ; ".join(f"{r['title']} ({r['source']})" for r in related_news))
     if related_crises:
         lines.append("Historical Precedents: " + " ; ".join(f"{c['name']} ({c['year']})" for c in related_crises))
+    if living_rag_docs:
+        lines.append(
+            "Living Knowledge & Lessons: "
+            + " ; ".join(f"[{d['doc_type']}] {d['title']}: {d['content'][:160]}" for d in living_rag_docs)
+        )
 
     sources_used = []
     if market_map:
@@ -330,11 +343,14 @@ def retrieve_rag_context(
         sources_used.append(f"{len(related_news)} Related Live Headlines")
     if related_crises:
         sources_used.append(f"{len(related_crises)} Past Crises")
+    if living_rag_docs:
+        sources_used.append(f"Living Knowledge Base ({len(living_rag_docs)} verified docs)")
 
     return {
         "context_text": "\n".join(lines),
         "market_map": market_map,
         "related_news": related_news,
         "related_crises": related_crises,
+        "living_rag_docs": living_rag_docs,
         "sources_used": sources_used,
     }

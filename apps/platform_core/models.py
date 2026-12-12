@@ -489,6 +489,7 @@ class NewsSourceConfig(models.Model):
     name = models.CharField(max_length=120, unique=True)
     rss_url = models.URLField(max_length=500)
     trust_tier = models.CharField(max_length=20, choices=TRUST_CHOICES, default="confirmed")
+    empirical_trust_weight = models.FloatField(default=1.0)
     region_focus = models.CharField(max_length=80, default="Global / MENA")
     is_active = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -757,3 +758,326 @@ class BugReport(models.Model):
 
     def __str__(self):
         return f"{self.bug_id} [{self.status.upper()}] {self.page_name}: {self.title[:60]}"
+
+
+class FeatureFlag(models.Model):
+    """Instant DB-backed kill-switch & tier rollout flag for AI-shipped UI/features and paywall controls."""
+    TIER_CHOICES = [
+        ("all", "All Users"),
+        ("pro", "Pro Household & Above"),
+        ("institutional", "Institutional Analyst & Above"),
+        ("admin_only", "Admin Only"),
+    ]
+
+    key = models.SlugField(max_length=80, unique=True, db_index=True)
+    name = models.CharField(max_length=140)
+    description = models.TextField(blank=True, default="")
+    is_enabled = models.BooleanField(default=True, db_index=True)
+    rollout_tier = models.CharField(max_length=24, choices=TIER_CHOICES, default="all")
+    created_by_agent = models.CharField(max_length=64, blank=True, default="ATLAS-Director")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["key"]
+
+    @classmethod
+    def is_active(cls, key: str, default: bool = False) -> bool:
+        val = cls.objects.filter(key=key).values_list("is_enabled", flat=True).first()
+        return default if val is None else bool(val)
+
+    def __str__(self):
+        return f"{self.key} ({'ON' if self.is_enabled else 'OFF'})"
+
+
+class AutonomousRelease(models.Model):
+    """Unified reversible ledger for autonomous bug fixes, GUI upgrades, ML retrains, RAG syncs, and growth PRs."""
+    CATEGORY_CHOICES = [
+        ("bug_fix", "Autonomous Bug Fix"),
+        ("gui_upgrade", "Competitor GUI Upgrade"),
+        ("competitor_feature", "Competitor Feature Build"),
+        ("growth_monetization", "Growth & Conversion Upgrade"),
+        ("ml_retrain", "Champion-Challenger ML Retrain"),
+        ("quant_research", "Quant Research Promotion"),
+        ("rag_refresh", "Living Hybrid RAG Refresh"),
+        ("data_sync", "Warehouse & Official Data Sync"),
+    ]
+    STATUS_CHOICES = [
+        ("queued", "Queued"),
+        ("building", "Building"),
+        ("reviewing", "CodeRabbit Reviewing"),
+        ("deployed", "Deployed Live"),
+        ("reverted", "Reverted by Admin"),
+        ("auto_reverted", "Auto-Reverted by Sentinel"),
+        ("needs_review", "Stopped for Human Review"),
+        ("failed", "Failed"),
+    ]
+    CR_STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("passed", "Passed"),
+        ("fixed_after_review", "Fixed After CodeRabbit Review"),
+        ("blocked", "Blocked by CodeRabbit"),
+        ("skipped", "Skipped (Non-Code / Local)"),
+    ]
+
+    release_id = models.CharField(max_length=24, unique=True, db_index=True)
+    category = models.CharField(max_length=32, choices=CATEGORY_CHOICES, default="bug_fix", db_index=True)
+    priority = models.PositiveSmallIntegerField(default=2, db_index=True)  # 1=critical 500, 2=high bug, 3=med bug, 4=gui/growth
+    source_bug = models.ForeignKey(BugReport, on_delete=models.SET_NULL, null=True, blank=True, related_name="autonomous_releases")
+    title = models.CharField(max_length=240)
+    summary = models.TextField(blank=True, default="")
+    git_branch = models.CharField(max_length=120, blank=True, default="")
+    pr_number = models.PositiveIntegerField(null=True, blank=True)
+    pr_url = models.URLField(max_length=500, blank=True, default="")
+    commit_sha = models.CharField(max_length=64, blank=True, default="")
+    revert_commit_sha = models.CharField(max_length=64, blank=True, default="")
+    coderabbit_status = models.CharField(max_length=24, choices=CR_STATUS_CHOICES, default="pending")
+    coderabbit_summary = models.TextField(blank=True, default="")
+    tests_passed = models.BooleanField(default=False)
+    playwright_passed = models.BooleanField(default=False)
+    smoke_check_passed = models.BooleanField(default=False)
+    screenshot_before_url = models.URLField(max_length=500, blank=True, default="")
+    screenshot_after_url = models.URLField(max_length=500, blank=True, default="")
+    feature_flag_key = models.CharField(max_length=80, blank=True, default="")
+    status = models.CharField(max_length=24, choices=STATUS_CHOICES, default="queued", db_index=True)
+    rollback_snapshot = models.JSONField(default=dict, blank=True)
+    deployed_at = models.DateTimeField(null=True, blank=True)
+    reverted_at = models.DateTimeField(null=True, blank=True)
+    reverted_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="reverted_releases")
+    revert_result = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["status", "priority", "created_at"]),
+            models.Index(fields=["category", "-created_at"]),
+        ]
+
+    @classmethod
+    def generate_next_id(cls) -> str:
+        last = cls.objects.order_by("-id").values_list("id", flat=True).first() or 0
+        seq = last + 1
+        while True:
+            cand = f"REL-{seq:04d}"
+            if not cls.objects.filter(release_id=cand).exists():
+                return cand
+            seq += 1
+
+    def __str__(self):
+        return f"{self.release_id} [{self.category}/{self.status}] {self.title[:60]}"
+
+
+class RAGKnowledgeDocument(models.Model):
+    """Persistent Living Hybrid RAG knowledge store (BM25 + 384-d cosine embeddings) across all 222 economies."""
+    DOC_TYPES = [
+        ("country_dossier", "Country Economic Dossier"),
+        ("corridor_profile", "Trade & Supply Corridor Profile"),
+        ("news_digest", "Verified News Digest"),
+        ("track_record_lesson", "Track Record & Forecast Lesson"),
+        ("macro_release", "Official World Bank / IMF Release"),
+        ("citizen_pulse", "Resident Ground-Truth Pulse"),
+        ("competitor_insight", "Competitor & Product Insight"),
+        ("agent_learning", "Distilled Agent Self-Learning Rule"),
+        ("faq_qa", "Grounded Economic Q&A"),
+    ]
+    EMBED_SOURCES = [
+        ("local_hash", "Lightweight Local 384-d Vector"),
+        ("neural_ci", "Precomputed ATLAS-CrisisEmbed 384-d"),
+    ]
+
+    doc_key = models.CharField(max_length=160, unique=True, db_index=True)
+    doc_type = models.CharField(max_length=32, choices=DOC_TYPES, default="country_dossier", db_index=True)
+    country_iso3 = models.CharField(max_length=8, blank=True, default="GLB", db_index=True)
+    title = models.CharField(max_length=240)
+    content_en = models.TextField()
+    content_ar = models.TextField(blank=True, default="")
+    metadata_json = models.JSONField(default=dict, blank=True)
+    embedding_384d = models.JSONField(default=list, blank=True)
+    embedding_source = models.CharField(max_length=20, choices=EMBED_SOURCES, default="local_hash")
+    source_updated_at = models.DateTimeField(null=True, blank=True)
+    indexed_at = models.DateTimeField(auto_now=True, db_index=True)
+
+    class Meta:
+        ordering = ["-indexed_at"]
+        indexes = [
+            models.Index(fields=["country_iso3", "doc_type"]),
+        ]
+
+    def __str__(self):
+        return f"[{self.doc_type}/{self.country_iso3}] {self.title[:60]}"
+
+
+class ForecastPredictionLog(models.Model):
+    """Immutable timestamped ledger for Hourly/Daily/Monthly/Real-Time GDP/Annual forecasts and News-vs-Reality audits."""
+    HORIZON_CHOICES = [
+        ("hourly", "Hourly (1h-4h)"),
+        ("daily", "Daily (24h-7d)"),
+        ("monthly", "Monthly / Real-Time GDP"),
+        ("annual", "Annual / Multi-Year"),
+    ]
+
+    horizon = models.CharField(max_length=16, choices=HORIZON_CHOICES, db_index=True)
+    country_iso3 = models.CharField(max_length=8, default="EGY", db_index=True)
+    target_metric = models.CharField(max_length=64, db_index=True)  # gold_21k, fx_rate, brent_oil, realtime_gdp, cpi_monthly, country_risk
+    predicted_low = models.FloatField()
+    predicted_mid = models.FloatField()
+    predicted_high = models.FloatField()
+    baseline_value = models.FloatField(null=True, blank=True)
+    actual_value = models.FloatField(null=True, blank=True)
+    predicted_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    target_due_at = models.DateTimeField(db_index=True)
+    verified_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    within_band = models.BooleanField(null=True, blank=True)
+    direction_correct = models.BooleanField(null=True, blank=True)
+    abs_error = models.FloatField(null=True, blank=True)
+    triggering_news_ids = models.JSONField(default=list, blank=True)
+    news_signal_direction = models.CharField(max_length=16, blank=True, default="neutral")  # up | down | neutral
+    news_matched_reality = models.BooleanField(null=True, blank=True)
+    model_version = models.CharField(max_length=64, default="atlas-mh-v1")
+    notes = models.TextField(blank=True, default="")
+
+    class Meta:
+        ordering = ["-predicted_at"]
+        indexes = [
+            models.Index(fields=["horizon", "verified_at", "target_due_at"]),
+            models.Index(fields=["country_iso3", "target_metric", "-predicted_at"]),
+        ]
+
+    def __str__(self):
+        return f"[{self.horizon}] {self.country_iso3}/{self.target_metric}: {self.predicted_mid:.2f}"
+
+
+class ResearchExperiment(models.Model):
+    """Autonomous Quant Research Scientist experiment log (arXiv / OpenAlex papers & Champion-vs-Challenger backtests)."""
+    VERDICT_CHOICES = [
+        ("running", "Running"),
+        ("promoted", "Promoted to Production Champion"),
+        ("rejected", "Rejected (Did Not Beat Champion)"),
+        ("reverted", "Reverted by Admin"),
+    ]
+
+    experiment_id = models.CharField(max_length=24, unique=True, db_index=True)
+    paper_title = models.CharField(max_length=260)
+    paper_url = models.URLField(max_length=500, blank=True, default="")
+    source_db = models.CharField(max_length=32, default="arxiv")  # arxiv | openalex | internal
+    hypothesis = models.TextField(blank=True, default="")
+    horizon = models.CharField(max_length=24, default="monthly", db_index=True)
+    challenger_algorithm = models.CharField(max_length=120)
+    champion_mae = models.FloatField(null=True, blank=True)
+    challenger_mae = models.FloatField(null=True, blank=True)
+    champion_hit_rate = models.FloatField(null=True, blank=True)
+    challenger_hit_rate = models.FloatField(null=True, blank=True)
+    band_coverage_pct = models.FloatField(null=True, blank=True)
+    verdict = models.CharField(max_length=20, choices=VERDICT_CHOICES, default="running", db_index=True)
+    pr_url = models.URLField(max_length=500, blank=True, default="")
+    metrics_json = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @classmethod
+    def generate_next_id(cls) -> str:
+        last = cls.objects.order_by("-id").values_list("id", flat=True).first() or 0
+        seq = last + 1
+        while True:
+            cand = f"EXP-{seq:04d}"
+            if not cls.objects.filter(experiment_id=cand).exists():
+                return cand
+            seq += 1
+
+    def __str__(self):
+        return f"{self.experiment_id} [{self.verdict}] {self.challenger_algorithm}"
+
+
+class AgentLearningMemory(models.Model):
+    """
+    Durable self-learning memory distilled automatically from every Admin Revert,
+    CodeRabbit review finding, News-vs-Reality forecast miss, and winning ResearchExperiment.
+    Injected into future agent prompts & Living Hybrid RAG so ATLAS improves over time.
+    """
+    LESSON_TYPES = [
+        ("avoid_pattern", "Avoid Pattern (From Revert / Failure)"),
+        ("coding_rule", "Engineering Rule (From CodeRabbit / Tests)"),
+        ("gui_rule", "Design & UX Rule (From Competitor / Telemetry)"),
+        ("forecasting_rule", "Forecasting & Econometric Rule (From Truth Auditor)"),
+        ("winning_pattern", "Verified Winning Pattern"),
+    ]
+
+    agent_name = models.CharField(max_length=64, db_index=True)
+    lesson_type = models.CharField(max_length=24, choices=LESSON_TYPES, default="coding_rule", db_index=True)
+    outcome = models.CharField(max_length=40, default="deployed_success", db_index=True)
+    scope_key = models.CharField(max_length=120, blank=True, default="global", db_index=True)
+    lesson_text = models.TextField()
+    evidence_ref = models.CharField(max_length=120, blank=True, default="")
+    confidence_score = models.FloatField(default=0.8)
+    times_applied = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-confidence_score", "-created_at"]
+        indexes = [
+            models.Index(fields=["is_active", "lesson_type", "-confidence_score"]),
+        ]
+
+    def __str__(self):
+        return f"[{self.lesson_type}/{self.scope_key}] {self.lesson_text[:70]}"
+
+
+class SubscriptionPlan(models.Model):
+    """SaaS subscription catalog (Free Citizen, Pro Household, Institutional Analyst, Organization University Campus)."""
+    SCOPE_CHOICES = [
+        ("user", "Individual Account"),
+        ("organization", "Organization / University Campus"),
+    ]
+
+    slug = models.SlugField(max_length=48, unique=True, db_index=True)
+    name_en = models.CharField(max_length=120)
+    name_ar = models.CharField(max_length=120, blank=True, default="")
+    tagline_en = models.CharField(max_length=220, blank=True, default="")
+    tagline_ar = models.CharField(max_length=220, blank=True, default="")
+    price_usd_monthly = models.FloatField(default=0.0)
+    price_egp_monthly = models.FloatField(default=0.0)
+    billing_scope = models.CharField(max_length=20, choices=SCOPE_CHOICES, default="user")
+    stripe_price_id = models.CharField(max_length=120, blank=True, default="")
+    ask_ai_daily_limit = models.IntegerField(default=15)  # -1 = unlimited
+    features_json = models.JSONField(default=list, blank=True)
+    is_active = models.BooleanField(default=True, db_index=True)
+    sort_order = models.PositiveSmallIntegerField(default=1)
+
+    class Meta:
+        ordering = ["sort_order", "price_usd_monthly"]
+
+    def __str__(self):
+        return f"{self.name_en} (${self.price_usd_monthly}/mo)"
+
+
+class UserSubscription(models.Model):
+    """Active user-level or Organization-level subscription record linked to Stripe or sandbox preview."""
+    STATUS_CHOICES = [
+        ("active", "Active"),
+        ("trialing", "Trialing"),
+        ("past_due", "Past Due"),
+        ("canceled", "Canceled"),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name="subscriptions")
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, null=True, blank=True, related_name="subscriptions")
+    plan = models.ForeignKey(SubscriptionPlan, on_delete=models.PROTECT, related_name="subscriptions")
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="active", db_index=True)
+    stripe_customer_id = models.CharField(max_length=120, blank=True, default="")
+    stripe_subscription_id = models.CharField(max_length=120, blank=True, default="", db_index=True)
+    current_period_end = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        owner = self.organization.name if self.organization_id else (self.user.username if self.user_id else "unassigned")
+        return f"{owner} -> {self.plan.slug} ({self.status})"

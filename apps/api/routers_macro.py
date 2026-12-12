@@ -824,3 +824,21 @@ def export_country_brief_csv(request, country_iso3: str):
     resp = HttpResponse(buf.getvalue(), content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = f'attachment; filename="ATLAS_Country_Brief_{iso}.csv"'
     return resp
+
+
+@macro_router.get("/forecast/multi-horizon/{country_iso3}")
+def get_multi_horizon_forecast(request, country_iso3: str):
+    """Returns Hourly/Daily/Monthly/Annual forecasts + MIDAS Real-Time GDP Proxy nowcast with 90% bands (read-only)."""
+    require_feature("FR-16")
+    iso = (country_iso3 or "").strip().upper()
+    if len(iso) != 3 or not iso.isalpha():
+        raise HttpError(400, "Invalid ISO3 country code.")
+    if not Country.objects.filter(iso3=iso).exists() and iso not in (load_chronic_dossiers().get("countries") or {}):
+        raise HttpError(404, f"Country '{iso}' not found.")
+    from src.forecasting.multi_horizon import generate_multi_horizon_forecasts
+    return generate_multi_horizon_forecasts(
+        country_iso3=iso,
+        persist=False,
+        fetch_fred=False,
+    )
+

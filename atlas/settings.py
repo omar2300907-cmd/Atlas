@@ -50,6 +50,7 @@ MIDDLEWARE += [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'apps.platform_core.middleware.AtlasErrorCaptureMiddleware',
 ]
 if not IS_HF_SPACE:
     MIDDLEWARE.append('django.middleware.clickjacking.XFrameOptionsMiddleware')
@@ -172,6 +173,27 @@ DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'no-repl
 ATLAS_SUPPORT_EMAIL = os.getenv('ATLAS_SUPPORT_EMAIL', EMAIL_HOST_USER or 'atlassupportmail@gmail.com').strip()
 ATLAS_GUEST_SESSION_SECONDS = int(os.getenv('ATLAS_GUEST_SESSION_SECONDS', '60'))
 ATLAS_IDLE_TIMEOUT_MINUTES = int(os.getenv('ATLAS_IDLE_TIMEOUT_MINUTES', '60'))
+ATLAS_AUTOMATION_SECRET = os.getenv('ATLAS_AUTOMATION_SECRET', '').strip()
+GITHUB_REPO = os.getenv('GITHUB_REPO', 'spiderghoost/Atlas').strip()
+GITHUB_DISPATCH_TOKEN = os.getenv('GITHUB_DISPATCH_TOKEN', '').strip()
+ATLAS_MAX_AUTO_BUGFIX_PER_DAY = int(os.getenv('ATLAS_MAX_AUTO_BUGFIX_PER_DAY', '2'))
+ATLAS_MAX_AUTO_GUI_PER_3DAYS = int(os.getenv('ATLAS_MAX_AUTO_GUI_PER_3DAYS', '1'))
+STRIPE_SECRET_KEY = os.getenv('STRIPE_SECRET_KEY', '').strip()
+STRIPE_PUBLISHABLE_KEY = os.getenv('STRIPE_PUBLISHABLE_KEY', '').strip()
+STRIPE_WEBHOOK_SECRET = os.getenv('STRIPE_WEBHOOK_SECRET', '').strip()
+SENTRY_DSN = os.getenv('SENTRY_DSN', '').strip()
+if SENTRY_DSN and importlib.util.find_spec('sentry_sdk'):
+    try:
+        import sentry_sdk
+        from sentry_sdk.integrations.django import DjangoIntegration
+        sentry_sdk.init(
+            dsn=SENTRY_DSN,
+            integrations=[DjangoIntegration()],
+            traces_sample_rate=0.1,
+            send_default_pii=False,
+        )
+    except Exception:
+        pass
 if EMAIL_HOST_USER and EMAIL_HOST_PASSWORD:
     EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 else:

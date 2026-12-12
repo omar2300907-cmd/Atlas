@@ -18,6 +18,7 @@ from apps.api.routers_auth import auth_router
 from apps.api.routers_household import household_router
 from apps.api.routers_macro import macro_router
 from apps.api.routers_admin_lab import lab_admin_router
+from apps.api.routers_billing import billing_router
 
 api = NinjaAPI(
     title="ATLAS Global Economic Intelligence API",
@@ -29,6 +30,7 @@ api.add_router("/auth", auth_router)
 api.add_router("", household_router)
 api.add_router("", macro_router)
 api.add_router("", lab_admin_router)
+api.add_router("", billing_router)
 
 
 @api.get("/health", tags=["System"])

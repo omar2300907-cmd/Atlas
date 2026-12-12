@@ -17,6 +17,7 @@ urlpatterns = [
     path("lab/", views.lab_view, name="atlas_lab"),
     path("org/", views.org_portal_view, name="atlas_org_portal"),
     path("trust/", views.trust_view, name="atlas_trust"),
+    path("pricing/", views.pricing_view, name="atlas_pricing"),
     path("admin-panel/", views.admin_panel_view, name="atlas_admin_panel"),
     path("brief/<str:country_iso3>/", views.country_brief_view, name="atlas_country_brief"),
     path("manifest.json", views.manifest_view, name="atlas_manifest"),

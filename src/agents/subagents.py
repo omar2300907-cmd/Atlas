@@ -449,9 +449,9 @@ def _sub_freshness_auditor(mode: str, allow_auto_fix: bool) -> Dict[str, Any]:
             "title_ar": f"{pending_tr} توقعات في سجل الدقة تجاوزت ٣٠ يوماً وبانتظار التحقق",
             "rationale_en": "Updating actual outcomes in the public Track Record builds credibility and recalibrates forecast intervals.",
             "rationale_ar": "تحديث النتائج الفعلية في سجل الدقة يعزز مصداقية المنصة ويحسّن نطاقات التوقعات.",
-            "suggested_action_en": "Review pending entries on /trust/ and log actual observed values.",
-            "suggested_action_ar": "راجع التوقعات المعلقة في صفحة سجل الدقة وسجّل القيم الفعلية.",
-            "action_type": "advisory_feature",
+            "suggested_action_en": "Auto-verify matured Track Record entries against official warehouse actuals (1-click revertible).",
+            "suggested_action_ar": "التحقق التلقائي من التوقعات المستحقة في سجل الدقة مقابل البيانات الفعلية.",
+            "action_type": "auto_verify_track_record",
             "action_payload": {"area": "track_record", "pending_count": pending_tr},
             "evidence_urls": [],
         })
@@ -611,8 +611,14 @@ def _sub_user_pulse_analyst(mode: str, allow_auto_fix: bool = False) -> Dict[str
                     "rationale_ar": f"رصد تحليل مسارات التنقل معدل خروج {an['drop_off_rate_pct']}% في صفحة {an['target']}.",
                     "suggested_action_en": an["action_en"],
                     "suggested_action_ar": an["action_ar"],
-                    "action_type": "advisory_feature",
-                    "action_payload": {"page_key": an["target"], "drop_off_rate_pct": an["drop_off_rate_pct"]},
+                    "action_type": "queue_autonomous_engineering_task",
+                    "action_payload": {
+                        "category": "growth_monetization",
+                        "page_key": an["target"],
+                        "drop_off_rate_pct": an["drop_off_rate_pct"],
+                        "feature_flag_key": f"ux_dropoff_{an['target']}",
+                        "priority": 4,
+                    },
                     "evidence_urls": [],
                 })
 
@@ -855,9 +861,9 @@ def _sub_coverage_gap_scout(mode: str) -> Dict[str, Any]:
             "title_ar": f"توسيع خرائط التجارة في ذكاء أطلس لـ {len(missing_rag_profiles)} دول مرتفعة المخاطر",
             "rationale_en": f"High-risk economies currently using generic trade fallback in Explain Why: {names}. Adding their exact fuel, grain, and shipping corridors will sharpen household impact storytelling.",
             "rationale_ar": f"تعتمد هذه الدول حالياً على وصف تجاري عام في تفسير الأخبار: {names}. إضافة مسارات الطاقة والغذاء الخاصة بها سترفع دقة الشرح.",
-            "suggested_action_en": "Add dedicated regional corridor & import-dependency entries in src/llm/atlas_rag.py for these economies.",
-            "suggested_action_ar": "أضف ملفات مسارات التجارة والاعتماد على الواردات لهذه الدول في محرك البحث المعزز.",
-            "action_type": "advisory_feature",
+            "suggested_action_en": "Auto-synthesize verified deterministic trade & corridor profiles into Living Hybrid RAG.",
+            "suggested_action_ar": "إنشاء وتحديث ملفات مسارات التجارة تلقائياً داخل قاعدة المعرفة الهجينة.",
+            "action_type": "enrich_rag_corridor_profile",
             "action_payload": {"suggested_isos": [c["iso3"] for c in missing_rag_profiles]},
             "evidence_urls": [],
         })

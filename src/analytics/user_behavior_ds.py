@@ -658,13 +658,13 @@ def compute_markov_navigation_flow(events: List[Dict[str, Any]], session_gap_min
       - P(next_page | current_page) transition probabilities
       - Entry page counts and per-page Exit / Drop-Off rates (%)
     """
-    views_by_actor: Dict[str, List[Tuple[datetime, str]]] = defaultdict(list)
+    views_by_actor: Dict[str, List[Tuple[datetime, int, str]]] = defaultdict(list)
     for ev in events:
         if ev.get("event_type") != "page_view":
             continue
         actor = f"u:{ev['user_id']}" if ev.get("user_id") else f"s:{ev.get('session_key') or 'anon'}"
         pk = ev.get("page_key") if ev.get("page_key") in PAGE_LABELS else "overview"
-        views_by_actor[actor].append((ev["created_at"], pk))
+        views_by_actor[actor].append((ev["created_at"], int(ev.get("id") or 0), pk))
 
     trans_counts: Dict[Tuple[str, str], int] = defaultdict(int)
     outgoing_moves: Dict[str, int] = defaultdict(int)
@@ -674,11 +674,11 @@ def compute_markov_navigation_flow(events: List[Dict[str, Any]], session_gap_min
 
     gap_delta = timedelta(minutes=session_gap_min)
     for actor, seq in views_by_actor.items():
-        seq.sort(key=lambda x: x[0])
+        seq.sort(key=lambda x: (x[0], x[1]))
         sessions: List[List[str]] = []
         cur_sess: List[str] = []
         last_dt: Optional[datetime] = None
-        for dt, pk in seq:
+        for dt, _eid, pk in seq:
             if last_dt is not None and (dt - last_dt) > gap_delta:
                 if cur_sess:
                     sessions.append(cur_sess)

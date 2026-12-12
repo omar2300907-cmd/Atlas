@@ -1,0 +1,98 @@
+name: ATLAS Weekly Offloaded ML Retrain & RAG Refresh
+
+on:
+  schedule:
+    - cron: "30 2 * * 0"
+  repository_dispatch:
+    types:
+      - atlas-ml-retrain
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  retrain_and_gate:
+    runs-on: ubuntu-latest
+    if: ${{ vars.ENABLE_AUTONOMOUS_FACTORY == 'true' || github.event_name == 'workflow_dispatch' }}
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      ATLAS_BASE_URL: ${{ vars.ATLAS_LIVE_URL || 'https://atlasecon.tech' }}
+      ATLAS_AUTOMATION_SECRET: ${{ secrets.ATLAS_AUTOMATION_SECRET }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install ML & runtime dependencies
+        run: |
+          pip install -q -r requirements-hf.txt
+
+      - name: Pull Warehouse Delta, Load into SQLite, Curate Snapshots & Evaluate Gate
+        run: |
+          python manage.py migrate --noinput
+          python manage.py seed_atlas_v2_demo
+          python - <<'PY'
+          import hashlib, hmac, json, os, urllib.request
+          from pathlib import Path
+          import django
+          os.environ.setdefault("DJANGO_SETTINGS_MODULE", "atlas.settings")
+          django.setup()
+
+          from apps.warehouse.models import Country, IndicatorMetadata, MacroObservation
+          from src.mlops.retrain_gate import build_training_snapshots, evaluate_champion_challenger
+          from src.forecasting.quant_researcher import run_quant_research_tournament
+          from src.llm.living_rag import reindex_living_rag
+
+          secret = (os.environ.get("ATLAS_AUTOMATION_SECRET") or "").strip()
+          base = (os.environ.get("ATLAS_BASE_URL") or "").rstrip("/")
+          loaded = 0
+          if secret and base:
+              try:
+                  sig = hmac.new(secret.encode("utf-8"), b"", hashlib.sha256).hexdigest()
+                  req = urllib.request.Request(
+                      f"{base}/api/internal/warehouse/export-delta?min_year=2024",
+                      headers={"X-ATLAS-Signature": f"sha256={sig}"},
+                  )
+                  with urllib.request.urlopen(req, timeout=20) as resp:
+                      delta = json.loads(resp.read().decode("utf-8"))
+                  valid_c = set(Country.objects.values_list("iso3", flat=True))
+                  valid_i = set(IndicatorMetadata.objects.values_list("indicator_code", flat=True))
+                  for r in (delta.get("observations") or []):
+                      if r.get("country_id") in valid_c and r.get("indicator_id") in valid_i:
+                          MacroObservation.objects.update_or_create(
+                              country_id=r["country_id"],
+                              indicator_id=r["indicator_id"],
+                              year=int(r["year"]),
+                              defaults={"value": float(r["value"]), "source": r.get("source") or "WDI", "is_imputed": bool(r.get("is_imputed", False))},
+                          )
+                          loaded += 1
+                  print(f"[ML Retrain] Loaded {loaded} live warehouse observations into runner SQLite.")
+              except Exception as exc:
+                  print(f"[warn] Delta pull skipped: {exc}")
+
+          snap = build_training_snapshots(Path("results/mlops_snapshots"))
+          exp = run_quant_research_tournament(horizon="monthly", fetch_remote=False)
+          approved, gate_msg = evaluate_champion_challenger(
+              {"mae": exp.champion_mae or 99.0, "coverage": 0.90},
+              {"mae": exp.challenger_mae or 99.0, "coverage": (exp.band_coverage_pct or 0.0) / 100.0},
+              task="nowcasting",
+          )
+          rag = reindex_living_rag(max_docs=400)
+          print(f"[ML Retrain] Snapshots={snap['macro_rows']} macro/{snap['qa_rows']} QA; Gate={approved} ({gate_msg}); RAG={rag['total_indexed']}.")
+          PY
+
+      - name: Upload curated training snapshots artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-training-snapshots
+          path: results/mlops_snapshots/
+          retention-days: 30

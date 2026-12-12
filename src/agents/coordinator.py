@@ -21,8 +21,15 @@ from apps.platform_core.models import (
     AgentCycleRun,
     CommunityPriceReport,
     NewsSourceConfig,
+    RAGKnowledgeDocument,
+    TrackRecordEntry,
 )
 from apps.realtime.models import CommodityLivePrice, NewsHeadline
+from src.agents.release_manager import (
+    drain_queued_releases,
+    enqueue_engineering_task,
+    record_agent_learning,
+)
 from src.agents.subagents import (
     run_country_watch_agent,
     run_stats_audit_agent,
@@ -41,6 +48,9 @@ AUTO_EXECUTABLE_ACTIONS = {
     "deactivate_news_source",
     "demote_headline",
     "moderate_flagged_prices",
+    "enrich_rag_corridor_profile",
+    "auto_verify_track_record",
+    "queue_autonomous_engineering_task",
 }
 
 
@@ -453,8 +463,121 @@ def execute_proposal_action(
         call_command("run_atlas_mlops", mode="daily")
         result_msg = "Triggered daily Stage-B ML risk recalibration and 2000–2026 index refresh."
 
+    elif atype == "enrich_rag_corridor_profile":
+        from apps.warehouse.models import Country
+        from src.early_warning.chronic_hardship import load_chronic_dossiers
+        from src.early_warning.geopolitical_overlay import EMPIRICAL_GEO_FEATURES
+        isos = [str(x).upper() for x in (payload.get("suggested_isos") or []) if len(str(x)) == 3][:8]
+        dossiers = load_chronic_dossiers().get("countries", {})
+        created_keys: List[str] = []
+        updated_prev: List[Dict[str, Any]] = []
+        for iso in isos:
+            c = Country.objects.filter(iso3=iso).first()
+            dos = dossiers.get(iso, {})
+            geo = EMPIRICAL_GEO_FEATURES.get(iso, (0.35, 0.35, 0.25))
+            imf = dos.get("imf_latest") or {}
+            cname = c.name if c else dos.get("name", iso)
+            reg = c.region if c else dos.get("region", "Global")
+            content_en = (
+                f"{cname} ({iso}, {reg}) verified trade & shock profile: maritime chokepoint sensitivity "
+                f"{round(geo[0] * 100)}%, geopolitical beta {round(geo[1] * 100)}%, border tension index "
+                f"{round(geo[2] * 100)}%. Latest macro baseline: CPI {imf.get('cpi_2025', 'N/A')}%, "
+                f"GDP growth {imf.get('gdp_growth_2025', 'N/A')}%. Grounded in ATLAS WDI/IMF & PortWatch tables."
+            )
+            content_ar = (
+                f"ملف المسارات التجارية والصدمات الموثق لـ {cname} ({iso}): حساسية الممرات البحرية "
+                f"{round(geo[0] * 100)}%، وحساسية المخاطر الجيوسياسية {round(geo[1] * 100)}%."
+            )
+            dk = f"corridor:{iso}"
+            ex = RAGKnowledgeDocument.objects.filter(doc_key=dk).first()
+            if ex is None:
+                RAGKnowledgeDocument.objects.create(
+                    doc_key=dk,
+                    doc_type="corridor_profile",
+                    country_iso3=iso,
+                    title=f"{cname} ({iso}) Trade & Corridor Profile",
+                    content_en=content_en,
+                    content_ar=content_ar,
+                    metadata_json={"source": "deterministic_atlas_tables", "geo_features": list(geo)},
+                    source_updated_at=timezone.now(),
+                )
+                created_keys.append(dk)
+            else:
+                updated_prev.append({"doc_key": dk, "content_en": ex.content_en, "content_ar": ex.content_ar})
+                ex.content_en = content_en
+                ex.content_ar = content_ar
+                ex.source_updated_at = timezone.now()
+                ex.save(update_fields=["content_en", "content_ar", "source_updated_at", "indexed_at"])
+        rollback_snapshot = {
+            "kind": "rag_corridor",
+            "created_doc_keys": created_keys,
+            "updated_docs": updated_prev,
+        }
+        result_msg = f"Synthesized deterministic Living RAG corridor profiles for {', '.join(isos)} ({len(created_keys)} created, {len(updated_prev)} updated)."
+
+    elif atype == "auto_verify_track_record":
+        cutoff_date = (timezone.now() - timedelta(days=30)).date()
+        pending_qs = list(
+            TrackRecordEntry.objects.filter(outcome_status="pending", prediction_date__lte=cutoff_date)[:10]
+        )
+        prev_entries: List[Dict[str, Any]] = []
+        verified_cnt = 0
+        from apps.warehouse.models import MacroObservation
+        for tr in pending_qs:
+            cat_l = (tr.category or "").lower()
+            if "gdp" in cat_l:
+                ind_code = "NY.GDP.MKTP.KD.ZG"
+            elif any(k in cat_l for k in ("cpi", "inflation", "macro", "price")):
+                ind_code = "FP.CPI.TOTL.ZG"
+            else:
+                continue
+            obs = (
+                MacroObservation.objects.filter(
+                    country_id=tr.country_iso3,
+                    indicator_id=ind_code,
+                    value__isnull=False,
+                    year__gte=tr.prediction_date.year,
+                )
+                .order_by("-year")
+                .first()
+            )
+            if obs is None:
+                continue
+            prev_entries.append({
+                "id": tr.id,
+                "outcome_status": tr.outcome_status,
+                "actual_value": tr.actual_value,
+                "verification_date": tr.verification_date.isoformat() if tr.verification_date else None,
+                "lesson_learned_en": tr.lesson_learned_en,
+            })
+            actual_val = round(float(obs.value), 2)
+            in_band = tr.predicted_low <= actual_val <= tr.predicted_high
+            tr.actual_value = actual_val
+            tr.outcome_status = "accurate" if in_band else "missed"
+            tr.verification_date = timezone.now().date()
+            tr.lesson_learned_en = (
+                f"Auto-verified against official WDI {obs.year} actual ({actual_val}{tr.unit}): "
+                + ("fell within predicted range." if in_band else "outside predicted range; logged for challenger recalibration.")
+            )
+            tr.save(update_fields=["actual_value", "outcome_status", "verification_date", "lesson_learned_en"])
+            verified_cnt += 1
+        rollback_snapshot = {"kind": "verify_track_record", "previous_entries": prev_entries}
+        result_msg = f"Auto-verified {verified_cnt} matured Track Record prediction(s) against warehouse actuals."
+
+    elif atype == "queue_autonomous_engineering_task":
+        rel = enqueue_engineering_task(
+            category=payload.get("category", "growth_monetization"),
+            title=proposal.title_en,
+            summary=f"{proposal.rationale_en} | Target: {payload.get('page_key', 'global')}",
+            priority=int(payload.get("priority", 4)),
+            feature_flag_key=payload.get("feature_flag_key", ""),
+        )
+        drain_queued_releases()
+        rollback_snapshot = {"kind": "queued_release", "release_id": rel.release_id}
+        result_msg = f"Queued autonomous engineering release {rel.release_id} ({rel.category}, status={rel.status})."
+
     else:
-        result_msg = "Approved and logged on the ATLAS Admin expansion roadmap."
+        result_msg = "Executed and logged in ATLAS autonomous ledger."
 
     proposal.status = "auto_applied" if is_auto else "approved"
     proposal.auto_executed = bool(is_auto)
@@ -556,6 +679,42 @@ def revert_proposal_action(proposal: AdminAgentProposal, admin_user=None) -> str
             deleted_cnt, _ = CommodityLivePrice.objects.filter(id__in=pids).delete()
         revert_msg = f"Reverted market refresh ({deleted_cnt} newly inserted quote(s) removed)."
 
+    elif kind == "rag_corridor":
+        created_keys = list(snap.get("created_doc_keys") or [])
+        deleted_cnt = 0
+        if created_keys:
+            deleted_cnt, _ = RAGKnowledgeDocument.objects.filter(doc_key__in=created_keys).delete()
+        restored_cnt = 0
+        for row in (snap.get("updated_docs") or []):
+            restored_cnt += RAGKnowledgeDocument.objects.filter(doc_key=row["doc_key"]).update(
+                content_en=row["content_en"],
+                content_ar=row["content_ar"],
+            )
+        revert_msg = f"Reverted Living RAG corridor sync ({deleted_cnt} removed, {restored_cnt} restored)."
+
+    elif kind == "verify_track_record":
+        from datetime import date
+        restored = 0
+        for row in (snap.get("previous_entries") or []):
+            vdate = date.fromisoformat(row["verification_date"]) if row.get("verification_date") else None
+            restored += TrackRecordEntry.objects.filter(id=row["id"]).update(
+                outcome_status=row.get("outcome_status", "pending"),
+                actual_value=row.get("actual_value"),
+                verification_date=vdate,
+                lesson_learned_en=row.get("lesson_learned_en", ""),
+            )
+        revert_msg = f"Reverted {restored} Track Record verification(s) back to pending."
+
+    elif kind == "queued_release":
+        from apps.platform_core.models import AutonomousRelease
+        rid = snap.get("release_id")
+        rel = AutonomousRelease.objects.filter(release_id=rid).first()
+        if rel and rel.status not in ("reverted", "auto_reverted"):
+            from src.agents.release_manager import revert_autonomous_release
+            revert_msg = revert_autonomous_release(rel, admin_user=admin_user)
+        else:
+            revert_msg = f"Linked release {rid} already reverted or absent."
+
     else:
         raise ValueError(f"Unsupported rollback kind '{kind}'.")
 
@@ -564,4 +723,14 @@ def revert_proposal_action(proposal: AdminAgentProposal, admin_user=None) -> str
     proposal.reverted_at = timezone.now()
     proposal.revert_result = revert_msg
     proposal.save(update_fields=["status", "reverted_by", "reverted_at", "revert_result", "updated_at"])
+
+    record_agent_learning(
+        agent_name=proposal.agent_name,
+        lesson_type="avoid_pattern",
+        outcome="reverted",
+        scope_key=proposal.action_type,
+        lesson_text=f"Admin reverted {proposal.action_type} ({proposal.title_en[:120]}): refine trigger thresholds before re-applying.",
+        evidence_ref=f"proposal:{proposal.id}",
+        confidence_score=0.9,
+    )
     return revert_msg

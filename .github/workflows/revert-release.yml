@@ -1,0 +1,97 @@
+name: ATLAS 1-Click Autonomous Release Revert
+
+on:
+  repository_dispatch:
+    types:
+      - atlas-revert-release
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: "AutonomousRelease ID (e.g. REL-0001)"
+        required: true
+      commit_sha:
+        description: "Commit SHA to revert cleanly on main"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  revert_commit:
+    runs-on: ubuntu-latest
+    env:
+      ATLAS_BASE_URL: ${{ vars.ATLAS_LIVE_URL || 'https://atlasecon.tech' }}
+      ATLAS_AUTOMATION_SECRET: ${{ secrets.ATLAS_AUTOMATION_SECRET }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Validate inputs, revert target commit cleanly & push main
+        id: rev
+        env:
+          INPUT_SHA: ${{ github.event.client_payload.commit_sha || github.event.inputs.commit_sha }}
+          INPUT_RELEASE_ID: ${{ github.event.client_payload.release_id || github.event.inputs.release_id }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$INPUT_SHA" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+            echo "Invalid commit_sha format"
+            exit 1
+          fi
+          if ! [[ "$INPUT_RELEASE_ID" =~ ^[A-Za-z0-9_-]{1,32}$ ]]; then
+            echo "Invalid release_id format"
+            exit 1
+          fi
+          git config user.name "atlas-revert-bot[bot]"
+          git config user.email "atlassupportmail@gmail.com"
+          git revert --no-edit "$INPUT_SHA"
+          REV_SHA=$(git rev-parse HEAD)
+          git push origin main
+          echo "revert_sha=$REV_SHA" >> "$GITHUB_OUTPUT"
+          echo "release_id=$INPUT_RELEASE_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Redeploy Azure VM immediately (avoids GITHUB_TOKEN push suppression)
+        if: ${{ vars.ENABLE_AZURE_AUTODEPLOY == 'true' && secrets.AZURE_VM_HOST != '' && secrets.AZURE_VM_SSH_KEY != '' }}
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.AZURE_VM_HOST }}
+          username: azureuser
+          key: ${{ secrets.AZURE_VM_SSH_KEY }}
+          script: |
+            bash /home/azureuser/Atlas/scripts/update_atlas.sh
+
+      - name: Verify live site healthy after revert
+        if: ${{ vars.ENABLE_AZURE_AUTODEPLOY == 'true' }}
+        env:
+          LIVE_URL: ${{ vars.ATLAS_LIVE_URL || 'https://atlasecon.tech' }}
+        run: |
+          sleep 4
+          python3 scripts/smoke_check_live.py --url "$LIVE_URL"
+
+      - name: Notify ATLAS Control Plane (HMAC Callback)
+        env:
+          RELEASE_ID: ${{ steps.rev.outputs.release_id }}
+          REVERT_SHA: ${{ steps.rev.outputs.revert_sha }}
+        run: |
+          python - <<'PY'
+          import hashlib, hmac, json, os, urllib.request
+          secret = (os.environ.get("ATLAS_AUTOMATION_SECRET") or "").strip()
+          base = (os.environ.get("ATLAS_BASE_URL") or "").rstrip("/")
+          if not secret or not base:
+              raise SystemExit(0)
+          body = json.dumps({
+              "release_id": os.environ.get("RELEASE_ID", ""),
+              "status": "reverted",
+              "revert_commit_sha": os.environ.get("REVERT_SHA", ""),
+          }).encode("utf-8")
+          sig = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+          req = urllib.request.Request(
+              f"{base}/api/internal/releases/callback",
+              data=body,
+              headers={"Content-Type": "application/json", "X-ATLAS-Signature": f"sha256={sig}"},
+              method="POST",
+          )
+          urllib.request.urlopen(req, timeout=15)
+          PY

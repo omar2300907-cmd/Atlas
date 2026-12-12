@@ -1,0 +1,177 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ATLAS — Plans &amp; Institutional Pricing</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{% static 'web/css/studio.css' %}?v=9" />
+  <style>
+    body { background: #ECEAE4; color: #0E1116; margin: 0; font-family: var(--font-sans, Inter, sans-serif); }
+    .pr-nav {
+      max-width: 1180px; margin: 18px auto 0; padding: 10px 18px; border-radius: 999px;
+      background: rgba(255, 253, 248, 0.85); backdrop-filter: blur(18px);
+      border: 1px solid rgba(14, 17, 22, 0.10);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .pr-wrap { max-width: 1180px; margin: 0 auto; padding: 34px 20px 64px; }
+    .pr-hero { text-align: center; max-width: 720px; margin: 0 auto 30px; }
+    .pr-hero h1 { font-family: var(--font-display, "Space Grotesk", sans-serif); font-size: clamp(1.9rem, 3.6vw, 2.8rem); letter-spacing: -0.03em; margin: 10px 0; }
+    .pr-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+    @media (max-width: 1080px) { .pr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 620px) { .pr-grid { grid-template-columns: 1fr; } }
+    .pr-card {
+      background: #FFFFFF; border: 1px solid rgba(14, 17, 22, 0.10); border-radius: 18px;
+      padding: 22px 20px; display: flex; flex-direction: column; justify-content: space-between;
+      box-shadow: 0 10px 30px rgba(14, 17, 22, 0.04);
+    }
+    .pr-card.featured {
+      background: #0D1117; color: #F8FAFC; border-color: #0D1117;
+      box-shadow: 0 18px 42px rgba(13, 17, 23, 0.18);
+    }
+    .pr-price { font-family: var(--font-display, "Space Grotesk", sans-serif); font-size: 2rem; font-weight: 700; letter-spacing: -0.03em; margin: 12px 0 4px; }
+    .pr-feats { list-style: none; padding: 0; margin: 16px 0 20px; display: flex; flex-direction: column; gap: 8px; font-size: 0.84rem; line-height: 1.45; }
+    .pr-feats li { display: flex; gap: 8px; align-items: flex-start; }
+    .pr-check { width: 16px; height: 16px; flex-shrink: 0; margin-top: 2px; }
+    .pr-toggle { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(14,17,22,0.08); }
+    .pr-toggle button { border: none; background: transparent; padding: 6px 14px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; cursor: pointer; color: #475569; }
+    .pr-toggle button.active { background: #0D1117; color: #FFFFFF; }
+  </style>
+</head>
+<body>
+  <div style="padding: 0 16px;">
+    <nav class="pr-nav">
+      <a href="/" style="display:flex;align-items:center;gap:8px;text-decoration:none;color:#0E1116;font-weight:700;">
+        <img src="{% static 'web/img/atlas_logo.png' %}" alt="ATLAS" style="height:24px;filter:grayscale(100%) contrast(1.25);" />
+        <span style="font-family:var(--font-display);letter-spacing:0.06em;">ATLAS</span>
+      </a>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <div class="pr-toggle">
+          <button type="button" id="cur-usd" class="active" onclick="PR.setCurrency('USD')">USD / mo</button>
+          <button type="button" id="cur-egp" onclick="PR.setCurrency('EGP')">EGP / mo</button>
+        </div>
+        <button type="button" class="btn-glass btn-sm" id="pr-lang-btn" onclick="PR.toggleLang()">العربية</button>
+        <a href="/" class="btn-glass-dark btn-sm" id="pr-home-cta">Sign In / Workspace</a>
+      </div>
+    </nav>
+  </div>
+
+  <main class="pr-wrap">
+    <section class="pr-hero">
+      <span class="pill pill-blue" id="pr-banner-pill">
+        {% if paywall_enforced %}Live Subscription Tiers Active{% else %}Open Academic &amp; Graduation Preview Mode — All Workspaces Unlocked{% endif %}
+      </span>
+      <h1 id="pr-title">Transparent Plans for Citizens, Analysts &amp; Campuses</h1>
+      <p class="muted" id="pr-sub" style="font-size:0.95rem;line-height:1.6;">
+        From daily family inflation protection and live 21K gold tracking to MIDAS Real-Time GDP nowcasting, News-vs-Reality truth auditing, and university-wide crisis simulation labs.
+      </p>
+    </section>
+
+    <section class="pr-grid" id="pr-cards">
+      {% for plan in plans %}
+      <article class="pr-card {% if plan.slug == 'institutional_analyst' %}featured{% endif %}" data-slug="{{ plan.slug }}" data-usd="{{ plan.price_usd_monthly }}" data-egp="{{ plan.price_egp_monthly }}">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span class="pill {% if plan.slug == 'institutional_analyst' %}pill-blue{% else %}pill-neutral{% endif %}" style="font-size:0.68rem;text-transform:uppercase;">
+              {% if plan.billing_scope == 'organization' %}Organization License{% else %}Individual Plan{% endif %}
+            </span>
+            {% if plan.ask_ai_daily_limit == -1 %}
+            <span style="font-size:0.72rem;font-weight:600;opacity:0.8;">Unlimited AI</span>
+            {% else %}
+            <span style="font-size:0.72rem;opacity:0.75;">{{ plan.ask_ai_daily_limit }} AI / day</span>
+            {% endif %}
+          </div>
+          <h2 class="pr-name" data-en="{{ plan.name_en }}" data-ar="{{ plan.name_ar }}" style="font-family:var(--font-display);font-size:1.3rem;margin:12px 0 6px;">{{ plan.name_en }}</h2>
+          <p class="pr-tagline" data-en="{{ plan.tagline_en }}" data-ar="{{ plan.tagline_ar }}" style="font-size:0.82rem;line-height:1.5;opacity:0.82;margin:0;">{{ plan.tagline_en }}</p>
+
+          <div class="pr-price">
+            <span class="pr-amt">${{ plan.price_usd_monthly|floatformat:2 }}</span>
+            <span style="font-size:0.8rem;font-weight:500;opacity:0.72;">/ mo</span>
+          </div>
+
+          <ul class="pr-feats">
+            {% for feat in plan.features_json %}
+            <li>
+              <svg class="pr-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>{{ feat }}</span>
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+
+        <button type="button" class="{% if plan.slug == 'institutional_analyst' %}btn-glass{% else %}btn-glass-dark{% endif %}" style="width:100%;justify-content:center;" onclick="PR.selectPlan('{{ plan.slug }}')">
+          {% if plan.price_usd_monthly == 0 %}Start Free{% else %}Preview / Activate Plan{% endif %}
+        </button>
+      </article>
+      {% endfor %}
+    </section>
+
+    <div id="pr-status-banner" style="display:none;max-width:680px;margin:24px auto 0;padding:14px 18px;border-radius:14px;background:#FFFFFF;border:1px solid rgba(14,17,22,0.12);font-size:0.86rem;text-align:center;"></div>
+  </main>
+
+  <script>
+    const PR = {
+      currency: "USD",
+      lang: "en",
+      setCurrency(cur) {
+        this.currency = cur;
+        document.getElementById("cur-usd").classList.toggle("active", cur === "USD");
+        document.getElementById("cur-egp").classList.toggle("active", cur === "EGP");
+        document.querySelectorAll(".pr-card").forEach((card) => {
+          const val = cur === "USD" ? Number(card.dataset.usd || 0) : Number(card.dataset.egp || 0);
+          card.querySelector(".pr-amt").textContent = cur === "USD"
+            ? `$${val.toFixed(2)}`
+            : `${Math.round(val).toLocaleString()} EGP`;
+        });
+      },
+      toggleLang() {
+        this.lang = this.lang === "en" ? "ar" : "en";
+        const ar = this.lang === "ar";
+        document.documentElement.lang = this.lang;
+        document.documentElement.dir = ar ? "rtl" : "ltr";
+        document.getElementById("pr-lang-btn").textContent = ar ? "English" : "العربية";
+        document.getElementById("pr-title").textContent = ar
+          ? "باقات شفافة للأسر والمحللين والجامعات"
+          : "Transparent Plans for Citizens, Analysts & Campuses";
+        document.getElementById("pr-sub").textContent = ar
+          ? "من حماية ميزانية الأسرة ومتابعة عيارات الذهب إلى التنبؤ اللحظي للناتج المحلي (MIDAS) ومعامل المحاكاة الجامعية."
+          : "From daily family inflation protection and live 21K gold tracking to MIDAS Real-Time GDP nowcasting, News-vs-Reality truth auditing, and university-wide crisis simulation labs.";
+        document.querySelectorAll(".pr-name").forEach((el) => { el.textContent = ar ? (el.dataset.ar || el.dataset.en) : el.dataset.en; });
+        document.querySelectorAll(".pr-tagline").forEach((el) => { el.textContent = ar ? (el.dataset.ar || el.dataset.en) : el.dataset.en; });
+      },
+      async selectPlan(slug) {
+        const box = document.getElementById("pr-status-banner");
+        box.style.display = "block";
+        box.textContent = "Activating plan preview...";
+        try {
+          const token = localStorage.getItem("atlas_token");
+          const headers = { "Content-Type": "application/json" };
+          if (token) headers["Authorization"] = "Bearer " + token;
+          const res = await fetch("/api/billing/checkout", {
+            method: "POST",
+            credentials: "same-origin",
+            headers,
+            body: JSON.stringify({ plan_slug: slug }),
+          });
+          if (res.status === 401) {
+            box.innerHTML = `Sign in on the <a href="/?next=/pricing/" style="color:#0369A1;font-weight:700;text-decoration:underline;">ATLAS Sign-In Page</a> first to activate or preview <strong>${slug}</strong>.`;
+            return;
+          }
+          const data = await res.json();
+          if (data.checkout_url) {
+            window.location.href = data.checkout_url;
+            return;
+          }
+          box.textContent = `${data.plan_name_en || slug} activated (${data.mode || "sandbox_preview"}): ${data.message || "Ready."}`;
+        } catch (e) {
+          box.textContent = "Could not connect to billing checkout right now.";
+        }
+      },
+    };
+  </script>
+</body>
+</html>
