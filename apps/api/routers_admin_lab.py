@@ -28,7 +28,8 @@ from apps.platform_core.models import (
     UserProfile, CommunityPriceReport, TeachingChallenge, StudentSimulationSubmission,
     TrackRecordEntry, UserFeedback, NewsSourceConfig, AgentCycleRun, AdminAgentProposal,
     Organization, OrganizationMembership, Classroom, ClassroomEnrollment, AuthToken,
-    UserActivityEvent, BugReport,
+    UserActivityEvent, BugReport, AutonomousRelease, FeatureFlag, AgentLearningMemory,
+    ResearchExperiment,
 )
 from apps.platform_core.auth import (
     get_authenticated_user, require_auth, require_roles, get_or_create_profile,
@@ -1510,6 +1511,10 @@ def submit_bug_report(request, payload: BugReportIn):
         bug.email_sent = True
         bug.save(update_fields=["email_sent"])
 
+    # Trusted-source auto-dispatch (System-Sentinel 500s + verified non-guest users ONLY)
+    from src.agents.release_manager import enqueue_bug_autofix
+    queued_rel = enqueue_bug_autofix(bug, force_admin=False)
+
     return {
         "status": "reported",
         "bug_id": bug.bug_id,
@@ -1518,6 +1523,7 @@ def submit_bug_report(request, payload: BugReportIn):
         "severity": bug.severity,
         "email_sent": email_sent,
         "support_email": support_email,
+        "auto_fix_release_id": queued_rel.release_id if queued_rel else None,
         "created_at": bug.created_at.isoformat(),
     }
 
@@ -1581,3 +1587,254 @@ def admin_solve_bug_report(request, bug_id: str, payload: BugSolveIn):
         bug.admin_note = payload.admin_note.strip()[:500]
     bug.save(update_fields=["status", "solved_by", "solved_at", "admin_note", "updated_at"])
     return _serialize_bug(bug)
+
+
+@lab_admin_router.post("/admin/bugs/{bug_id}/dispatch-fix")
+def admin_dispatch_bug_fix(request, bug_id: str):
+    """Admin 1-click button to send any guest/anonymous or open BugReport to the Autonomous Bug-Fix Engineer."""
+    require_feature("FR-26")
+    require_roles(request, ["admin"])
+    bug = BugReport.objects.filter(bug_id__iexact=(bug_id or "").strip()).first()
+    if not bug:
+        raise HttpError(404, f"Bug report '{bug_id}' not found.")
+    from src.agents.release_manager import enqueue_bug_autofix
+    rel = enqueue_bug_autofix(bug, force_admin=True)
+    return {"bug_id": bug.bug_id, "release_id": rel.release_id, "status": rel.status}
+
+
+# ── Autonomous Releases Ledger, Feature Flags, Self-Learning Memory & HMAC Webhooks ──
+def _serialize_release(r: AutonomousRelease) -> Dict[str, Any]:
+    return {
+        "id": r.id,
+        "release_id": r.release_id,
+        "category": r.category,
+        "priority": r.priority,
+        "source_bug_id": r.source_bug.bug_id if r.source_bug_id else None,
+        "title": r.title,
+        "summary": r.summary,
+        "git_branch": r.git_branch,
+        "pr_number": r.pr_number,
+        "pr_url": r.pr_url,
+        "commit_sha": r.commit_sha,
+        "revert_commit_sha": r.revert_commit_sha,
+        "coderabbit_status": r.coderabbit_status,
+        "coderabbit_summary": r.coderabbit_summary,
+        "tests_passed": r.tests_passed,
+        "playwright_passed": r.playwright_passed,
+        "smoke_check_passed": r.smoke_check_passed,
+        "screenshot_before_url": r.screenshot_before_url,
+        "screenshot_after_url": r.screenshot_after_url,
+        "feature_flag_key": r.feature_flag_key,
+        "feature_flag_enabled": FeatureFlag.is_active(r.feature_flag_key, default=True) if r.feature_flag_key else None,
+        "status": r.status,
+        "can_revert": r.status in ("deployed", "reviewing", "building", "queued"),
+        "deployed_at": r.deployed_at.isoformat() if r.deployed_at else None,
+        "reverted_at": r.reverted_at.isoformat() if r.reverted_at else None,
+        "reverted_by": r.reverted_by.username if r.reverted_by else None,
+        "revert_result": r.revert_result,
+        "created_at": r.created_at.isoformat(),
+    }
+
+
+@lab_admin_router.get("/admin/releases")
+def admin_list_releases(request):
+    """Admin unified AutonomousRelease ledger + self-learning memory highlights."""
+    require_feature("FR-26")
+    require_roles(request, ["admin"])
+    from src.agents.release_manager import get_relevant_agent_learnings
+
+    active = list(
+        AutonomousRelease.objects.filter(status__in=["deployed", "reviewing", "building", "queued"])
+        .select_related("source_bug", "reverted_by")[:40]
+    )
+    history = list(
+        AutonomousRelease.objects.filter(status__in=["reverted", "auto_reverted", "needs_review", "failed"])
+        .select_related("source_bug", "reverted_by")[:40]
+    )
+    return {
+        "counts": {
+            "active": AutonomousRelease.objects.filter(status__in=["deployed", "reviewing", "building", "queued"]).count(),
+            "deployed": AutonomousRelease.objects.filter(status="deployed").count(),
+            "reverted": AutonomousRelease.objects.filter(status__in=["reverted", "auto_reverted"]).count(),
+            "learnings_total": AgentLearningMemory.objects.filter(is_active=True).count(),
+        },
+        "active": [_serialize_release(r) for r in active],
+        "history": [_serialize_release(r) for r in history],
+        "learnings": get_relevant_agent_learnings(limit=12),
+    }
+
+
+@lab_admin_router.post("/admin/releases/{release_id}/revert")
+def admin_revert_release(request, release_id: str):
+    """Idempotent 1-click Revert for any AutonomousRelease."""
+    require_feature("FR-26")
+    user, _ = require_roles(request, ["admin"])
+    rel = AutonomousRelease.objects.filter(release_id__iexact=(release_id or "").strip()).select_related("source_bug").first()
+    if not rel:
+        raise HttpError(404, f"Autonomous release '{release_id}' not found.")
+    from src.agents.release_manager import revert_autonomous_release
+    try:
+        msg = revert_autonomous_release(rel, admin_user=user)
+    except ValueError as exc:
+        raise HttpError(400, str(exc))
+    return {"release_id": rel.release_id, "status": rel.status, "revert_result": msg}
+
+
+class FeatureFlagPatchIn(Schema):
+    is_enabled: bool
+
+
+@lab_admin_router.get("/admin/feature-flags")
+def admin_list_feature_flags(request):
+    require_feature("FR-26")
+    require_roles(request, ["admin"])
+    flags = FeatureFlag.objects.all()
+    return {
+        "flags": [
+            {
+                "key": f.key,
+                "name": f.name,
+                "description": f.description,
+                "is_enabled": f.is_enabled,
+                "rollout_tier": f.rollout_tier,
+                "created_by_agent": f.created_by_agent,
+                "updated_at": f.updated_at.isoformat(),
+            }
+            for f in flags
+        ]
+    }
+
+
+@lab_admin_router.patch("/admin/feature-flags/{flag_key}")
+def admin_toggle_feature_flag(request, flag_key: str, payload: FeatureFlagPatchIn):
+    require_feature("FR-26")
+    require_roles(request, ["admin"])
+    f = FeatureFlag.objects.filter(key=flag_key).first()
+    if not f:
+        raise HttpError(404, f"Feature flag '{flag_key}' not found.")
+    f.is_enabled = bool(payload.is_enabled)
+    f.save(update_fields=["is_enabled", "updated_at"])
+    return {"key": f.key, "is_enabled": f.is_enabled}
+
+
+@lab_admin_router.get("/admin/learnings")
+def admin_list_learnings(request):
+    require_feature("FR-26")
+    require_roles(request, ["admin"])
+    from src.agents.release_manager import get_relevant_agent_learnings
+    return {"learnings": get_relevant_agent_learnings(limit=30)}
+
+
+@lab_admin_router.post("/internal/releases/callback")
+def internal_release_callback(request):
+    """HMAC-authenticated webhook called by GitHub Actions Cloud Factory after PR build/review/deploy/revert."""
+    from src.agents.release_manager import verify_internal_hmac, record_agent_learning
+    verify_internal_hmac(request)
+
+    try:
+        data = json.loads((request.body or b"{}").decode("utf-8"))
+    except Exception:
+        raise HttpError(400, "Invalid JSON payload.")
+
+    rid = (data.get("release_id") or "").strip()
+    rel = AutonomousRelease.objects.filter(release_id__iexact=rid).select_related("source_bug").first()
+    if not rel:
+        rel = AutonomousRelease.objects.create(
+            release_id=rid or AutonomousRelease.generate_next_id(),
+            category=data.get("category", "gui_upgrade"),
+            title=(data.get("title") or "Autonomous Cloud Factory Release")[:240],
+            summary=(data.get("summary") or "")[:1500],
+        )
+
+    for fld in (
+        "git_branch", "pr_url", "commit_sha", "revert_commit_sha",
+        "coderabbit_status", "coderabbit_summary", "screenshot_before_url",
+        "screenshot_after_url", "feature_flag_key", "summary",
+    ):
+        if data.get(fld) is not None:
+            setattr(rel, fld, data[fld])
+    if data.get("pr_number") is not None:
+        rel.pr_number = int(data["pr_number"])
+    for bfld in ("tests_passed", "playwright_passed", "smoke_check_passed"):
+        if data.get(bfld) is not None:
+            setattr(rel, bfld, bool(data[bfld]))
+
+    new_status = (data.get("status") or rel.status).strip()
+    if new_status in dict(AutonomousRelease.STATUS_CHOICES):
+        rel.status = new_status
+        if new_status == "deployed" and not rel.deployed_at:
+            rel.deployed_at = dj_tz.now()
+        elif new_status in ("reverted", "auto_reverted") and not rel.reverted_at:
+            rel.reverted_at = dj_tz.now()
+    rel.save()
+
+    # Auto-register FeatureFlag if supplied by the autonomous UI/feature release
+    if rel.feature_flag_key:
+        FeatureFlag.objects.get_or_create(
+            key=rel.feature_flag_key,
+            defaults={
+                "name": rel.title[:140],
+                "description": rel.summary[:400],
+                "is_enabled": rel.status == "deployed",
+                "created_by_agent": "Autonomous-Engineer",
+            },
+        )
+
+    # Mark linked BugReport solved cleanly on successful deploy
+    if rel.source_bug_id and rel.status == "deployed":
+        BugReport.objects.filter(id=rel.source_bug_id).update(
+            status="solved",
+            solved_at=dj_tz.now(),
+            admin_note=f"Auto-fixed by ATLAS Autonomous Engineer ({rel.release_id}, commit {rel.commit_sha[:10]}).",
+        )
+
+    # Distill durable learnings from CodeRabbit findings or successful deployments!
+    for rule_txt in (data.get("learned_rules") or [])[:5]:
+        record_agent_learning(
+            agent_name="CodeReview-Guardian" if rel.coderabbit_status == "fixed_after_review" else "Autonomous-Engineer",
+            lesson_type="coding_rule" if rel.coderabbit_status == "fixed_after_review" else "winning_pattern",
+            outcome=rel.coderabbit_status,
+            scope_key=(rel.source_bug.page_path if rel.source_bug_id else rel.category),
+            lesson_text=str(rule_txt),
+            evidence_ref=rel.release_id,
+            confidence_score=0.88,
+        )
+    if rel.status == "auto_reverted":
+        record_agent_learning(
+            agent_name="SiteReliability-Sentinel",
+            lesson_type="avoid_pattern",
+            outcome="auto_reverted",
+            scope_key=rel.category,
+            lesson_text=f"Live smoke check auto-reverted {rel.release_id} ({rel.title}): verify route rendering and auth gates locally before merge.",
+            evidence_ref=rel.release_id,
+            confidence_score=0.98,
+        )
+
+    return {"ok": True, "release_id": rel.release_id, "status": rel.status}
+
+
+@lab_admin_router.get("/internal/behavior-summary")
+def internal_behavior_summary(request):
+    """HMAC-authenticated summary of Markov drop-offs + learned rules for GitHub Actions Competitor/Growth Engineer."""
+    from src.agents.release_manager import verify_internal_hmac, get_relevant_agent_learnings
+    verify_internal_hmac(request)
+    from src.analytics.user_behavior_ds import compute_admin_behavior_analytics
+    ds = compute_admin_behavior_analytics(days=30, role_filter="all")
+    return {
+        "page_dropoff": (ds.get("markov_flow") or {}).get("page_dropoff", [])[:8],
+        "anomalies": (ds.get("anomalies") or {}).get("anomalies", [])[:5],
+        "learnings": get_relevant_agent_learnings(limit=15),
+    }
+
+
+@lab_admin_router.get("/internal/warehouse/export-delta")
+def internal_warehouse_export_delta(request, min_year: int = 2024):
+    """HMAC-authenticated delta export of MacroObservation rows for GitHub Actions offloaded ML retraining."""
+    from src.agents.release_manager import verify_internal_hmac
+    from apps.warehouse.models import MacroObservation
+    verify_internal_hmac(request)
+    rows = list(
+        MacroObservation.objects.filter(year__gte=int(min_year), value__isnull=False)
+        .values("country_id", "indicator_id", "year", "value", "source", "is_imputed")[:15000]
+    )
+    return {"min_year": int(min_year), "count": len(rows), "observations": rows}
