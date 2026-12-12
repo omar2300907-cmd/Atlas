@@ -406,5 +406,44 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertGreaterEqual(len(ctx["living_rag_docs"]), 1)
         self.assertIn("Living Knowledge Base", " ".join(ctx["sources_used"]))
 
+    def test_task6_multi_horizon_and_midas_realtime_gdp_forecast_persistence(self):
+        """Task 6 RED->GREEN: Hourly/Daily/Monthly/Annual forecasts + MIDAS Real-Time GDP satisfy low<=mid<=high & persist."""
+        from apps.platform_core.models import ForecastPredictionLog
+        from apps.realtime.services.market_ingest import TICKERS, HISTORICAL_WAYPOINTS
+        from src.forecasting.multi_horizon import compute_midas_realtime_gdp, generate_multi_horizon_forecasts
+
+        # Copper & S&P 500 high-frequency GDP proxies registered in market_ingest
+        syms = {t["symbol"] for t in TICKERS}
+        self.assertIn("HG=F", syms)
+        self.assertIn("^GSPC", syms)
+        self.assertIn("HG=F", HISTORICAL_WAYPOINTS)
+        self.assertIn("^GSPC", HISTORICAL_WAYPOINTS)
+
+        midas = compute_midas_realtime_gdp("EGY", fetch_fred=False)
+        self.assertLessEqual(midas["low_90"], midas["realtime_gdp_mid"])
+        self.assertLessEqual(midas["realtime_gdp_mid"], midas["high_90"])
+        self.assertIn("proxies_used", midas)
+
+        out = generate_multi_horizon_forecasts("EGY", persist=True, fetch_fred=False)
+        for h in ("hourly", "daily", "monthly", "annual"):
+            self.assertIn(h, out)
+            self.assertGreaterEqual(len(out[h]), 1)
+            for item in out[h]:
+                self.assertLessEqual(item["predicted_low"], item["predicted_mid"])
+                self.assertLessEqual(item["predicted_mid"], item["predicted_high"])
+
+        self.assertGreaterEqual(ForecastPredictionLog.objects.filter(country_iso3="EGY").count(), 4)
+
+        # Public/Authenticated Multi-Horizon API endpoint returns 200 with MIDAS breakdown
+        c = Client()
+        hdr = self._auth_headers("analyst")
+        r = c.get("/api/forecast/multi-horizon/EGY", **hdr)
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertIn("midas_realtime_gdp", body)
+        self.assertIn("hourly", body)
+        self.assertIn("monthly", body)
+
+
 
 

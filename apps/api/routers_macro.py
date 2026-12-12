@@ -824,3 +824,16 @@ def export_country_brief_csv(request, country_iso3: str):
     resp = HttpResponse(buf.getvalue(), content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = f'attachment; filename="ATLAS_Country_Brief_{iso}.csv"'
     return resp
+
+
+@macro_router.get("/forecast/multi-horizon/{country_iso3}")
+def get_multi_horizon_forecast(request, country_iso3: str, persist: bool = False):
+    """Returns Hourly/Daily/Monthly/Annual forecasts + MIDAS Real-Time GDP Proxy nowcast with 90% bands."""
+    require_feature("FR-16")
+    from src.forecasting.multi_horizon import generate_multi_horizon_forecasts
+    return generate_multi_horizon_forecasts(
+        country_iso3=(country_iso3 or "EGY").upper()[:3],
+        persist=bool(persist),
+        fetch_fred=False,
+    )
+
