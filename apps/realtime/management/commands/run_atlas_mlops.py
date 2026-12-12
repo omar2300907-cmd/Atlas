@@ -99,6 +99,23 @@ class Command(BaseCommand):
             except Exception as exc:
                 self.stdout.write(f"  [warn] Market ingest skipped: {exc}")
 
+            # Stamp Multi-Horizon + MIDAS GDP forecasts, audit matured predictions (News vs Reality), and refresh Living RAG
+            mh_logged = 0
+            truth_audit = {}
+            rag_indexed = 0
+            try:
+                from src.forecasting.multi_horizon import generate_multi_horizon_forecasts
+                from src.forecasting.truth_auditor import audit_matured_predictions
+                from src.llm.living_rag import reindex_living_rag
+
+                for iso in ("EGY", "USA", "TUR", "SAU", "ARE"):
+                    out_mh = generate_multi_horizon_forecasts(iso, persist=True, fetch_fred=False)
+                    mh_logged += len(out_mh.get("persisted_log_ids", []))
+                truth_audit = audit_matured_predictions()
+                rag_indexed = reindex_living_rag(max_docs=240).get("total_indexed", 0)
+            except Exception as exc:
+                self.stdout.write(f"  [warn] Multi-horizon/Truth/RAG hook skipped: {exc}")
+
             # Refresh in-process cache
             try:
                 from apps.api.services.v2_engines import invalidate_globe_cache
@@ -114,6 +131,9 @@ class Command(BaseCommand):
                 "headlines_created": news_stats.get("headlines_created", 0),
                 "fluff_cleaned": news_stats.get("fluff_cleaned", 0),
                 "market_prices_refreshed": market_ok,
+                "multi_horizon_forecasts_logged": mh_logged,
+                "truth_auditor_verified": truth_audit.get("verified_count", 0),
+                "living_rag_docs_indexed": rag_indexed,
                 "total_relevant_headlines_db": NewsHeadline.objects.filter(is_relevant=True).count(),
             }
             _save_status(status)
@@ -138,6 +158,14 @@ class Command(BaseCommand):
                 nowcast_retrained = True
             except Exception as exc:
                 self.stdout.write(f"  [warn] Multi-year nowcaster retrain skipped: {exc}")
+
+        try:
+            from src.forecasting.truth_auditor import audit_matured_predictions
+            from src.llm.living_rag import reindex_living_rag
+            audit_matured_predictions()
+            reindex_living_rag(max_docs=400)
+        except Exception as exc:
+            self.stdout.write(f"  [warn] Daily Truth Auditor / RAG refresh skipped: {exc}")
 
         try:
             from apps.api.services.v2_engines import invalidate_globe_cache

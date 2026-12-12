@@ -66,7 +66,21 @@
     </div>
 
     <div style="font-size:0.72rem;font-weight:700;letter-spacing:0.1em;color:var(--ink-muted);margin-bottom:10px;">ECONOMIC PRESSURE &amp; SAFETY BUFFERS</div>
-    <div class="grid-4" id="an-kpi-row2" style="margin-bottom:24px;"></div>
+    <div class="grid-4" id="an-kpi-row2" style="margin-bottom:20px;"></div>
+
+    <!-- Real-Time GDP Nowcast (MIDAS Proxy) & Multi-Horizon Outlook Card -->
+    <div class="studio-card" id="an-midas-card" style="margin-bottom:22px;background:linear-gradient(135deg,#FFFFFF 0%,#F0F9FF 100%);">
+      <div class="studio-card-head" style="flex-wrap:wrap;gap:10px;">
+        <div>
+          <div style="font-size:0.7rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--ocean);" id="an-midas-eyebrow">MIDAS HIGH-FREQUENCY NOWCAST · HOURLY TO ANNUAL</div>
+          <h3 class="studio-card-title" id="an-midas-title" style="margin-top:2px;">Real-Time GDP Nowcast (MIDAS) &amp; Multi-Horizon Outlook</h3>
+          <div class="muted" id="an-midas-sub" style="font-size:0.79rem;">Fuses Copper, Brent Oil, Global Equities, FX liquidity, and trust-weighted News Activity into a live GDP proxy alongside Hourly, Daily &amp; Monthly forecasts.</div>
+        </div>
+        <span class="pill pill-blue" id="an-midas-pill">MIDAS Live</span>
+      </div>
+      <div class="grid-4" id="an-midas-grid" style="margin-bottom:12px;"></div>
+      <div id="an-midas-proxies" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+    </div>
 
     <!-- Clean Growth & Inflation Chart -->
     <div class="studio-card" style="margin-bottom:22px;">
@@ -259,6 +273,47 @@ const AN = {
       .map((c) => `<option value="${c.iso3}" ${c.iso3 === this.iso ? "selected" : ""}>${c.name} (${c.iso3})</option>`).join("");
     await this.loadCountry(this.iso);
   },
+  renderMidas(mh, ar) {
+    const grid = document.getElementById("an-midas-grid");
+    const proxEl = document.getElementById("an-midas-proxies");
+    const pill = document.getElementById("an-midas-pill");
+    if (!grid || !mh || !mh.midas_realtime_gdp) return;
+    const m = mh.midas_realtime_gdp;
+    if (pill) {
+      const sign = m.hf_adjustment_pp >= 0 ? "+" : "";
+      pill.textContent = `${ar ? "تعديل فوري" : "HF Bridge"}: ${sign}${m.hf_adjustment_pp} pp`;
+    }
+    const h0 = (mh.hourly || [])[0];
+    const d0 = (mh.daily || [])[0];
+    const m1 = (mh.monthly || [])[1];
+    grid.innerHTML = `
+      <div style="padding:12px 14px;border-radius:12px;background:#FFFFFF;border:1px solid var(--hairline);">
+        <div class="muted" style="font-size:0.71rem;font-weight:700;text-transform:uppercase;">${ar ? "الناتج المحلي اللحظي (MIDAS)" : "Real-Time GDP Proxy (MIDAS)"}</div>
+        <div style="font-size:1.35rem;font-weight:700;color:var(--ocean);margin-top:3px;">${m.realtime_gdp_mid >= 0 ? "+" : ""}${Number(m.realtime_gdp_mid).toFixed(2)}%</div>
+        <div class="muted" style="font-size:0.73rem;">90% Band: ${Number(m.low_90).toFixed(1)}% to ${Number(m.high_90).toFixed(1)}% · Base ${m.baseline_gdp}%</div>
+      </div>
+      <div style="padding:12px 14px;border-radius:12px;background:#FFFFFF;border:1px solid var(--hairline);">
+        <div class="muted" style="font-size:0.71rem;font-weight:700;text-transform:uppercase;">${ar ? "توقع ساعي" : "Hourly Horizon (+2h)"}</div>
+        <div style="font-size:1.2rem;font-weight:700;margin-top:3px;">${h0 ? `${Number(h0.predicted_mid).toFixed(2)} ${h0.unit}` : "--"}</div>
+        <div class="muted" style="font-size:0.73rem;">${h0 ? `${h0.label} (${Number(h0.predicted_low).toFixed(1)}-${Number(h0.predicted_high).toFixed(1)})` : ""}</div>
+      </div>
+      <div style="padding:12px 14px;border-radius:12px;background:#FFFFFF;border:1px solid var(--hairline);">
+        <div class="muted" style="font-size:0.71rem;font-weight:700;text-transform:uppercase;">${ar ? "توقع يومي" : "Daily Horizon (+24h)"}</div>
+        <div style="font-size:1.2rem;font-weight:700;margin-top:3px;">${d0 ? `${Number(d0.predicted_mid).toFixed(1)} ${d0.unit}` : "--"}</div>
+        <div class="muted" style="font-size:0.73rem;">${d0 ? d0.label : ""}</div>
+      </div>
+      <div style="padding:12px 14px;border-radius:12px;background:#FFFFFF;border:1px solid var(--hairline);">
+        <div class="muted" style="font-size:0.71rem;font-weight:700;text-transform:uppercase;">${ar ? "تضخم شهري لحظي" : "Monthly CPI Nowcast (+30d)"}</div>
+        <div style="font-size:1.2rem;font-weight:700;margin-top:3px;">${m1 ? `${Number(m1.predicted_mid).toFixed(1)}%` : "--"}</div>
+        <div class="muted" style="font-size:0.73rem;">${m1 ? `Band ${Number(m1.predicted_low).toFixed(1)}%-${Number(m1.predicted_high).toFixed(1)}%` : ""}</div>
+      </div>`;
+    if (proxEl) {
+      proxEl.innerHTML = (m.proxies_used || []).map((px) => {
+        const s = px.gdp_impact_pp >= 0 ? "+" : "";
+        return `<span class="pill pill-neutral" style="font-size:0.71rem;">${px.proxy}: ${s}${px.gdp_impact_pp} pp</span>`;
+      }).join("");
+    }
+  },
   switchSection(sec, btn) {
     document.querySelectorAll(".segment-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
@@ -274,14 +329,16 @@ const AN = {
     document.getElementById("an-pdf").href = `/brief/${this.iso}/`;
     document.getElementById("an-brief-inline").href = `/brief/${this.iso}/`;
 
-    const [hist, shap, fe, rec] = await Promise.all([
+    const [hist, shap, fe, rec, mh] = await Promise.all([
       ATLAS_CORE.api(`/nowcast/history/${this.iso}`),
       ATLAS_CORE.api(`/shap/${this.iso}`),
       ATLAS_CORE.ms >= 80 ? ATLAS_CORE.api(`/macro/food-energy/${this.iso}`).catch(() => null) : Promise.resolve(null),
       ATLAS_CORE.api(`/recommendations/for-me?country=${this.iso}&limit=4`).catch(() => null),
+      ATLAS_CORE.api(`/forecast/multi-horizon/${this.iso}`).catch(() => null),
     ]);
     const ar = ATLAS_CORE.lang === "ar";
     this.renderRecs(rec, ar);
+    this.renderMidas(mh, ar);
     const grec = this.globeMap[this.iso] || {};
     const r = shap.crisis_risk || {};
     const curYr = hist.current_year || grec.current_year || 2026;

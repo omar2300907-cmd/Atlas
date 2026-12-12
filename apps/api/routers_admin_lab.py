@@ -268,7 +268,9 @@ def get_track_record(request):
     latest_mkt_dt = CommodityLivePrice.objects.order_by("-timestamp").values_list("timestamp", flat=True).first()
     latest_news_sync_dt = NewsHeadline.objects.order_by("-created_at").values_list("created_at", flat=True).first()
     latest_news_pub_dt = NewsHeadline.objects.order_by("-published_at").values_list("published_at", flat=True).first()
-    mlops_status_path = base_dir / "results" / "mlops_status.json"
+    mlops_status_path = base_dir / "results" / "early_warning" / "mlops_status.json"
+    if not mlops_status_path.exists():
+        mlops_status_path = base_dir / "results" / "mlops_status.json"
     mlops_data = {}
     if mlops_status_path.exists():
         try:
@@ -297,6 +299,13 @@ def get_track_record(request):
     all_iso_ts = [t for t in (markets_sync_utc, news_sync_utc, models_cal_utc) if t]
     website_last_updated_utc = max(all_iso_ts) if all_iso_ts else datetime.now(timezone.utc).isoformat()
 
+    truth_summary = {}
+    try:
+        from src.forecasting.truth_auditor import get_truth_accuracy_summary
+        truth_summary = get_truth_accuracy_summary()
+    except Exception:
+        truth_summary = {}
+
     return {
         "summary": {
             "total_logged": len(entries),
@@ -316,6 +325,10 @@ def get_track_record(request):
             "track_record_last_verified_date": last_verified_date,
             "checked_at_utc": datetime.now(timezone.utc).isoformat(),
         },
+        "multi_horizon_accuracy": truth_summary.get("multi_horizon_accuracy", {}),
+        "news_vs_reality": truth_summary.get("news_vs_reality", {}),
+        "source_credibility_leaderboard": truth_summary.get("source_credibility_leaderboard", []),
+        "recent_verified_forecasts": truth_summary.get("recent_verified_forecasts", []),
         "entries": [
             {
                 "id": e.id,

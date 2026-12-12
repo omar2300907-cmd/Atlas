@@ -444,6 +444,106 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertIn("hourly", body)
         self.assertIn("monthly", body)
 
+    def test_task7_truth_auditor_news_vs_reality_bounded_weights_missing_actual_and_ui(self):
+        """Task 7 RED->GREEN: Review Focus #3 + News-vs-Reality verification, bounded [0.3, 1.8] source weights & UI."""
+        import re
+        from apps.platform_core.models import (
+            AgentLearningMemory,
+            ForecastPredictionLog,
+            NewsSourceConfig,
+            RAGKnowledgeDocument,
+        )
+        from src.forecasting.truth_auditor import audit_matured_predictions, get_truth_accuracy_summary
+
+        now = timezone.now()
+        # Seed trusted source & noisy rumor source
+        reuters, _ = NewsSourceConfig.objects.get_or_create(
+            name="Reuters",
+            defaults={"rss_url": "https://reuters.example/rss", "trust_tier": "confirmed", "empirical_trust_weight": 1.0},
+        )
+        rumor, _ = NewsSourceConfig.objects.get_or_create(
+            name="RumorWire",
+            defaults={"rss_url": "https://rumor.example/rss", "trust_tier": "unverified", "empirical_trust_weight": 1.0},
+        )
+        h_good = NewsHeadline.objects.create(
+            title="Central bank gold buying lifts spot bullion",
+            source="Reuters", url="https://example.com/gold-good", location="Egypt (EGY)",
+            published_at=now - timedelta(hours=4), topic_cluster="Gold", is_relevant=True,
+        )
+        h_bad = NewsHeadline.objects.create(
+            title="Rumor claims USD/EGP crashing to 80 overnight",
+            source="RumorWire", url="https://example.com/fx-rumor", location="Egypt (EGY)",
+            published_at=now - timedelta(hours=4), topic_cluster="FX", is_relevant=True,
+        )
+
+        # 1. Gold spot forecast hitting inside band with matching UP news (actual GC=F is 3050.0, baseline 3020.0 -> UP!)
+        f_hit = ForecastPredictionLog.objects.create(
+            horizon="hourly", country_iso3="USA", target_metric="gold_spot",
+            predicted_low=3030.0, predicted_mid=3048.0, predicted_high=3070.0,
+            baseline_value=3020.0, target_due_at=now - timedelta(minutes=10),
+            triggering_news_ids=[h_good.id], news_signal_direction="up",
+        )
+        # 2. FX forecast missing band with false-alarm UP news (actual EGP=X is 50.9, baseline 52.0 -> DOWN, predicted 56-60!)
+        f_miss = ForecastPredictionLog.objects.create(
+            horizon="hourly", country_iso3="EGY", target_metric="fx_rate",
+            predicted_low=56.0, predicted_mid=58.0, predicted_high=60.0,
+            baseline_value=52.0, target_due_at=now - timedelta(minutes=10),
+            triggering_news_ids=[h_bad.id], news_signal_direction="up",
+        )
+        # 3. Review Focus #3: unknown / missing observed actual metric -> MUST NOT crash, stays verified_at=None!
+        f_missing = ForecastPredictionLog.objects.create(
+            horizon="daily", country_iso3="EGY", target_metric="unobservable_metric_xyz",
+            predicted_low=1.0, predicted_mid=2.0, predicted_high=3.0,
+            baseline_value=1.5, target_due_at=now - timedelta(minutes=10),
+        )
+
+        res = audit_matured_predictions(now=now)
+        self.assertEqual(res["verified_count"], 2)
+        self.assertGreaterEqual(res["skipped_missing_actual"], 1)
+
+        f_hit.refresh_from_db()
+        f_miss.refresh_from_db()
+        f_missing.refresh_from_db()
+        self.assertIsNotNone(f_hit.verified_at)
+        self.assertTrue(f_hit.within_band)
+        self.assertTrue(f_hit.news_matched_reality)
+        self.assertIsNotNone(f_miss.verified_at)
+        self.assertFalse(f_miss.within_band)
+        self.assertFalse(f_miss.news_matched_reality)
+        self.assertIsNone(f_missing.verified_at)
+
+        # Empirical source trust weights updated and clamped strictly in [0.3, 1.8]
+        reuters.refresh_from_db()
+        rumor.refresh_from_db()
+        self.assertGreater(reuters.empirical_trust_weight, 1.0)
+        self.assertLess(rumor.empirical_trust_weight, 1.0)
+        self.assertGreaterEqual(rumor.empirical_trust_weight, 0.3)
+        self.assertLessEqual(reuters.empirical_trust_weight, 1.8)
+
+        # Verified miss stored into Living RAG AND AgentLearningMemory!
+        self.assertTrue(RAGKnowledgeDocument.objects.filter(doc_key=f"forecast_miss:{f_miss.id}").exists())
+        self.assertTrue(AgentLearningMemory.objects.filter(lesson_type="forecasting_rule", evidence_ref=f"FC-{f_miss.id}").exists())
+
+        # API & templates reflect scorecards cleanly with zero emojis
+        c = Client()
+        r_login = c.post("/api/auth/demo-login", data=json.dumps({"role": "analyst"}), content_type="application/json")
+        self.assertEqual(r_login.status_code, 200)
+        tr_api = c.get("/api/trust/track-record")
+        self.assertEqual(tr_api.status_code, 200)
+        tr_json = tr_api.json()
+        self.assertIn("multi_horizon_accuracy", tr_json)
+        self.assertIn("news_vs_reality", tr_json)
+        self.assertIn("source_credibility_leaderboard", tr_json)
+
+        emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+        trust_html = c.get("/trust/").content.decode("utf-8")
+        analytics_html = c.get("/analytics/").content.decode("utf-8")
+        self.assertIn("tr-mh-section", trust_html)
+        self.assertIn("an-midas-card", analytics_html)
+        self.assertIsNone(emoji_re.search(trust_html), "Emoji found in trust.html!")
+        self.assertIsNone(emoji_re.search(analytics_html), "Emoji found in analytics.html!")
+
+
 
 
 
