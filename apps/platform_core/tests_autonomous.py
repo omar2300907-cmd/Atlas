@@ -75,7 +75,7 @@ class AutonomousPlatformCoreTests(TestCase):
 
         # FeatureFlag safe default & DB toggle
         self.assertFalse(FeatureFlag.is_active("enforce_subscription_paywalls", default=False))
-        FeatureFlag.objects.create(key="enforce_subscription_paywalls", name="Paywalls", is_enabled=True)
+        FeatureFlag.objects.update_or_create(key="enforce_subscription_paywalls", defaults={"name": "Paywalls", "is_enabled": True})
         self.assertTrue(FeatureFlag.is_active("enforce_subscription_paywalls", default=False))
 
         # Sequential release & experiment IDs
@@ -627,6 +627,86 @@ class AutonomousPlatformCoreTests(TestCase):
 
         c.post("/api/auth/demo-login", data=json.dumps({"role": "admin"}), content_type="application/json")
         self.assertIn("adm-research-section", c.get("/admin-panel/").content.decode("utf-8"))
+
+    def test_task9_subscription_plans_org_inheritance_sandbox_checkout_and_paywall_flag(self):
+        """Task 9 RED->GREEN: 4 seeded plans, Org university_campus inheritance, sandbox checkout & off-by-default paywall flag."""
+        from apps.platform_core.billing import (
+            check_entitlement,
+            get_effective_subscription,
+            seed_default_plans_and_flags,
+        )
+        from apps.platform_core.models import (
+            FeatureFlag,
+            Organization,
+            OrganizationMembership,
+            SubscriptionPlan,
+            UserProfile,
+            UserSubscription,
+        )
+
+        seed_default_plans_and_flags()
+        self.assertEqual(SubscriptionPlan.objects.filter(is_active=True).count(), 4)
+        self.assertFalse(FeatureFlag.is_active("enforce_subscription_paywalls", default=True))
+
+        # Create a non-demo regular free citizen + a regular student inside an Organization
+        u_free = User.objects.create_user(username="regular_citizen_t9", email="reg9@example.com", password="Password123!")
+        UserProfile.objects.create(user=u_free, role="citizen", email_verified=True)
+
+        u_stu = User.objects.create_user(username="regular_student_t9", email="stu9@example.com", password="Password123!")
+        UserProfile.objects.create(user=u_stu, role="student", email_verified=True)
+        org = Organization.objects.first()
+        OrganizationMembership.objects.create(organization=org, user=u_stu, org_role="student", is_active=True)
+
+        # While paywall flag is OFF, free citizen has full access
+        ok_off, reason_off = check_entitlement(u_free, "unlimited_ai")
+        self.assertTrue(ok_off)
+        self.assertEqual(reason_off, "paywall_disabled")
+
+        # Flip paywall flag ON -> free citizen blocked on unlimited_ai, demo/admin still exempt,
+        # and student inside an Organization holding active university_campus plan inherits full access!
+        ff = FeatureFlag.objects.get(key="enforce_subscription_paywalls")
+        ff.is_enabled = True
+        ff.save(update_fields=["is_enabled"])
+        try:
+            ok_blocked, _ = check_entitlement(u_free, "unlimited_ai")
+            self.assertFalse(ok_blocked)
+
+            admin_u = User.objects.get(username="admin_demo")
+            self.assertTrue(check_entitlement(admin_u, "unlimited_ai")[0])
+
+            uni_plan = SubscriptionPlan.objects.get(slug="university_campus")
+            UserSubscription.objects.create(organization=org, plan=uni_plan, status="active")
+            eff_stu = get_effective_subscription(u_stu)
+            self.assertEqual(eff_stu["plan_slug"], "university_campus")
+            self.assertEqual(eff_stu["source"], "organization")
+            self.assertTrue(check_entitlement(u_stu, "unlimited_ai")[0])
+            self.assertTrue(check_entitlement(u_stu, "institutional_export")[0])
+        finally:
+            ff.is_enabled = False
+            ff.save(update_fields=["is_enabled"])
+
+        # Public GET /api/billing/plans, sandbox checkout, and Admin-only MRR endpoint
+        c = Client()
+        r_plans = c.get("/api/billing/plans")
+        self.assertEqual(r_plans.status_code, 200)
+        self.assertEqual(len(r_plans.json()["plans"]), 4)
+
+        cit_hdr = self._auth_headers("citizen")
+        adm_hdr = self._auth_headers("admin")
+        r_co = c.post(
+            "/api/billing/checkout",
+            data=json.dumps({"plan_slug": "pro_household"}),
+            content_type="application/json",
+            **cit_hdr,
+        )
+        self.assertEqual(r_co.status_code, 200)
+        self.assertEqual(r_co.json()["plan_slug"], "pro_household")
+
+        self.assertEqual(c.get("/api/admin/billing/mrr", **cit_hdr).status_code, 403)
+        r_mrr = c.get("/api/admin/billing/mrr", **adm_hdr)
+        self.assertEqual(r_mrr.status_code, 200)
+        self.assertGreater(r_mrr.json()["mrr_usd"], 0.0)
+
 
 
 

@@ -494,6 +494,10 @@ class Command(BaseCommand):
                 for iso, city, rep, cat, lvl, en, ar, src in voices_seed
             ])
 
+        # Seed 4 SaaS SubscriptionPlans + OFF-by-default paywall FeatureFlag (graduation-safe)
+        from apps.platform_core.billing import seed_default_plans_and_flags
+        seed_default_plans_and_flags()
+
         self.stdout.write(self.style.SUCCESS(
             "ATLAS v2 demo data seeded! Demo accounts: citizen_demo, analyst_demo, teacher_demo, student_demo, admin_demo."
         ))
