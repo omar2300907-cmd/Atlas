@@ -273,12 +273,12 @@
       </div>
     </div>
 
-    <!-- Admin Proposal Inbox + Auto-Apply Rollback + Telegram Alert Link -->
+    <!-- Unified Zero-Advisory Auto-Shipped Releases & Proposals + 1-Click Revert -->
     <div class="studio-card" style="margin-bottom:22px;">
       <div class="studio-card-head" style="flex-wrap:wrap;gap:10px;">
         <div>
-          <h3 class="studio-card-title" id="prop-title">Coordinator Auto-Fixes &amp; Reversible Rollbacks</h3>
-          <div class="muted" id="prop-sub" style="font-size:0.8rem;">Fixable World Bank warehouse syncs, Globe recalibrations, news refreshes &amp; source fixes execute automatically — click Revert Fix on any applied item to undo cleanly.</div>
+          <h3 class="studio-card-title" id="prop-title">Autonomous Releases, Auto-Fixes &amp; 1-Click Revert</h3>
+          <div class="muted" id="prop-sub" style="font-size:0.8rem;">Zero advisory queues — verified data syncs, RAG enrichments, ML promotions, and CodeRabbit-gated code releases execute automatically. Click Revert on any item to roll back cleanly and teach the agent.</div>
         </div>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
           <span class="pill pill-neutral" id="tg-alert-pill">Telegram Alerts</span>
@@ -288,11 +288,37 @@
       </div>
 
       <div class="prop-tabs">
-        <button type="button" class="prop-tab active" id="ptab-auto_applied" onclick="ADM.setPropTab('auto_applied')">Auto-Fixed (Revertible)</button>
-        <button type="button" class="prop-tab" id="ptab-pending" onclick="ADM.setPropTab('pending')">Pending Advisory</button>
-        <button type="button" class="prop-tab" id="ptab-history" onclick="ADM.setPropTab('history')">Approved, Reverted &amp; Dismissed</button>
+        <button type="button" class="prop-tab active" id="ptab-auto_applied" onclick="ADM.setPropTab('auto_applied')">Auto-Shipped &amp; Revertible</button>
+        <button type="button" class="prop-tab" id="ptab-history" onclick="ADM.setPropTab('history')">Reverted &amp; Audit History</button>
       </div>
       <div id="agent-proposals-list"></div>
+    </div>
+
+    <!-- Live Feature Flags (Instant Kill-Switches) & Agent Self-Learning Memory -->
+    <div class="grid-2" style="margin-bottom:22px;">
+      <div class="studio-card" id="adm-flags-section">
+        <div class="studio-card-head" style="flex-wrap:wrap;gap:8px;">
+          <div>
+            <div style="font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--ocean);font-weight:700;">INSTANT RUNTIME KILL-SWITCHES</div>
+            <h3 class="studio-card-title" style="margin-top:2px;">Live Feature Flags</h3>
+            <div class="muted" style="font-size:0.78rem;">Toggle autonomous UI upgrades, paywall enforcement, or experimental modules in milliseconds without redeploying.</div>
+          </div>
+          <button type="button" class="btn-glass btn-sm" onclick="ADM.loadFlags()">Refresh</button>
+        </div>
+        <div id="adm-flags-list"></div>
+      </div>
+
+      <div class="studio-card" id="adm-learnings-section">
+        <div class="studio-card-head" style="flex-wrap:wrap;gap:8px;">
+          <div>
+            <div style="font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--emerald);font-weight:700;">CONTINUOUS SELF-IMPROVEMENT MEMORY</div>
+            <h3 class="studio-card-title" style="margin-top:2px;">Agent Self-Learning Rules</h3>
+            <div class="muted" style="font-size:0.78rem;">Durable lessons distilled from Admin reverts, CodeRabbit findings, News-vs-Reality misses, and winning experiments — automatically injected into future agent runs.</div>
+          </div>
+          <span class="pill pill-green" id="adm-learnings-count">0 Lessons</span>
+        </div>
+        <div id="adm-learnings-list" style="max-height:300px;overflow-y:auto;"></div>
+      </div>
     </div>
 
     <!-- User Bug Reports & Support Email Log (Shows Bug ID, Exact Page & 1-Click Mark Solved) -->
@@ -385,12 +411,18 @@
 <script>
 const ADM = {
   agentData: null,
+  releasesData: null,
+  flagsData: null,
+  learningsData: null,
   bugsData: null,
   bugTab: "open",
   dsData: null,
   dsPageMetric: "dwell",
   dsCharts: { pages: null, roles: null, trend: null, dropoff: null },
   propTab: "auto_applied",
+  esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  },
   mountDeepBtn() {
     const wrap = document.getElementById("btn-run-deep-wrap");
     if (!wrap) return;
@@ -407,34 +439,39 @@ const ADM = {
   async load() {
     this.mountDeepBtn();
     try {
-      const [d, ag, orgRes, dsRes, bugsRes] = await Promise.all([
+      const [d, ag, orgRes, dsRes, bugsRes, relRes, flagsRes, learnRes] = await Promise.all([
         ATLAS_CORE.api("/admin/overview"),
         ATLAS_CORE.api("/admin/agents/status"),
         ATLAS_CORE.api("/admin/organizations"),
         ATLAS_CORE.api("/admin/behavior-analytics?days=30&role=all").catch(() => null),
         ATLAS_CORE.api("/admin/bugs?status=all").catch(() => null),
+        ATLAS_CORE.api("/admin/releases").catch(() => ({ releases: [], counts: {} })),
+        ATLAS_CORE.api("/admin/feature-flags").catch(() => ({ flags: [] })),
+        ATLAS_CORE.api("/admin/learnings?limit=25").catch(() => ({ learnings: [], counts: {} })),
       ]);
       this.agentData = ag;
       this.dsData = dsRes;
       this.bugsData = bugsRes;
+      this.releasesData = relRes;
+      this.flagsData = flagsRes;
+      this.learningsData = learnRes;
       this.renderOrgs(orgRes?.organizations || []);
       document.getElementById("adm-guard").style.display = "none";
       document.getElementById("adm-body").style.display = "block";
       if (dsRes) this.renderBehavior();
       const k = d.kpis;
-      const autoCnt = ag?.counts?.auto_applied ?? 0;
-      const pendingProps = ag?.counts?.pending ?? 0;
+      const autoCnt = (ag?.counts?.auto_applied ?? 0) + (relRes?.counts?.active ?? 0);
+      const learnCnt = learnRes?.counts?.active_total ?? 0;
       const openBugs = k.open_bug_reports ?? bugsRes?.counts?.open ?? 0;
       document.getElementById("adm-kpis").innerHTML = `
         <div class="metric-tile"><div class="metric-tile-label">Registered Users</div><div class="metric-tile-val">${k.total_users}</div><span class="muted">Across 6 account roles</span></div>
-        <div class="metric-tile"><div class="metric-tile-label">Auto-Fixed by Agents</div><div class="metric-tile-val" style="color:var(--emerald);">${autoCnt}</div><span class="muted">${pendingProps} advisory pending · 1-click revert</span></div>
+        <div class="metric-tile"><div class="metric-tile-label">Auto-Shipped &amp; Revertible</div><div class="metric-tile-val" style="color:var(--emerald);">${autoCnt}</div><span class="muted">${learnCnt} learned rules · 1-click revert</span></div>
         <div class="metric-tile"><div class="metric-tile-label">Open Bug Reports</div><div class="metric-tile-val" style="color:${openBugs > 0 ? "var(--crimson)" : "var(--emerald)"};">${openBugs}</div><span class="muted">${k.total_bug_reports ?? bugsRes?.counts?.total ?? 0} total logged</span></div>
         <div class="metric-tile"><div class="metric-tile-label">Flagged Price Reports</div><div class="metric-tile-val" style="color:var(--amber);">${k.flagged_price_reports}</div><span class="muted">${k.active_sources} active verified feeds</span></div>`;
 
-      if (autoCnt === 0 && pendingProps > 0 && this.propTab === "auto_applied") {
-        this.propTab = "pending";
-      }
       this.renderAgents();
+      this.renderFlags();
+      this.renderLearnings();
       this.renderBugs();
 
       document.getElementById("adm-flagged").innerHTML = (d.flagged_prices || []).map((p) => `<div style="padding:12px;border:1px solid var(--hairline);border-radius:12px;margin-bottom:8px;">
@@ -529,66 +566,199 @@ const ADM = {
       treeGrid.innerHTML = `<div class="muted" style="grid-column:1/-1;font-size:0.86rem;">${ar ? "لم تُشغّل أي دورة بعد. اضغط على «مسح شامل عبر الإنترنت» لتشغيل الشجرة الهرمية." : "No coordinator sweep yet. Click Quick Watch or Deep Internet Sweep to run the 3-tier agent hierarchy."}</div>`;
     }
 
-    // Update tab counts
-    document.getElementById("ptab-auto_applied").textContent = `${ar ? "تحديثات تلقائية (قابلة للتراجع)" : "Auto-Fixed (Revertible)"} (${cnts.auto_applied || 0})`;
-    document.getElementById("ptab-pending").textContent = `${ar ? "مقترحات استشارية" : "Pending Advisory"} (${cnts.pending || 0})`;
-    document.getElementById("ptab-history").textContent = `${ar ? "السجل والتراجعات" : "Approved, Reverted & Dismissed"} (${(cnts.approved || 0) + (cnts.reverted || 0) + (cnts.dismissed || 0)})`;
-    ["auto_applied", "pending", "history"].forEach((t) => {
+    // Update unified 2-tab counts (merging AdminAgentProposal + AutonomousRelease)
+    const relAll = this.releasesData?.releases || [];
+    const relActive = relAll.filter((r) => !["reverted", "failed"].includes(r.status));
+    const relHist = relAll.filter((r) => ["reverted", "failed"].includes(r.status));
+    const propActiveCount = (cnts.auto_applied || 0) + (cnts.approved || 0);
+    const propHistCount = (cnts.reverted || 0) + (cnts.dismissed || 0);
+    document.getElementById("ptab-auto_applied").textContent = `${ar ? "التحديثات التلقائية والإصدارات (قابلة للتراجع)" : "Auto-Shipped & Revertible"} (${propActiveCount + relActive.length})`;
+    document.getElementById("ptab-history").textContent = `${ar ? "السجل والتراجعات" : "Reverted & Audit History"} (${propHistCount + relHist.length})`;
+    ["auto_applied", "history"].forEach((t) => {
       document.getElementById(`ptab-${t}`)?.classList.toggle("active", t === this.propTab);
     });
     this.renderProposals();
   },
   setPropTab(tab) {
-    this.propTab = tab;
-    ["auto_applied", "pending", "history"].forEach((t) => {
-      document.getElementById(`ptab-${t}`)?.classList.toggle("active", t === tab);
+    this.propTab = tab === "history" ? "history" : "auto_applied";
+    ["auto_applied", "history"].forEach((t) => {
+      document.getElementById(`ptab-${t}`)?.classList.toggle("active", t === this.propTab);
     });
     this.renderProposals();
   },
   renderProposals() {
     const ar = ATLAS_CORE.lang === "ar";
-    const list = this.agentData?.proposals?.[this.propTab] || [];
+    const esc = this.esc;
+    const relAll = this.releasesData?.releases || [];
+    const propsAuto = this.agentData?.proposals?.auto_applied || [];
+    const propsHist = this.agentData?.proposals?.history || [];
+
+    const items = [];
+    if (this.propTab === "auto_applied") {
+      relAll.filter((r) => !["reverted", "failed"].includes(r.status)).forEach((r) => items.push({ kind: "release", ts: r.created_at, data: r }));
+      propsAuto.forEach((p) => items.push({ kind: "proposal", ts: p.created_at, data: p }));
+      propsHist.filter((p) => p.status === "approved").forEach((p) => items.push({ kind: "proposal", ts: p.created_at, data: p }));
+    } else {
+      relAll.filter((r) => ["reverted", "failed"].includes(r.status)).forEach((r) => items.push({ kind: "release", ts: r.created_at, data: r }));
+      propsHist.filter((p) => p.status !== "approved").forEach((p) => items.push({ kind: "proposal", ts: p.created_at, data: p }));
+    }
+    items.sort((a, b) => new Date(b.ts || 0) - new Date(a.ts || 0));
+
     const el = document.getElementById("agent-proposals-list");
-    if (!list.length) {
+    if (!items.length) {
       el.innerHTML = `<p class="muted" style="margin:6px 0 0;font-size:0.86rem;">${ar ? "لا توجد عناصر في هذا القسم حالياً." : "No items in this queue right now."}</p>`;
       return;
     }
-    el.innerHTML = list.map((p) => {
-      const links = (p.evidence_urls || []).slice(0, 3).map((u) => `<a href="${u}" target="_blank" style="color:var(--ocean);font-size:0.74rem;text-decoration:underline;margin-inline-end:10px;">${u.replace(/^https?:\/\//, "").slice(0, 48)}</a>`).join("");
-      let btns = "";
-      if (p.status === "pending") {
-        btns = `<div style="display:flex;gap:6px;flex-shrink:0;">
-            <button type="button" class="btn-glass-dark btn-sm" onclick="ADM.decideProposal(${p.id},'approve')">${ar ? "تنفيذ الآن" : "Apply Now"}</button>
-            <button type="button" class="btn-glass btn-sm" onclick="ADM.decideProposal(${p.id},'dismiss')">${ar ? "تجاهل" : "Dismiss"}</button>
-          </div>`;
-      } else {
-        const badgeCls = p.status === "reverted" ? "pill-amber" : (p.status === "dismissed" ? "pill-neutral" : "pill-green");
-        const badgeTxt = p.status === "auto_applied" ? (ar ? "طُبّق تلقائياً" : "Auto-Applied") : (p.status === "reverted" ? (ar ? "تم التراجع" : "Reverted") : p.status.replace("_", " "));
-        const revertBtn = p.can_revert
-          ? `<button type="button" class="btn-glass btn-sm" style="color:#B91C1C;border-color:rgba(185,28,28,0.35);" onclick="ADM.revertProposal(${p.id})">${ar ? "تراجع عن التعديل" : "Revert Fix"}</button>`
+    el.innerHTML = items.map((entry) => {
+      if (entry.kind === "release") {
+        const r = entry.data;
+        const sev = r.category === "bug_fix" ? "high" : (r.category === "ml_retrain" || r.category === "quant_research" ? "medium" : "low");
+        const stCls = r.status === "reverted" ? "pill-amber" : (r.status === "failed" ? "sev-pill-critical" : (r.status === "deployed" || r.status === "auto_applied" ? "pill-green" : "pill-blue"));
+        const crCls = r.coderabbit_status === "passed" || r.coderabbit_status === "fixed_after_review" ? "pill-green" : (r.coderabbit_status === "blocked" ? "sev-pill-critical" : "pill-neutral");
+        const revertBtn = r.can_revert
+          ? `<button type="button" class="btn-glass btn-sm" style="color:#B91C1C;border-color:rgba(185,28,28,0.35);" onclick="ADM.revertRelease('${esc(r.release_id)}')">${ar ? "تراجع عن الإصدار" : "Revert Release"}</button>`
           : "";
-        btns = `<div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
-            <span class="pill ${badgeCls}">${badgeTxt}</span>
-            ${revertBtn}
-          </div>`;
+        return `<div class="prop-card sev-${sev}">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+            <div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:5px;">
+                <span class="pill pill-dark" style="font-family:monospace;font-size:0.7rem;">${esc(r.release_id)}</span>
+                <span class="pill pill-blue" style="font-size:0.68rem;">${esc(r.category)}</span>
+                <span class="pill ${crCls}" style="font-size:0.68rem;">CodeRabbit: ${esc(r.coderabbit_status)}</span>
+                ${r.feature_flag_key ? `<span class="pill pill-neutral" style="font-size:0.68rem;">Flag: ${esc(r.feature_flag_key)}</span>` : ""}
+                ${r.commit_sha ? `<span class="pill pill-neutral" style="font-family:monospace;font-size:0.68rem;">${esc(r.commit_sha.slice(0, 7))}</span>` : ""}
+                <span class="muted" style="font-size:0.72rem;">${new Date(r.created_at).toLocaleString()}</span>
+              </div>
+              <strong style="font-size:0.96rem;">${esc(r.title)}</strong>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+              <span class="pill ${stCls}">${esc(r.status.replace("_", " "))}</span>
+              ${revertBtn}
+            </div>
+          </div>
+          ${r.rationale ? `<p style="margin:7px 0 5px;font-size:0.84rem;color:var(--ink-soft);line-height:1.55;">${esc(r.rationale)}</p>` : ""}
+          <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:0.76rem;margin-top:6px;">
+            <span class="muted">Agent: <strong>${esc(r.agent_name)}</strong></span>
+            ${r.source_bug_id ? `<span class="muted">Bug: <strong>${esc(r.source_bug_id)}</strong></span>` : ""}
+            <span>Tests: <strong>${r.tests_passed ? "PASS" : "PENDING"}</strong></span>
+            <span>Playwright: <strong>${r.playwright_passed ? "PASS" : "PENDING"}</strong></span>
+            <span>Smoke: <strong>${r.smoke_check_passed ? "PASS" : "PENDING"}</strong></span>
+            ${r.pr_url ? `<a href="${esc(r.pr_url)}" target="_blank" rel="noopener" style="color:var(--ocean);text-decoration:underline;">PR #${r.pr_number || ""}</a>` : ""}
+          </div>
+          ${r.coderabbit_summary ? `<div style="margin-top:5px;font-size:0.77rem;color:#047857;font-weight:600;">CodeRabbit Note: ${esc(r.coderabbit_summary)}</div>` : ""}
+          ${r.revert_reason ? `<div style="margin-top:5px;font-size:0.77rem;color:#B45309;font-weight:600;">Revert Log: ${esc(r.revert_reason)}${r.reverted_by ? ` (${esc(r.reverted_by)})` : ""}</div>` : ""}
+        </div>`;
       }
-      return `<div class="prop-card sev-${p.severity}">
+      const p = entry.data;
+      const links = (p.evidence_urls || []).slice(0, 3).map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener" style="color:var(--ocean);font-size:0.74rem;text-decoration:underline;margin-inline-end:10px;">${esc(u.replace(/^https?:\/\//, "").slice(0, 48))}</a>`).join("");
+      const badgeCls = p.status === "reverted" ? "pill-amber" : (p.status === "dismissed" ? "pill-neutral" : "pill-green");
+      const badgeTxt = p.status === "auto_applied" ? (ar ? "طُبّق تلقائياً" : "Auto-Applied") : (p.status === "reverted" ? (ar ? "تم التراجع" : "Reverted") : p.status.replace("_", " "));
+      const revertBtn = p.can_revert
+        ? `<button type="button" class="btn-glass btn-sm" style="color:#B91C1C;border-color:rgba(185,28,28,0.35);" onclick="ADM.revertProposal(${p.id})">${ar ? "تراجع عن التعديل" : "Revert Fix"}</button>`
+        : "";
+      return `<div class="prop-card sev-${esc(p.severity)}">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
           <div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:5px;">
-              <span class="pill sev-pill-${p.severity}" style="text-transform:uppercase;font-size:0.68rem;">${p.severity}</span>
-              <span class="pill pill-neutral" style="font-size:0.68rem;">${p.agent_name}${p.sub_agent_name ? " -> " + p.sub_agent_name : ""}</span>
+              <span class="pill sev-pill-${esc(p.severity)}" style="text-transform:uppercase;font-size:0.68rem;">${esc(p.severity)}</span>
+              <span class="pill pill-neutral" style="font-size:0.68rem;">${esc(p.agent_name)}${p.sub_agent_name ? " -> " + esc(p.sub_agent_name) : ""}</span>
               <span class="muted" style="font-size:0.72rem;">${new Date(p.created_at).toLocaleString()}</span>
             </div>
-            <strong style="font-size:0.96rem;">${ar ? p.title_ar : p.title_en}</strong>
+            <strong style="font-size:0.96rem;">${esc(ar ? p.title_ar : p.title_en)}</strong>
           </div>
-          ${btns}
+          <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+            <span class="pill ${badgeCls}">${esc(badgeTxt)}</span>
+            ${revertBtn}
+          </div>
         </div>
-        <p style="margin:7px 0 5px;font-size:0.84rem;color:var(--ink-soft);line-height:1.55;">${ar ? p.rationale_ar : p.rationale_en}</p>
-        <div style="font-size:0.82rem;color:var(--ocean);font-weight:600;">${ar ? "الإجراء: " : "Action: "}${ar ? p.suggested_action_ar : p.suggested_action_en}</div>
-        ${p.execution_result ? `<div style="margin-top:6px;font-size:0.78rem;color:#047857;font-weight:600;">${ar ? "نتيجة التنفيذ: " : "Applied Result: "}${p.execution_result}</div>` : ""}
-        ${p.revert_result ? `<div style="margin-top:5px;font-size:0.78rem;color:#B45309;font-weight:600;">${ar ? "نتيجة التراجع: " : "Revert Log: "}${p.revert_result}${p.reverted_by ? ` (${p.reverted_by})` : ""}</div>` : ""}
+        <p style="margin:7px 0 5px;font-size:0.84rem;color:var(--ink-soft);line-height:1.55;">${esc(ar ? p.rationale_ar : p.rationale_en)}</p>
+        <div style="font-size:0.82rem;color:var(--ocean);font-weight:600;">${ar ? "الإجراء: " : "Action: "}${esc(ar ? p.suggested_action_ar : p.suggested_action_en)}</div>
+        ${p.execution_result ? `<div style="margin-top:6px;font-size:0.78rem;color:#047857;font-weight:600;">${ar ? "نتيجة التنفيذ: " : "Applied Result: "}${esc(p.execution_result)}</div>` : ""}
+        ${p.revert_result ? `<div style="margin-top:5px;font-size:0.78rem;color:#B45309;font-weight:600;">${ar ? "نتيجة التراجع: " : "Revert Log: "}${esc(p.revert_result)}${p.reverted_by ? ` (${esc(p.reverted_by)})` : ""}</div>` : ""}
         ${links ? `<div style="margin-top:6px;">${links}</div>` : ""}
+      </div>`;
+    }).join("");
+  },
+  async revertRelease(releaseId) {
+    const ar = ATLAS_CORE.lang === "ar";
+    const reason = prompt(ar ? "سبب التراجع (يُحفظ كدرس تعليمي للوكلاء):" : "Optional reason for reverting (saved into Agent Self-Learning Memory so agents avoid repeating it):", "Reverted by Admin via Mission Control");
+    if (reason === null) return;
+    try {
+      const r = await ATLAS_CORE.api(`/admin/releases/${encodeURIComponent(releaseId)}/revert`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+      ATLAS_CORE.toast(r.message || `Release ${releaseId} reverted and lesson stored.`);
+      await this.load();
+    } catch (e) {
+      ATLAS_CORE.toast(ar ? "تعذر التراجع عن هذا الإصدار." : "Could not revert this release.");
+    }
+  },
+  async loadFlags() {
+    try {
+      this.flagsData = await ATLAS_CORE.api("/admin/feature-flags");
+      this.renderFlags();
+    } catch (e) {
+      ATLAS_CORE.toast("Could not refresh feature flags.");
+    }
+  },
+  renderFlags() {
+    const el = document.getElementById("adm-flags-list");
+    if (!el) return;
+    const flags = this.flagsData?.flags || [];
+    const esc = this.esc;
+    if (!flags.length) {
+      el.innerHTML = `<p class="muted" style="font-size:0.84rem;margin:0;">No runtime feature flags registered yet. Autonomous UI upgrades and subscription paywall flags appear here automatically.</p>`;
+      return;
+    }
+    el.innerHTML = flags.map((f) => `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--hairline);border-radius:11px;margin-bottom:8px;background:#FFFFFF;">
+        <div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <code style="font-size:0.8rem;font-weight:700;">${esc(f.key)}</code>
+            <span class="pill ${f.is_enabled ? "pill-green" : "pill-neutral"}" style="font-size:0.68rem;">${f.is_enabled ? "ENABLED" : "DISABLED"}</span>
+          </div>
+          <div class="muted" style="font-size:0.75rem;margin-top:3px;">${esc(f.description || "Runtime kill-switch flag")}</div>
+        </div>
+        <button type="button" class="${f.is_enabled ? "btn-glass" : "btn-glass-dark"} btn-sm" onclick="ADM.toggleFlag('${esc(f.key)}', ${!f.is_enabled})">${f.is_enabled ? "Disable" : "Enable"}</button>
+      </div>`).join("");
+  },
+  async toggleFlag(flagKey, nextState) {
+    try {
+      await ATLAS_CORE.api(`/admin/feature-flags/${encodeURIComponent(flagKey)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_enabled: !!nextState }),
+      });
+      ATLAS_CORE.toast(`Feature flag ${flagKey} set to ${nextState ? "ENABLED" : "DISABLED"}.`);
+      await this.loadFlags();
+    } catch (e) {
+      ATLAS_CORE.toast("Could not toggle feature flag.");
+    }
+  },
+  renderLearnings() {
+    const el = document.getElementById("adm-learnings-list");
+    const cntPill = document.getElementById("adm-learnings-count");
+    if (!el) return;
+    const rows = this.learningsData?.learnings || [];
+    const total = this.learningsData?.counts?.active_total ?? rows.length;
+    if (cntPill) cntPill.textContent = `${total} Active Lessons`;
+    const esc = this.esc;
+    if (!rows.length) {
+      el.innerHTML = `<p class="muted" style="font-size:0.84rem;margin:0;">Agents have not logged any durable lessons yet. Lessons populate automatically from Admin reverts, CodeRabbit findings, News-vs-Reality misses, and winning experiments.</p>`;
+      return;
+    }
+    el.innerHTML = rows.map((m) => {
+      const cls = m.lesson_type === "avoid_pattern" ? "sev-pill-critical" : (m.lesson_type === "winning_pattern" ? "pill-green" : (m.lesson_type === "forecasting_rule" ? "pill-amber" : "pill-blue"));
+      return `<div style="padding:9px 11px;border:1px solid var(--hairline);border-radius:10px;margin-bottom:7px;background:#FFFFFF;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+            <span class="pill ${cls}" style="font-size:0.66rem;text-transform:uppercase;">${esc(m.lesson_type.replace("_", " "))}</span>
+            <span class="pill pill-neutral" style="font-size:0.66rem;">${esc(m.agent_name)}</span>
+            ${m.scope_key ? `<span class="muted" style="font-size:0.7rem;">Scope: ${esc(m.scope_key)}</span>` : ""}
+          </div>
+          <span class="muted" style="font-size:0.69rem;">Conf ${Math.round((m.confidence_score || 0.8) * 100)}% · Reused ${m.applied_count || 0}x</span>
+        </div>
+        <div style="font-size:0.8rem;line-height:1.45;color:var(--ink);">${esc(m.lesson_text)}</div>
       </div>`;
     }).join("");
   },
@@ -652,6 +822,9 @@ const ADM = {
     const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     listEl.innerHTML = filtered.map((b) => {
       const isSolved = b.status === "solved";
+      const dispatchBtn = !isSolved
+        ? `<button type="button" class="btn-glass btn-sm" onclick="ADM.dispatchBugFix('${esc(b.bug_id)}')">${ar ? "إصلاح تلقائي بالذكاء الاصطناعي" : "Dispatch AI Fix"}</button>`
+        : "";
       const actionBtn = isSolved
         ? `<button type="button" class="btn-glass btn-sm" onclick="ADM.toggleBugSolved('${esc(b.bug_id)}', true)">${ar ? "إعادة فتح" : "Reopen"}</button>`
         : `<button type="button" class="btn-glass-dark btn-sm" onclick="ADM.toggleBugSolved('${esc(b.bug_id)}', false)">${ar ? "تحديد كمحلول" : "Mark Solved"}</button>`;
@@ -668,6 +841,7 @@ const ADM = {
             <strong style="font-size:0.95rem;">${esc(b.title)}</strong>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+            ${dispatchBtn}
             ${actionBtn}
           </div>
         </div>
@@ -680,6 +854,15 @@ const ADM = {
         </div>
       </div>`;
     }).join("");
+  },
+  async dispatchBugFix(bugId) {
+    try {
+      const r = await ATLAS_CORE.api(`/admin/bugs/${encodeURIComponent(bugId)}/dispatch-fix`, { method: "POST" });
+      ATLAS_CORE.toast(`Dispatched AI Fix ${r.release_id || ""} for ${bugId}.`);
+      await this.load();
+    } catch (e) {
+      ATLAS_CORE.toast("Could not dispatch AI fix for this bug.");
+    }
   },
   async toggleBugSolved(bugId, reopen) {
     try {

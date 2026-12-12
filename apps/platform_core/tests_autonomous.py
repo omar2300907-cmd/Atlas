@@ -318,3 +318,37 @@ class AutonomousPlatformCoreTests(TestCase):
         revert_proposal_action(p_rag)
         self.assertFalse(RAGKnowledgeDocument.objects.filter(doc_key="corridor:TUR").exists())
 
+    def test_task4_admin_panel_zero_advisory_unified_releases_flags_learnings_and_zero_emojis(self):
+        """Task 4 RED->GREEN: Admin Mission Control has zero Pending Advisory tab, unified releases, flags, learnings & Dispatch AI Fix."""
+        import re
+        c = Client()
+        # Sign in as admin to render /admin-panel/
+        r_login = c.post(
+            "/api/auth/demo-login",
+            data=json.dumps({"role": "admin"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_login.status_code, 200)
+        resp = c.get("/admin-panel/")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode("utf-8")
+
+        # Zero Pending Advisory tab!
+        self.assertNotIn("Pending Advisory", html)
+        self.assertNotIn("ptab-pending", html)
+
+        # Unified 2-tab Mission Control + Live Feature Flags + Self-Learning Memory + Dispatch AI Fix
+        self.assertIn("Auto-Shipped", html)
+        self.assertIn("ptab-auto_applied", html)
+        self.assertIn("ptab-history", html)
+        self.assertIn("/admin/releases", html)
+        self.assertIn("adm-flags-section", html)
+        self.assertIn("adm-learnings-section", html)
+        self.assertIn("dispatchBugFix", html)
+        self.assertIn("revertRelease", html)
+
+        # Strict Zero-Emoji Policy on Admin UI
+        emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+        self.assertIsNone(emoji_re.search(html), "Emoji found in admin_panel.html!")
+
+
