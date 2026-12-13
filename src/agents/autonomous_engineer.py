@@ -22,6 +22,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -217,47 +218,13 @@ def _extract_gemini_text(data: Dict[str, Any]) -> str:
 
 def call_cloud_coding_llm(system_prompt: str, user_prompt: str) -> str:
     """
-    Calls free GitHub Models API (primary via GITHUB_TOKEN) or free Google AI Studio
-    Gemini API (fallback via GEMINI_API_KEY). Zero paid server keys required.
+    Calls free Google AI Studio Gemini API (primary via GEMINI_API_KEY, 1M context window)
+    or free GitHub Models API (fallback via GITHUB_TOKEN on models.github.ai).
+    Zero paid server keys required.
     """
-    gh_token = (os.getenv("GITHUB_TOKEN") or "").strip()
-    gh_errors: List[str] = []
-    if gh_token:
-        primary_gh_model = (os.getenv("ATLAS_GH_MODEL") or "openai/gpt-4o-mini").strip()
-        endpoints = [
-            ("https://models.github.ai/inference/chat/completions", primary_gh_model),
-            ("https://models.inference.ai.azure.com/chat/completions", os.getenv("ATLAS_GH_LEGACY_MODEL", "gpt-4o-mini")),
-        ]
-        for ep_url, model_name in endpoints:
-            body = json.dumps({
-                "model": model_name,
-                "temperature": 0.15,
-                "response_format": {"type": "json_object"},
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-            }).encode("utf-8")
-            req = urllib.request.Request(
-                ep_url,
-                data=body,
-                headers={
-                    "Authorization": f"Bearer {gh_token}",
-                    "Content-Type": "application/json",
-                },
-                method="POST",
-            )
-            try:
-                with urllib.request.urlopen(req, timeout=60) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                return data["choices"][0]["message"]["content"]
-            except Exception as gh_exc:
-                err_txt = f"GitHub Models ({ep_url}, {model_name}) failed: {gh_exc}"
-                gh_errors.append(err_txt)
-                print(f"[warn] {err_txt}", file=sys.stderr)
+    errors: List[str] = []
 
-    gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip()
-    gem_errors: List[str] = []
+    gemini_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
     if gemini_key:
         primary_g = (os.getenv("ATLAS_GEMINI_MODEL") or "gemini-3.1-flash-lite").strip()
         model_chain: List[str] = []
@@ -276,20 +243,98 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str) -> str:
                     "responseMimeType": "application/json",
                 },
             }).encode("utf-8")
-            req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+            req = urllib.request.Request(
+                url,
+                data=body,
+                headers={"Content-Type": "application/json", "User-Agent": "ATLAS-Autonomous-Engineer/1.0"},
+                method="POST",
+            )
             try:
                 with urllib.request.urlopen(req, timeout=60) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
+                    raw_body = resp.read().decode("utf-8", errors="replace").strip()
+                if not raw_body:
+                    errors.append(f"Gemini ({g_model}) returned empty HTTP body.")
+                    continue
+                data = json.loads(raw_body)
                 txt = _extract_gemini_text(data)
                 if txt:
                     return txt
-                gem_errors.append(f"Gemini ({g_model}) returned empty content.")
+                errors.append(f"Gemini ({g_model}) returned empty candidate content.")
+            except urllib.error.HTTPError as http_exc:
+                err_body = http_exc.read().decode("utf-8", errors="replace")[:240]
+                err_txt = f"Gemini ({g_model}) HTTP {http_exc.code}: {err_body}"
+                errors.append(err_txt)
+                print(f"[warn] {err_txt}", file=sys.stderr)
             except Exception as gem_exc:
                 err_txt = f"Gemini ({g_model}) failed: {gem_exc}"
-                gem_errors.append(err_txt)
+                errors.append(err_txt)
                 print(f"[warn] {err_txt}", file=sys.stderr)
+    else:
+        err_txt = "GEMINI_API_KEY secret is not set in workflow env"
+        errors.append(err_txt)
+        print(f"[warn] {err_txt}", file=sys.stderr)
 
-    detail = " | ".join(gh_errors + gem_errors) or "No GITHUB_TOKEN or GEMINI_API_KEY set."
+    gh_token = (os.getenv("GITHUB_TOKEN") or "").strip()
+    if gh_token:
+        primary_gh_model = (os.getenv("ATLAS_GH_MODEL") or "openai/gpt-4o-mini").strip()
+        gh_models: List[str] = []
+        for gm in [primary_gh_model, "openai/gpt-4.1-mini"]:
+            if gm and gm not in gh_models:
+                gh_models.append(gm)
+
+        gh_user_prompt = user_prompt
+        if len(gh_user_prompt) > 16000:
+            gh_user_prompt = gh_user_prompt[:15960] + "\n...[truncated for 8K limit]"
+
+        ep_url = "https://models.github.ai/inference/chat/completions"
+        for model_name in gh_models:
+            body = json.dumps({
+                "model": model_name,
+                "temperature": 0.15,
+                "response_format": {"type": "json_object"},
+                "messages": [
+                    {"role": "system", "content": system_prompt[:12000]},
+                    {"role": "user", "content": gh_user_prompt},
+                ],
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                ep_url,
+                data=body,
+                headers={
+                    "Authorization": f"Bearer {gh_token}",
+                    "Accept": "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                    "User-Agent": "ATLAS-Autonomous-Engineer/1.0",
+                    "Content-Type": "application/json",
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    raw_body = resp.read().decode("utf-8", errors="replace").strip()
+                if not raw_body:
+                    err_txt = f"GitHub Models ({ep_url}, {model_name}) returned empty response body."
+                    errors.append(err_txt)
+                    print(f"[warn] {err_txt}", file=sys.stderr)
+                    continue
+                data = json.loads(raw_body)
+                content = (((data.get("choices") or [{}])[0]).get("message") or {}).get("content", "")
+                if str(content).strip():
+                    return str(content)
+                errors.append(f"GitHub Models ({ep_url}, {model_name}) returned empty message content.")
+            except urllib.error.HTTPError as http_exc:
+                err_body = http_exc.read().decode("utf-8", errors="replace")[:240]
+                err_txt = f"GitHub Models ({ep_url}, {model_name}) HTTP {http_exc.code}: {err_body}"
+                errors.append(err_txt)
+                print(f"[warn] {err_txt}", file=sys.stderr)
+            except Exception as gh_exc:
+                err_txt = f"GitHub Models ({ep_url}, {model_name}) failed: {gh_exc}"
+                errors.append(err_txt)
+                print(f"[warn] {err_txt}", file=sys.stderr)
+    else:
+        errors.append("GITHUB_TOKEN is not set in workflow env")
+
+    detail = " | ".join(errors) or "No GEMINI_API_KEY or GITHUB_TOKEN set."
     raise RuntimeError(f"Cloud coding LLM exhausted all endpoints: {detail}")
 
 

@@ -1239,6 +1239,64 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertGreaterEqual(RAGKnowledgeDocument.objects.filter(doc_type="country_dossier").count(), 200)
         self.assertTrue(RAGKnowledgeDocument.objects.filter(doc_key="macro_release:GLOBAL_SUMMARY").exists())
 
+    def test_option_c_cloud_llm_priority_and_github_models_headers(self):
+        """Option C RED->GREEN: Gemini runs first when GEMINI_API_KEY is set; GitHub Models trims prompts & adds required headers."""
+        import os
+        from unittest.mock import MagicMock, patch
+        from src.agents.autonomous_engineer import call_cloud_coding_llm
+
+        # 1. With GEMINI_API_KEY + GITHUB_TOKEN, Gemini 3.1-flash-lite is called FIRST (never hitting deprecated azure host)
+        fake_gem_resp = MagicMock()
+        fake_gem_resp.__enter__.return_value = fake_gem_resp
+        fake_gem_resp.read.return_value = json.dumps({
+            "candidates": [{"content": {"parts": [{"text": '{"summary":"gem","edits":[]}'}]}}]
+        }).encode("utf-8")
+
+        captured_urls = []
+
+        def _mock_urlopen_gem(req, timeout=60):
+            captured_urls.append(req.full_url)
+            self.assertNotIn("models.inference.ai.azure.com", req.full_url)
+            return fake_gem_resp
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "fake_gkey", "GITHUB_TOKEN": "fake_ghtok"}, clear=False):
+            with patch("urllib.request.urlopen", side_effect=_mock_urlopen_gem):
+                out = call_cloud_coding_llm("sys", "usr")
+        self.assertIn('"gem"', out)
+        self.assertEqual(len(captured_urls), 1)
+        self.assertIn("gemini-3.1-flash-lite:generateContent", captured_urls[0])
+
+        # 2. Without GEMINI_API_KEY, GitHub Models adds X-GitHub-Api-Version, trims >16K prompts, & reports missing Gemini clearly if all fail
+        fake_gh_resp = MagicMock()
+        fake_gh_resp.__enter__.return_value = fake_gh_resp
+        fake_gh_resp.read.return_value = json.dumps({
+            "choices": [{"message": {"content": '{"summary":"gh","edits":[]}'}}]
+        }).encode("utf-8")
+
+        gh_requests = []
+
+        def _mock_urlopen_gh(req, timeout=60):
+            gh_requests.append(req)
+            return fake_gh_resp
+
+        oversized_prompt = "X" * 24000
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "", "GOOGLE_API_KEY": "", "GITHUB_TOKEN": "fake_ghtok"}, clear=False):
+            with patch("urllib.request.urlopen", side_effect=_mock_urlopen_gh):
+                out_gh = call_cloud_coding_llm("sys", oversized_prompt)
+        self.assertIn('"gh"', out_gh)
+        self.assertEqual(gh_requests[0].full_url, "https://models.github.ai/inference/chat/completions")
+        hdrs_lower = {k.lower(): v for k, v in gh_requests[0].header_items()}
+        self.assertEqual(hdrs_lower.get("x-github-api-version"), "2022-11-28")
+        self.assertEqual(hdrs_lower.get("accept"), "application/vnd.github+json")
+        sent_body = json.loads(gh_requests[0].data.decode("utf-8"))
+        self.assertLessEqual(len(sent_body["messages"][1]["content"]), 16050)
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "", "GOOGLE_API_KEY": "", "GITHUB_TOKEN": "fake_ghtok"}, clear=False):
+            with patch("urllib.request.urlopen", side_effect=RuntimeError("boom")):
+                with self.assertRaises(RuntimeError) as ctx:
+                    call_cloud_coding_llm("sys", "usr")
+        self.assertIn("GEMINI_API_KEY secret is not set", str(ctx.exception))
+
 
 
 
