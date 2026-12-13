@@ -287,9 +287,12 @@
         </div>
       </div>
 
-      <div class="prop-tabs">
-        <button type="button" class="prop-tab active" id="ptab-auto_applied" onclick="ADM.setPropTab('auto_applied')">Auto-Shipped &amp; Revertible</button>
-        <button type="button" class="prop-tab" id="ptab-history" onclick="ADM.setPropTab('history')">Reverted &amp; Audit History</button>
+      <div class="prop-tabs" style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <button type="button" class="prop-tab active" id="ptab-auto_applied" onclick="ADM.setPropTab('auto_applied')">Auto-Shipped &amp; Revertible</button>
+          <button type="button" class="prop-tab" id="ptab-history" onclick="ADM.setPropTab('history')">Reverted &amp; Audit History</button>
+        </div>
+        <button type="button" class="btn-glass btn-sm" aria-label="Close" onclick="ADM.closeList('agent-proposals-list')">Close</button>
       </div>
       <div id="agent-proposals-list"></div>
     </div>
@@ -372,10 +375,13 @@
         </div>
       </div>
       <div id="adm-bugs-pages-strip" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;"></div>
-      <div class="prop-tabs">
-        <button type="button" class="prop-tab active" id="btab-open" onclick="ADM.setBugTab('open')">Open (0)</button>
-        <button type="button" class="prop-tab" id="btab-solved" onclick="ADM.setBugTab('solved')">Solved (0)</button>
-        <button type="button" class="prop-tab" id="btab-all" onclick="ADM.setBugTab('all')">All Reports (0)</button>
+      <div class="prop-tabs" style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <button type="button" class="prop-tab active" id="btab-open" onclick="ADM.setBugTab('open')">Open (0)</button>
+          <button type="button" class="prop-tab" id="btab-solved" onclick="ADM.setBugTab('solved')">Solved (0)</button>
+          <button type="button" class="prop-tab" id="btab-all" onclick="ADM.setBugTab('all')">All Reports (0)</button>
+        </div>
+        <button type="button" class="btn-glass btn-sm" aria-label="Close" onclick="ADM.closeList('adm-bugs-list')">Close</button>
       </div>
       <div id="adm-bugs-list"></div>
     </div>

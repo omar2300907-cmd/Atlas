@@ -1378,3 +1378,11 @@ class AutonomousPlatformCoreTests(TestCase):
 
 
 
+
+    def test_admin_panel_close_controls_exist(self):
+        """Verify close controls exist in admin panel lists."""
+        from django.conf import settings as dj_settings
+        base = Path(dj_settings.BASE_DIR)
+        panel = (base / "apps" / "web" / "templates" / "web" / "admin_panel.html").read_text(encoding="utf-8")
+        self.assertIn('onclick="ADM.closeList(\'agent-proposals-list\')"', panel)
+        self.assertIn('onclick="ADM.closeList(\'adm-bugs-list\')"', panel)
