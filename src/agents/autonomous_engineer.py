@@ -126,6 +126,9 @@ def _extract_relevant_excerpt(content: str, terms: List[Tuple[str, float]], max_
         return ""
 
     windows: List[Tuple[int, int]] = [(0, min(n, 55))]
+    if n > 90:
+        # Always include the closing block (e.g. closing JS object methods in large HTML templates)
+        windows.append((max(55, n - 35), n))
     scored: List[Tuple[float, int]] = []
     for idx, ln in enumerate(lines):
         low = ln.lower()
@@ -176,21 +179,34 @@ def _extract_relevant_excerpt(content: str, terms: List[Tuple[str, float]], max_
     out_parts: List[str] = []
     total_len = 0
     prev_end = 0
-    for s, e in merged:
+    tail_window = merged[-1] if (len(merged) > 1 and merged[-1][1] == n) else None
+    body_windows = merged[:-1] if tail_window else merged
+    tail_chunk = ""
+    if tail_window:
+        tail_chunk = "\n".join(lines[tail_window[0] : tail_window[1]])
+    body_budget = max(2000, max_chars - (len(tail_chunk) + 80 if tail_chunk else 0))
+
+    for s, e in body_windows:
         if s > prev_end:
             marker = f"... [lines {prev_end + 1}-{s} omitted] ..."
             out_parts.append(marker)
             total_len += len(marker) + 1
         chunk_lines = [lines[ln_no - 1] for ln_no in range(s + 1, e + 1)]
         chunk = "\n".join(chunk_lines)
-        if total_len + len(chunk) > max_chars:
-            rem = max(400, max_chars - total_len)
+        if total_len + len(chunk) > body_budget:
+            rem = max(400, body_budget - total_len)
             chunk = chunk[:rem] + "\n... [truncated]"
             out_parts.append(chunk)
+            prev_end = e
             break
         out_parts.append(chunk)
         total_len += len(chunk) + 1
         prev_end = e
+
+    if tail_window and tail_chunk:
+        if tail_window[0] > prev_end:
+            out_parts.append(f"... [lines {prev_end + 1}-{tail_window[0]} omitted] ...")
+        out_parts.append(tail_chunk)
 
     return "\n".join(out_parts)
 
@@ -262,7 +278,7 @@ def collect_repo_context(
     tests_fp = (root / tests_rel).resolve()
     if not denied_t and tests_fp.is_relative_to(root) and tests_fp.is_file():
         t_lines = tests_fp.read_text(encoding="utf-8", errors="ignore").splitlines()
-        tail = "\n".join(t_lines[-100:])
+        tail = "\n".join(t_lines[-130:])
         ctx.append({"path": tests_rel, "content": "... [tail of existing tests_autonomous.py] ...\n" + tail})
 
     return ctx

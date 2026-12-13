@@ -166,12 +166,24 @@ jobs:
           if passed:
               raise SystemExit(0)
 
+          def _compact_error(raw: str) -> str:
+              """Preserve every FAIL/ERROR traceback while truncating giant 86KB HTML AssertionError lines."""
+              marker = "======================================================================"
+              body = raw[raw.find(marker):] if marker in raw else raw[-12000:]
+              compact_lines = []
+              for ln in body.splitlines():
+                  if len(ln) > 420:
+                      compact_lines.append(ln[:380] + f" ... [{len(ln)} chars truncated]")
+                  else:
+                      compact_lines.append(ln)
+              return "\n".join(compact_lines)[-4500:]
+
           for attempt in range(2):
               print(f"[repair-tests] Attempt {attempt + 1}/2: invoking Autonomous Engineer to fix failing tests...")
               base_payload = json.loads(open("/tmp/task_payload.json", encoding="utf-8").read()) if os.path.exists("/tmp/task_payload.json") else {}
               prev_meta = json.loads(open("/tmp/engineer_meta.json", encoding="utf-8").read()) if os.path.exists("/tmp/engineer_meta.json") else {}
               changed = subprocess.check_output(["git", "diff", "--name-only", "origin/main"], text=True).splitlines()
-              git_diff = subprocess.check_output(["git", "diff", "origin/main"], text=True)[:4000]
+              git_diff = subprocess.check_output(["git", "diff", "origin/main"], text=True)[:4500]
               repair_payload = json.dumps({
                   "page_path": base_payload.get("page_path", ""),
                   "title": base_payload.get("title", ""),
@@ -179,7 +191,7 @@ jobs:
                   "changed_files": [c.strip() for c in changed if c.strip()],
                   "skipped_edits": prev_meta.get("skipped_edits") or [],
                   "git_diff": git_diff,
-                  "error_output": out_log[-3500:],
+                  "error_output": _compact_error(out_log),
               })
               learnings = open("/tmp/task_learnings.json", encoding="utf-8").read() if os.path.exists("/tmp/task_learnings.json") else "[]"
               rc = subprocess.call([

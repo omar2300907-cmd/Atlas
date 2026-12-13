@@ -1319,6 +1319,7 @@ class AutonomousPlatformCoreTests(TestCase):
         by_path = {c["path"]: c["content"] for c in ctx}
         self.assertIn("apps/web/templates/web/admin_panel.html", by_path)
         self.assertIn("Autonomous Releases, Auto-Fixes", by_path["apps/web/templates/web/admin_panel.html"])
+        self.assertIn("ADM.load()", by_path["apps/web/templates/web/admin_panel.html"])
 
         sys_p, usr_p = build_engineer_prompt(
             mode="repair-tests",
