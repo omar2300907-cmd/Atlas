@@ -1355,6 +1355,18 @@ class AutonomousPlatformCoreTests(TestCase):
         eng_wf = (base / ".github" / "workflows" / "autonomous-engineer.yml").read_text(encoding="utf-8")
         self.assertIn("--mode\", \"repair-tests\"", eng_wf)
 
+    def test_landing_no_atlas_lang_boot_recursion_guard(self):
+        """Regression guard: landing.html atlas:lang must not re-invoke bootShared() and core.js bootShared() must be re-entrancy safe."""
+        from django.conf import settings as dj_settings
+
+        base = Path(dj_settings.BASE_DIR)
+        landing_html = (base / "apps" / "web" / "templates" / "web" / "landing.html").read_text(encoding="utf-8")
+        core_js = (base / "apps" / "web" / "static" / "web" / "js" / "core.js").read_text(encoding="utf-8")
+        self.assertIn("syncLandingAuthState(true)", landing_html)
+        self.assertIn("if (!skipBoot) await ATLAS_CORE.bootShared();", landing_html)
+        self.assertIn("if (this._bootPromise) return this._bootPromise;", core_js)
+        self.assertIn("await Promise.resolve();", core_js)
+
 
 
 

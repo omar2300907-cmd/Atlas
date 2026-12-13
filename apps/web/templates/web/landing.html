@@ -1069,9 +1069,9 @@
       }, getPostAuthDest());
     }
 
-    async function syncLandingAuthState() {
+    async function syncLandingAuthState(skipBoot = false) {
       if (window._inGoogleOnboard) return;
-      await ATLAS_CORE.bootShared();
+      if (!skipBoot) await ATLAS_CORE.bootShared();
       const s = ATLAS_CORE.session;
       const authCard = document.getElementById("landing-auth-card");
       const memberPanel = document.getElementById("landing-member-panel");
@@ -1169,8 +1169,8 @@
       renderDemo();
     }
 
-    document.addEventListener("DOMContentLoaded", () => { syncLandingAuthState(); });
-    window.addEventListener("atlas:lang", () => { syncLandingAuthState(); });
+    document.addEventListener("DOMContentLoaded", () => { syncLandingAuthState(false); });
+    window.addEventListener("atlas:lang", () => { syncLandingAuthState(true); });
   </script>
 </body>
 </html>

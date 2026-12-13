@@ -892,17 +892,22 @@
       },
     },
 
-    async bootShared() {
-      if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
-      if (localStorage.getItem("atlas_large_text") === "1") document.body.classList.add("large-text");
-      this.restoreSidebarState();
-      const urlLang = new URLSearchParams(location.search).get("lang");
-      if (urlLang === "ar" || urlLang === "en") this.lang = urlLang;
-      this.applyLang(this.lang);
-      this.applyMilestoneGating();
-      await this.refreshSession();
-      this.initTelemetry();
-      this.loadLiveBar();
+    bootShared() {
+      if (this._bootPromise) return this._bootPromise;
+      this._bootPromise = (async () => {
+        await Promise.resolve();
+        if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+        if (localStorage.getItem("atlas_large_text") === "1") document.body.classList.add("large-text");
+        this.restoreSidebarState();
+        const urlLang = new URLSearchParams(location.search).get("lang");
+        if (urlLang === "ar" || urlLang === "en") this.lang = urlLang;
+        this.applyLang(this.lang);
+        this.applyMilestoneGating();
+        await this.refreshSession();
+        this.initTelemetry();
+        this.loadLiveBar();
+      })();
+      return this._bootPromise;
     },
   };
 
