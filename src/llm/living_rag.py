@@ -141,7 +141,7 @@ def upsert_rag_document(
 
 def reindex_living_rag(
     country_filter: Optional[str] = None,
-    max_docs: int = 400,
+    max_docs: int = 800,
 ) -> Dict[str, Any]:
     """
     Synchronizes ATLAS's persistent Living Hybrid RAG store across official macro data,
@@ -185,7 +185,7 @@ def reindex_living_rag(
     if iso_filter:
         obs_qs = obs_qs.filter(country__iso3=iso_filter)
     by_country_obs: Dict[str, List[str]] = {}
-    for ob in obs_qs.order_by("country__iso3", "-year")[:400]:
+    for ob in obs_qs.order_by("country__iso3", "-year")[:2500]:
         iso = ob.country.iso3
         bucket = by_country_obs.setdefault(iso, [])
         if len(bucket) < 6:
@@ -201,9 +201,9 @@ def reindex_living_rag(
             source_updated_at=now,
         )
 
-    # 2. Country dossiers (222-economy chronic dossiers)
+    # 2. Country dossiers (all 222 economies — no arbitrary 80-country slice!)
     dossiers = (load_chronic_dossiers() or {}).get("countries", {})
-    dossier_keys = [iso_filter] if (iso_filter and iso_filter in dossiers) else list(dossiers.keys())[:80]
+    dossier_keys = [iso_filter] if (iso_filter and iso_filter in dossiers) else list(dossiers.keys())
     for iso in dossier_keys:
         dos = dossiers.get(iso) or {}
         if not dos:
@@ -213,7 +213,8 @@ def reindex_living_rag(
         content = (
             f"{name} ({iso}) macro profile: status {dos.get('status_badge_en', 'monitored')}, "
             f"CPI 2025 {imf.get('cpi_2025')}%, CPI 2026 {imf.get('cpi_2026')}%, "
-            f"GDP growth 2025 {imf.get('gdp_growth_2025')}%, 5-year cumulative price multiplier "
+            f"GDP growth 2025 {imf.get('gdp_growth_2025')}%, GDP growth 2026 {imf.get('gdp_growth_2026')}%, "
+            f"debt/GDP 2026 {imf.get('debt_gdp_2026')}%, 5-year cumulative price multiplier "
             f"{imf.get('price_5y_multiplier', 1.0)}x."
         )
         _add(
@@ -223,6 +224,37 @@ def reindex_living_rag(
             title=f"Country Economic Dossier — {name} ({iso})",
             content_en=content,
             metadata_json={"source_label": "ATLAS Chronic Hardship Dossier"},
+            source_updated_at=now,
+        )
+
+    # 2b. Global 222-economy summary doc (missing/N/A GDP list + top 2026 GDP growth leaders)
+    if not iso_filter and dossiers:
+        na_gdp_names: List[str] = []
+        gdp_ranked: List[Tuple[float, str, str]] = []
+        for iso_k in sorted(dossiers.keys()):
+            d_k = dossiers[iso_k] or {}
+            imf_k = d_k.get("imf_latest") or {}
+            g26 = imf_k.get("gdp_growth_2026")
+            g25 = imf_k.get("gdp_growth_2025")
+            val = g26 if g26 is not None else g25
+            nm = (d_k.get("name") or iso_k).strip()
+            if val is None:
+                na_gdp_names.append(f"{nm} ({iso_k})")
+            else:
+                gdp_ranked.append((float(val), iso_k, nm.split(",")[0].strip()))
+        gdp_ranked.sort(key=lambda x: x[0], reverse=True)
+        top_gdp_str = ", ".join(f"{nm} ({iso_k}: {v:+.1f}%)" for v, iso_k, nm in gdp_ranked[:10])
+        _add(
+            doc_key="macro_release:GLOBAL_SUMMARY",
+            doc_type="macro_release",
+            country_iso3="GLB",
+            title=f"Global {len(dossiers)}-Economy GDP Coverage, N/A Audit & 2026 Top Growth Leaders",
+            content_en=(
+                f"Across all {len(dossiers)} monitored economies, {len(na_gdp_names)} territories have N/A or null "
+                f"2025-2026 GDP growth: {', '.join(na_gdp_names)}. "
+                f"Top 2026 real GDP growth leaders: {top_gdp_str}."
+            ),
+            metadata_json={"source_label": "ATLAS Global Warehouse Summary"},
             source_updated_at=now,
         )
 
@@ -350,7 +382,7 @@ def search_living_rag(
     if doc_types:
         qs = qs.filter(doc_type__in=doc_types)
 
-    docs = list(qs.order_by("-indexed_at")[:500])
+    docs = list(qs.order_by("-indexed_at")[:1000])
     if not docs:
         return []
 
@@ -393,7 +425,7 @@ def search_living_rag(
         ref_ts = d.source_updated_at or d.indexed_at or now
         age_days = max(0.0, (now - ref_ts).total_seconds() / 86400.0)
         freshness_bonus = 0.08 * math.exp(-age_days / 14.0)
-        lesson_bonus = 0.06 if d.doc_type in ("track_record_lesson", "agent_learning") else 0.0
+        lesson_bonus = 0.08 if d.doc_type == "agent_learning" else (0.06 if d.doc_type == "track_record_lesson" else 0.0)
 
         final_score = (0.52 * bm25_norm) + (0.38 * cos) + country_bonus + freshness_bonus + lesson_bonus
         if final_score >= 0.08:

@@ -226,6 +226,7 @@ def retrieve_rag_context(
     exclude_headline_id: Optional[int] = None,
     top_news: int = 3,
     top_crises: int = 2,
+    user_role: str = "citizen",
 ) -> Dict[str, Any]:
     """
     Genuine Hybrid RAG Retrieval across ATLAS live & historical stores:
@@ -294,9 +295,17 @@ def retrieve_rag_context(
     living_rag_docs: List[Dict[str, Any]] = []
     try:
         from src.llm.living_rag import search_living_rag
-        living_rag_docs = search_living_rag(query_text or u_iso, country_iso3=u_iso, top_k=4)
+        living_rag_docs = search_living_rag(query_text or u_iso, country_iso3=u_iso, top_k=5)
     except Exception:
         living_rag_docs = []
+
+    # 6. Deterministic Database-Grounded Agentic Tools (222-economy N/A audit, rankings, lookups, admin telemetry)
+    db_tools: Dict[str, Any] = {"tools_triggered": [], "tool_context_text": "", "structured_data": {}}
+    try:
+        from src.llm.atlas_db_tools import run_atlas_agent_tools
+        db_tools = run_atlas_agent_tools(query_text or u_iso, user_iso3=u_iso, user_role=user_role)
+    except Exception:
+        db_tools = {"tools_triggered": [], "tool_context_text": "", "structured_data": {}}
 
     # Format compact, high-signal RAG text block for the LLM prompt
     u_imf = u_dos.get("imf_latest") or {}
@@ -304,6 +313,8 @@ def retrieve_rag_context(
     cfg = REGIONAL_CORRIDOR_TERMS.get(u_iso, {})
 
     lines: List[str] = []
+    if db_tools.get("tool_context_text"):
+        lines.append("LIVE ATLAS DATABASE & TOOL RESULTS:\n" + db_tools["tool_context_text"])
     if market_map:
         m_bits = [f"{v['name']}={v['price']} ({v['pct_24h']:+.1f}%)" for v in market_map.values()]
         lines.append("Live Markets: " + " | ".join(m_bits))
@@ -329,22 +340,25 @@ def retrieve_rag_context(
     if living_rag_docs:
         lines.append(
             "Living Knowledge & Lessons: "
-            + " ; ".join(f"[{d['doc_type']}] {d['title']}: {d['content'][:160]}" for d in living_rag_docs)
+            + " ; ".join(f"[{d['doc_type']}] {d['title']}: {d['content'][:220]}" for d in living_rag_docs)
         )
 
     sources_used = []
+    for t_name in (db_tools.get("tools_triggered") or []):
+        if t_name and t_name not in sources_used:
+            sources_used.append(t_name)
+    if living_rag_docs:
+        sources_used.append(f"Living Knowledge Base ({len(living_rag_docs)} verified docs)")
+    if related_news:
+        sources_used.append(f"{len(related_news)} Related Live Headlines")
     if market_map:
         sources_used.append("Live FX & Commodity Prices")
     if u_imf:
         sources_used.append(f"{_country_label(u_iso, False)} Economic Profile")
     if cfg.get("trade_profile_en"):
         sources_used.append("Trade & Supply-Chain Map")
-    if related_news:
-        sources_used.append(f"{len(related_news)} Related Live Headlines")
     if related_crises:
         sources_used.append(f"{len(related_crises)} Past Crises")
-    if living_rag_docs:
-        sources_used.append(f"Living Knowledge Base ({len(living_rag_docs)} verified docs)")
 
     return {
         "context_text": "\n".join(lines),
@@ -352,5 +366,6 @@ def retrieve_rag_context(
         "related_news": related_news,
         "related_crises": related_crises,
         "living_rag_docs": living_rag_docs,
+        "db_tools": db_tools,
         "sources_used": sources_used,
     }

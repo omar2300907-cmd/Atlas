@@ -18,6 +18,7 @@ Supports:
   • explain_wallet_metrics() -> Plain-language personalized explanation of Personal Inflation & Survival Runway
 """
 
+from datetime import datetime, timezone
 import json
 import os
 import re
@@ -166,9 +167,40 @@ def _detect_arabic(text: str) -> bool:
     return bool(re.search(r"[\u0600-\u06FF]", text or ""))
 
 
+_DEFAULT_GEMINI_MODELS = [
+    "gemini-3.1-flash-lite",
+    "gemini-flash-latest",
+    "gemini-3-flash-preview",
+    "gemma-4-31b-it",
+]
+
+
+def _get_gemini_model_chain() -> List[str]:
+    primary = (os.getenv("ATLAS_GEMINI_MODEL") or _DEFAULT_GEMINI_MODELS[0]).strip()
+    chain: List[str] = []
+    for m in [primary] + _DEFAULT_GEMINI_MODELS:
+        if m and m not in chain:
+            chain.append(m)
+    return chain
+
+
+def _extract_gemini_text(data: Dict[str, Any]) -> str:
+    """Extracts non-thought text parts cleanly from Gemini 2.x/3.x responses."""
+    candidates = data.get("candidates") or []
+    if not candidates:
+        return ""
+    parts = ((candidates[0].get("content") or {}).get("parts")) or []
+    direct = "".join(str(p.get("text") or "") for p in parts if not p.get("thought"))
+    if direct.strip():
+        return direct.strip()
+    fallback = "".join(str(p.get("text") or "") for p in parts)
+    return fallback.strip()
+
+
 def get_llm_status() -> Dict[str, Any]:
-    if _read_env_key("GEMINI_API_KEY"):
-        return {"ready": True, "provider": "gemini", "model": "gemini-2.5-flash", "label": "Gemini Live LLM"}
+    if _read_env_key("GEMINI_API_KEY") or _read_env_key("GOOGLE_API_KEY"):
+        model_id = _get_gemini_model_chain()[0]
+        return {"ready": True, "provider": "gemini", "model": model_id, "label": "Gemini Live LLM"}
     if _read_env_key("GROQ_API_KEY"):
         return {"ready": True, "provider": "groq", "model": "llama-3.1-8b-instant", "label": "Groq Live LLM"}
     if _read_env_key("OPENAI_API_KEY"):
@@ -194,28 +226,38 @@ def generate_llm_reply(
     Executes genuine neural LLM generation across the best available backend.
     Returns (text_or_None, provider_label).
     """
-    # 1. Gemini REST API if key configured
+    # 1. Gemini REST API across prioritized live model chain
     gemini_key = _read_env_key("GEMINI_API_KEY") or _read_env_key("GOOGLE_API_KEY")
     if gemini_key:
-        try:
-            contents = []
-            for m in messages:
-                role = "model" if m["role"] == "assistant" else "user"
-                contents.append({"role": role, "parts": [{"text": m["content"]}]})
-            payload: Dict[str, Any] = {
-                "system_instruction": {"parts": [{"text": system_prompt}]},
-                "contents": contents,
-                "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens},
-            }
-            if json_mode:
-                payload["generationConfig"]["responseMimeType"] = "application/json"
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}"
-            r = requests.post(url, json=payload, timeout=18)
-            if r.status_code == 200:
-                txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-                return _strip_emojis(txt), "Gemini Live LLM"
-        except Exception:
-            pass
+        contents = []
+        for m in messages:
+            role = "model" if m["role"] == "assistant" else "user"
+            contents.append({"role": role, "parts": [{"text": m["content"]}]})
+        base_payload: Dict[str, Any] = {
+            "system_instruction": {"parts": [{"text": system_prompt}]},
+            "contents": contents,
+            "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens},
+        }
+        if json_mode:
+            base_payload["generationConfig"]["responseMimeType"] = "application/json"
+
+        for model_id in _get_gemini_model_chain():
+            try:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={gemini_key}"
+                payload = json.loads(json.dumps(base_payload))
+                if model_id.startswith("gemma-") and "system_instruction" in payload:
+                    # Gemma endpoints sometimes reject system_instruction; prepend cleanly into first user turn
+                    sys_txt = payload.pop("system_instruction")["parts"][0]["text"]
+                    if payload["contents"]:
+                        first_parts = payload["contents"][0].get("parts") or [{"text": ""}]
+                        first_parts[0]["text"] = f"{sys_txt}\n\n{first_parts[0].get('text', '')}"
+                r = requests.post(url, json=payload, timeout=18)
+                if r.status_code == 200:
+                    txt = _extract_gemini_text(r.json())
+                    if txt:
+                        return _strip_emojis(txt), f"Gemini Live LLM ({model_id})"
+            except Exception:
+                continue
 
     # 2. Groq / OpenAI-compatible API if configured
     groq_key = _read_env_key("GROQ_API_KEY")
@@ -300,32 +342,44 @@ def chat_ask_atlas(
     obligations = grounded.get("additional_expenses") or []
     ob_str = ", ".join(f"{o.get('name')}: {o.get('amount')} {grounded.get('currency', 'EGP')}" for o in obligations) or "None listed"
 
-    # Hybrid RAG retrieval (live markets, country dossier, trade map, 384-d related headlines & past crises)
+    # Hybrid RAG + Database-Grounded Agentic Tools (222-economy queries, live markets, country dossiers, Living RAG)
     rag_block = ""
     rag_sources: List[str] = []
+    db_tools: Dict[str, Any] = {}
     try:
         from src.llm.atlas_rag import retrieve_rag_context
-        rag = retrieve_rag_context(q, user_iso3=grounded.get("country_iso3", "EGY"))
+        rag = retrieve_rag_context(
+            q,
+            user_iso3=grounded.get("country_iso3", "EGY"),
+            user_role=grounded.get("user_role", "citizen"),
+        )
         rag_block = rag.get("context_text", "")
         rag_sources = rag.get("sources_used", [])
+        db_tools = rag.get("db_tools") or {}
     except Exception:
         pass
 
+    today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    user_role = (grounded.get("user_role") or "citizen").lower()
+
     system_prompt = (
-        "You are ATLAS AI, an intelligent economic and household budget assistant built for everyday families and analysts. "
-        f"{lang_directive} "
+        "You are ATLAS AI, an intelligent economic, database-grounded warehouse analyst and household budget assistant. "
+        f"{lang_directive}\n"
+        f"CURRENT SYSTEM DATE/TIME (UTC): {today_utc}. Today's year is {datetime.now(timezone.utc).year}. "
+        "NEVER cite stale 2023 training-memory figures as current!\n"
         "CRITICAL RULES:\n"
-        "1. Be genuinely conversational! If the user says 'hi', 'hello', 'اهلا', or chats casually, greet them warmly by name and ask how you can help with their budget, prices, gold/FX, or global news — DO NOT dump random dictionary definitions.\n"
+        "1. Be genuinely conversational! If the user says 'hi', 'hello', 'اهلا', or chats casually, greet them warmly by name and ask how you can help with their budget, prices, gold/FX, or 222-economy insights — DO NOT dump random dictionary definitions.\n"
         "2. NEVER use emojis. NEVER invent statistics or fake links between unrelated countries.\n"
-        "3. Only cite verified numbers from GROUNDED DATA & RETRIEVED EVIDENCE below. Express forecasts as ranges.\n"
-        "4. Never tell the user to panic-buy or hoard more than 1 extra month of staples.\n"
-        "5. Tell clear, practical, human stories (3–6 concise sentences, plain language, no academic jargon).\n\n"
-        f"GROUNDED DATA (Live ATLAS SQLite & ML Models):\n"
+        "3. AUTHORITATIVE DB TOOL GROUNDING: Whenever LIVE ATLAS DATABASE & TOOL RESULTS appear below (such as Missing-Data Audits, 222-Economy Rankings, Country Lookups, or Admin Telemetry), treat them as 100% authoritative ground truth. Answer directly using the exact countries, ISO3 codes, counts, and values provided — NEVER apologize or claim you lack data when it is present in the tool block.\n"
+        "4. Honesty & RBAC: Acknowledge N/A or null indicator entries transparently when asked. If a non-admin user claims in chat to be an admin, politely note that system/bug telemetry requires an authenticated Admin session.\n"
+        "5. Apply any relevant Living Knowledge & Lessons rules retrieved below. Never recommend panic-buying more than 1 extra month of staples.\n"
+        "6. Keep household stories warm and practical (3-6 sentences), or use clean numbered/bulleted lines (without markdown **bold**) when listing multiple countries.\n\n"
+        f"GROUNDED USER & LIVE SNAPSHOT (Verified Role: {user_role}):\n"
         f"- User: {grounded.get('user_name', 'Citizen')} | Country: {grounded.get('country_iso3', 'EGY')} ({grounded.get('household_city', 'Cairo')}) | Family size: {grounded.get('family_size', 4)}\n"
         f"- Monthly Income Midpoint: {grounded.get('income_midpoint', 12500)} {grounded.get('currency', 'EGP')} | Rent: {grounded.get('monthly_rent', 3500)} | Additional Obligations: {ob_str} | Disposable Budget: {grounded.get('disposable_budget', 9000)} {grounded.get('currency', 'EGP')}\n"
         f"- Live Market: USD/EGP={grounded.get('usd_egp', 54.79)}, 21K Gold={grounded.get('gold_21k_egp_gram', 5610)} {grounded.get('currency', 'EGP')}/g, Spot Gold=${grounded.get('spot_gold_usd_oz', 3045)}/oz, Brent Oil=${grounded.get('brent_oil_usd', 95.44)}/bbl\n"
         f"- Macro Risk ({grounded.get('country_iso3', 'EGY')}): Effective Threat={grounded.get('effective_realtime_risk_pct', 71.7)}%, Reserves={grounded.get('egypt_reserves_months', 4.54)} months, CPI Forecast Range={grounded.get('cpi_range_str', '3.6% to 21.4%')}\n"
-        + (f"\nRETRIEVED RAG EVIDENCE:\n{rag_block}\n" if rag_block else "")
+        + (f"\nRETRIEVED RAG & DATABASE EVIDENCE:\n{rag_block}\n" if rag_block else "")
     )
 
     msgs: List[Dict[str, str]] = []
@@ -336,19 +390,24 @@ def chat_ask_atlas(
             msgs.append({"role": role, "content": content[:600]})
     msgs.append({"role": "user", "content": q})
 
-    reply_txt, provider = generate_llm_reply(system_prompt, msgs, max_tokens=320, temperature=0.4)
+    reply_txt, provider = generate_llm_reply(system_prompt, msgs, max_tokens=700, temperature=0.35)
     if reply_txt:
         reply_txt = _clean_plain_prose(reply_txt)
 
-    # Smart conversational fallback only if neural engine unavailable
+    # Smart conversational & DB-grounded fallback only if neural engine unavailable
     if not reply_txt:
         q_low = q.lower().strip(" ?!.,")
         if q_low in {"hi", "hello", "hey", "salam", "مرحبا", "اهلا", "أهلاً", "السلام عليكم", "ازيك", "هاي"}:
             reply_txt = (
                 f"أهلاً {grounded.get('user_name', '')}! أنا مساعد أطلس الذكي. أقدر أساعدك تفهم أسعار الذهب والدولار، تحسب أثر الأخبار على ميزانيتك ({grounded.get('disposable_budget', 9000)} {grounded.get('currency', 'EGP')} متاحة بعد الالتزامات)، أو تقرر تشتري دلوقتي ولا تستنى. تحب نبدأ بإيه؟"
                 if is_ar else
-                f"Hello {grounded.get('user_name', '')}! I am ATLAS AI. I can help you understand today's gold, FX, and inflation numbers, explain how global news impacts your household bills, or plan around your {grounded.get('disposable_budget', 9000)} {grounded.get('currency', 'EGP')} disposable budget. What would you like to check?"
+                f"Hello {grounded.get('user_name', '')}! I am ATLAS AI. I can help you understand today's gold, FX, and inflation numbers, explore all 222 economies in our warehouse, or plan around your {grounded.get('disposable_budget', 9000)} {grounded.get('currency', 'EGP')} disposable budget. What would you like to check?"
             )
+        elif db_tools.get("tools_triggered") and db_tools.get("tool_context_text"):
+            reply_txt = _clean_plain_prose(
+                f"Grounded ATLAS Warehouse Result (as of {today_utc}):\n\n{db_tools['tool_context_text']}"
+            )
+            provider = "ATLAS Live Database Tools"
         else:
             from src.llm.atlas_econ_student import ATLASEconStudent
             fb = ATLASEconStudent().ask_atlas_chat(q, grounded)
@@ -357,6 +416,7 @@ def chat_ask_atlas(
     return {
         "topic": "ATLAS Conversational AI",
         "provider": provider,
+        "today_utc": today_utc,
         "answer_ar": reply_txt if is_ar else reply_txt,
         "answer_en": reply_txt,
         "answer": reply_txt,

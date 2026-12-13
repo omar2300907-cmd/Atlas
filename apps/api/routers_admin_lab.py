@@ -1854,13 +1854,44 @@ def internal_release_callback(request):
             },
         )
 
-    # Mark linked BugReport solved cleanly on successful deploy
+    # Mark linked BugReport solved cleanly on successful deploy & email confirmation once (idempotent)
+    bug_resolved = None
+    resolution_email_sent = False
     if rel.source_bug_id and rel.status == "deployed":
-        BugReport.objects.filter(id=rel.source_bug_id).update(
-            status="solved",
-            solved_at=dj_tz.now(),
-            admin_note=f"Auto-fixed by ATLAS Autonomous Engineer ({rel.release_id}, commit {rel.commit_sha[:10]}).",
-        )
+        bug = BugReport.objects.filter(id=rel.source_bug_id).first()
+        if bug and bug.status != "solved":
+            pr_note = f", PR {rel.pr_url}" if rel.pr_url else ""
+            bug.status = "solved"
+            bug.solved_at = dj_tz.now()
+            bug.admin_note = f"Auto-fixed by ATLAS Autonomous Engineer ({rel.release_id}, commit {rel.commit_sha[:10]}{pr_note})."[:500]
+            bug.save(update_fields=["status", "solved_at", "admin_note", "updated_at"])
+            bug_resolved = bug.bug_id
+
+            support_email = (getattr(dj_settings, "ATLAS_SUPPORT_EMAIL", "") or "").strip() or "atlassupportmail@gmail.com"
+            recipients = [support_email]
+            rep_email = (bug.reporter_email or "").strip()
+            if "@" in rep_email and not rep_email.lower().endswith("@atlas-econ.edu.eg") and rep_email.lower() != support_email.lower():
+                recipients.append(rep_email)
+            try:
+                send_mail(
+                    subject=f"[ATLAS Fixed] {bug.bug_id} resolved by {rel.release_id}",
+                    message=(
+                        f"Bug Report Auto-Resolved on ATLAS\n"
+                        f"=================================\n"
+                        f"Bug ID: {bug.bug_id}\n"
+                        f"Page: {bug.page_name} ({bug.page_path})\n"
+                        f"Release ID: {rel.release_id}\n"
+                        f"PR URL: {rel.pr_url or 'N/A'}\n"
+                        f"Commit: {rel.commit_sha[:10] or 'N/A'}\n\n"
+                        f"You can inspect or 1-click Revert this release anytime in /admin-panel/.\n"
+                    ),
+                    from_email=getattr(dj_settings, "DEFAULT_FROM_EMAIL", "no-reply@atlas-econ.org"),
+                    recipient_list=recipients,
+                    fail_silently=False,
+                )
+                resolution_email_sent = True
+            except Exception:
+                resolution_email_sent = False
 
     # Distill durable learnings from CodeRabbit findings or successful deployments!
     for rule_txt in (data.get("learned_rules") or [])[:5]:
@@ -1884,7 +1915,13 @@ def internal_release_callback(request):
             confidence_score=0.98,
         )
 
-    return {"ok": True, "release_id": rel.release_id, "status": rel.status}
+    return {
+        "ok": True,
+        "release_id": rel.release_id,
+        "status": rel.status,
+        "bug_resolved": bug_resolved,
+        "resolution_email_sent": resolution_email_sent,
+    }
 
 
 @lab_admin_router.get("/internal/behavior-summary")

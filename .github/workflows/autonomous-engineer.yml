@@ -146,11 +146,13 @@ jobs:
           python -m src.agents.safety_policy --base origin/main
 
       - name: Hard Gate 2 — Django System Check & Full Test Suite
+        id: test_suite
         run: |
           python manage.py check
           python manage.py test apps --verbosity 2
 
       - name: Hard Gate 3 — Headless Playwright Mobile (375px) & RTL Check
+        id: pw_gate
         run: |
           python manage.py migrate --noinput
           python manage.py seed_atlas_v2_demo
@@ -310,6 +312,9 @@ jobs:
           RELEASE_ID: ${{ steps.ctx.outputs.release_id }}
           MODE: ${{ steps.ctx.outputs.mode }}
           BRANCH: ${{ steps.build.outputs.branch }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          TEST_OUTCOME: ${{ steps.test_suite.outcome }}
+          PW_OUTCOME: ${{ steps.pw_gate.outcome }}
           PR_NUM: ${{ steps.pr.outputs.pr_number }}
           PR_URL: ${{ steps.pr.outputs.pr_url }}
           CR_STATUS: ${{ steps.cr.outputs.status }}
@@ -326,23 +331,32 @@ jobs:
               print("[info] Skipping HMAC callback (ATLAS_AUTOMATION_SECRET not set).")
               raise SystemExit(0)
           meta = json.loads(open("/tmp/engineer_meta.json", encoding="utf-8").read()) if os.path.exists("/tmp/engineer_meta.json") else {}
+          mode = (os.environ.get("MODE") or "bugfix").strip()
+          build_out = os.environ.get("BUILD_OUTCOME", "")
+          test_ok = os.environ.get("TEST_OUTCOME") == "success"
+          pw_ok = os.environ.get("PW_OUTCOME") == "success"
           merged = os.environ.get("MERGED") == "true"
           smoke_ok = os.environ.get("SMOKE_OUTCOME") in ("success", "skipped", "")
-          final_status = "deployed" if (merged and smoke_ok) else ("failed" if merged and not smoke_ok else "needs_review")
+          if merged and smoke_ok:
+              final_status = "deployed"
+          elif build_out == "failure" or (merged and not smoke_ok):
+              final_status = "failed"
+          else:
+              final_status = "needs_review"
           pr_raw = (os.environ.get("PR_NUM") or "").strip()
           body = json.dumps({
               "release_id": os.environ.get("RELEASE_ID", ""),
-              "category": "bug_fix" if os.environ.get("MODE") == "bugfix" else "gui_upgrade",
-              "title": meta.get("summary") or f"Autonomous {os.environ.get('MODE')} release",
+              "category": "bug_fix" if mode == "bugfix" else "gui_upgrade",
+              "title": meta.get("summary") or f"Autonomous {mode} release",
               "summary": meta.get("summary", ""),
               "git_branch": os.environ.get("BRANCH", ""),
               "pr_number": int(pr_raw) if pr_raw.isdigit() else None,
               "pr_url": os.environ.get("PR_URL", ""),
               "commit_sha": os.environ.get("COMMIT_SHA", ""),
-              "coderabbit_status": os.environ.get("CR_STATUS", "blocked"),
+              "coderabbit_status": os.environ.get("CR_STATUS") or "blocked",
               "coderabbit_summary": os.environ.get("CR_SUMMARY", ""),
-              "tests_passed": True,
-              "playwright_passed": True,
+              "tests_passed": test_ok,
+              "playwright_passed": pw_ok,
               "smoke_check_passed": bool(merged and smoke_ok),
               "feature_flag_key": meta.get("feature_flag_key", ""),
               "learned_rules": meta.get("learned_rules") or [],

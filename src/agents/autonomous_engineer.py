@@ -26,9 +26,35 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from src.agents.safety_policy import validate_changed_files_and_diff
+from src.agents.safety_policy import is_path_denied, validate_changed_files_and_diff
 
 SKILLS_DIR = Path(__file__).resolve().parent / "skills"
+
+PAGE_PATH_FILES: Dict[str, List[str]] = {
+    "/wallet/ask/": [
+        "apps/web/templates/web/wallet_ask.html",
+        "apps/api/routers_household.py",
+        "src/llm/atlas_rag.py",
+        "src/llm/atlas_db_tools.py",
+        "src/llm/real_llm_engine.py",
+    ],
+    "/globe/": ["apps/web/templates/web/globe.html", "apps/api/routers_macro.py"],
+    "/news/": ["apps/web/templates/web/news.html", "apps/api/routers_household.py", "src/llm/atlas_rag.py"],
+    "/indexes/": ["apps/web/templates/web/indexes.html", "apps/api/routers_household.py", "apps/api/services/v2_engines.py"],
+    "/analytics/": ["apps/web/templates/web/analytics.html", "apps/api/routers_macro.py", "src/forecasting/multi_horizon.py"],
+    "/trust/": ["apps/web/templates/web/trust.html", "apps/api/routers_admin_lab.py", "src/forecasting/truth_auditor.py"],
+    "/pricing/": ["apps/web/templates/web/pricing.html", "apps/web/templates/web/landing.html"],
+    "/market/": ["apps/web/templates/web/market.html", "apps/api/routers_household.py"],
+    "/wallet/": ["apps/web/templates/web/wallet_inflation.html", "apps/api/routers_household.py"],
+    "/wallet/inflation/": ["apps/web/templates/web/wallet_inflation.html", "apps/api/routers_household.py"],
+    "/wallet/telegram/": ["apps/web/templates/web/wallet_telegram.html", "apps/api/routers_household.py"],
+    "/wallet/seasonal/": ["apps/web/templates/web/wallet_seasonal.html", "apps/api/routers_household.py"],
+    "/lab/": ["apps/web/templates/web/lab.html", "apps/api/routers_admin_lab.py"],
+    "/org/": ["apps/web/templates/web/org_portal.html", "apps/api/routers_admin_lab.py"],
+    "/admin-panel/": ["apps/web/templates/web/admin_panel.html", "apps/api/routers_admin_lab.py"],
+    "/": ["apps/web/templates/web/landing.html", "apps/web/templates/web/base_app.html"],
+    "/app/": ["apps/web/templates/web/overview.html", "apps/web/templates/web/base_app.html"],
+}
 
 
 def _load_skill(filename: str) -> str:
@@ -36,14 +62,85 @@ def _load_skill(filename: str) -> str:
     return p.read_text(encoding="utf-8") if p.exists() else ""
 
 
+def collect_repo_context(
+    mode: str,
+    payload: Dict[str, Any],
+    repo_root: Optional[Path] = None,
+    max_files: int = 5,
+    max_chars_per_file: int = 8500,
+) -> List[Dict[str, str]]:
+    """
+    Collects editable repository file contents relevant to the current task so the
+    Cloud Engineer sees exact live source code and never patches blind.
+    Never exposes any file blocked by `safety_policy.is_path_denied()`.
+    """
+    root = Path(repo_root or Path.cwd()).resolve()
+    candidates: List[str] = []
+
+    def _queue(rel: str) -> None:
+        clean = str(rel or "").strip().replace("\\", "/").lstrip("/")
+        if clean and clean not in candidates:
+            denied, _ = is_path_denied(clean)
+            if not denied:
+                candidates.append(clean)
+
+    raw_page = str(payload.get("page_path") or ((payload.get("proposal") or {}).get("target_page")) or "").strip()
+    if raw_page:
+        norm_page = raw_page.split("?")[0]
+        for rel in PAGE_PATH_FILES.get(norm_page, []):
+            _queue(rel)
+        if not PAGE_PATH_FILES.get(norm_page):
+            for prefix, files in PAGE_PATH_FILES.items():
+                if prefix != "/" and norm_page.startswith(prefix):
+                    for rel in files:
+                        _queue(rel)
+
+    for c in (payload.get("inline_comments") or []):
+        if isinstance(c, dict) and c.get("path"):
+            _queue(c["path"])
+
+    blob = f"{payload.get('title', '')} {payload.get('description', '')}".lower()
+    if any(k in blob for k in ("rag", "ask", "gemini", "llm")):
+        for rel in ("src/llm/atlas_rag.py", "src/llm/atlas_db_tools.py", "src/llm/real_llm_engine.py", "apps/web/templates/web/wallet_ask.html"):
+            _queue(rel)
+    if "globe" in blob:
+        _queue("apps/web/templates/web/globe.html")
+    if "index" in blob or "gold" in blob:
+        _queue("apps/web/templates/web/indexes.html")
+
+    if not candidates:
+        for rel in ("apps/web/templates/web/base_app.html", "apps/web/templates/web/landing.html"):
+            _queue(rel)
+
+    ctx: List[Dict[str, str]] = []
+    for rel in candidates[:max_files]:
+        fp = (root / rel).resolve()
+        if fp.is_relative_to(root) and fp.is_file():
+            content = fp.read_text(encoding="utf-8", errors="ignore")
+            if len(content) > max_chars_per_file:
+                content = content[:max_chars_per_file] + "\n... [truncated]"
+            ctx.append({"path": rel, "content": content})
+
+    tests_rel = "apps/platform_core/tests_autonomous.py"
+    denied_t, _ = is_path_denied(tests_rel)
+    tests_fp = (root / tests_rel).resolve()
+    if not denied_t and tests_fp.is_relative_to(root) and tests_fp.is_file():
+        t_lines = tests_fp.read_text(encoding="utf-8", errors="ignore").splitlines()
+        tail = "\n".join(t_lines[-90:])
+        ctx.append({"path": tests_rel, "content": "... [tail of existing tests_autonomous.py] ...\n" + tail})
+
+    return ctx
+
+
 def build_engineer_prompt(
     mode: str,
     payload: Dict[str, Any],
     learnings: Optional[List[Dict[str, Any]]] = None,
+    repo_context: Optional[List[Dict[str, str]]] = None,
 ) -> Tuple[str, str]:
     """
     Constructs grounded (system_prompt, user_prompt) injecting ATLAS GUI & Dev Skills,
-    durable AgentLearningMemory rules, and mode-specific execution contracts.
+    durable AgentLearningMemory rules, repository file contents, and mode contracts.
     """
     gui_skill = _load_skill("atlas_gui_skill.md")
     dev_skill = _load_skill("atlas_dev_skill.md")
@@ -93,13 +190,29 @@ def build_engineer_prompt(
         f"{learning_block}\n\n"
         "=== MODE CONTRACT ===\n"
         f"{mode_rules.get(mode, mode_rules['bugfix'])}\n\n"
+        "EDITING CONTRACT: Copy exact `target` substrings character-for-character from REPOSITORY FILE CONTEXT "
+        "(or use action `append` for adding a new test method at the end of `tests_autonomous.py`).\n"
         "OUTPUT FORMAT: Return ONLY a valid JSON object with keys:\n"
         '{"summary": "...", "feature_flag_key": "", "learned_rules": ["..."], '
-        '"edits": [{"path": "relative/path", "action": "replace", "target": "exact old snippet", "replacement": "new snippet"}]}'
+        '"edits": [{"path": "relative/path", "action": "replace|append", "target": "exact old snippet", "replacement": "new snippet"}]}'
     )
 
     user_prompt = f"Mode: {mode}\nTask Payload:\n{json.dumps(payload, indent=2, ensure_ascii=False)}"
+    if repo_context:
+        ctx_blocks = [f"--- FILE: {item['path']} ---\n{item['content']}" for item in repo_context]
+        user_prompt += "\n\n=== REPOSITORY FILE CONTEXT (EXACT CURRENT CODE) ===\n" + "\n\n".join(ctx_blocks)
     return system_prompt, user_prompt
+
+
+def _extract_gemini_text(data: Dict[str, Any]) -> str:
+    candidates = data.get("candidates") or []
+    if not candidates:
+        return ""
+    parts = ((candidates[0].get("content") or {}).get("parts")) or []
+    direct = "".join(str(p.get("text") or "") for p in parts if not p.get("thought"))
+    if direct.strip():
+        return direct.strip()
+    return "".join(str(p.get("text") or "") for p in parts).strip()
 
 
 def call_cloud_coding_llm(system_prompt: str, user_prompt: str) -> str:
@@ -108,49 +221,76 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str) -> str:
     Gemini API (fallback via GEMINI_API_KEY). Zero paid server keys required.
     """
     gh_token = (os.getenv("GITHUB_TOKEN") or "").strip()
+    gh_errors: List[str] = []
     if gh_token:
-        model_name = os.getenv("ATLAS_GH_MODEL", "gpt-4o-mini")
-        body = json.dumps({
-            "model": model_name,
-            "temperature": 0.15,
-            "response_format": {"type": "json_object"},
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-        }).encode("utf-8")
-        req = urllib.request.Request(
-            "https://models.inference.ai.azure.com/chat/completions",
-            data=body,
-            headers={
-                "Authorization": f"Bearer {gh_token}",
-                "Content-Type": "application/json",
-            },
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-            return data["choices"][0]["message"]["content"]
-        except Exception as gh_exc:
-            if not (os.getenv("GEMINI_API_KEY") or "").strip():
-                raise RuntimeError(f"GitHub Models API failed and GEMINI_API_KEY not set: {gh_exc}")
+        primary_gh_model = (os.getenv("ATLAS_GH_MODEL") or "openai/gpt-4o-mini").strip()
+        endpoints = [
+            ("https://models.github.ai/inference/chat/completions", primary_gh_model),
+            ("https://models.inference.ai.azure.com/chat/completions", os.getenv("ATLAS_GH_LEGACY_MODEL", "gpt-4o-mini")),
+        ]
+        for ep_url, model_name in endpoints:
+            body = json.dumps({
+                "model": model_name,
+                "temperature": 0.15,
+                "response_format": {"type": "json_object"},
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                ep_url,
+                data=body,
+                headers={
+                    "Authorization": f"Bearer {gh_token}",
+                    "Content-Type": "application/json",
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                return data["choices"][0]["message"]["content"]
+            except Exception as gh_exc:
+                err_txt = f"GitHub Models ({ep_url}, {model_name}) failed: {gh_exc}"
+                gh_errors.append(err_txt)
+                print(f"[warn] {err_txt}", file=sys.stderr)
 
     gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    gem_errors: List[str] = []
     if gemini_key:
-        g_model = os.getenv("ATLAS_GEMINI_MODEL", "gemini-2.5-flash")
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{g_model}:generateContent?key={gemini_key}"
-        body = json.dumps({
-            "system_instruction": {"parts": [{"text": system_prompt}]},
-            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-            "generationConfig": {"temperature": 0.15, "responseMimeType": "application/json"},
-        }).encode("utf-8")
-        req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        return data["candidates"][0]["content"]["parts"][0]["text"]
+        primary_g = (os.getenv("ATLAS_GEMINI_MODEL") or "gemini-3.1-flash-lite").strip()
+        model_chain: List[str] = []
+        for m in [primary_g, "gemini-3.1-flash-lite", "gemini-flash-latest", "gemini-3-flash-preview"]:
+            if m and m not in model_chain:
+                model_chain.append(m)
 
-    raise RuntimeError("No cloud coding LLM credentials found (set GITHUB_TOKEN with models:read or GEMINI_API_KEY).")
+        for g_model in model_chain:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{g_model}:generateContent?key={gemini_key}"
+            body = json.dumps({
+                "system_instruction": {"parts": [{"text": system_prompt}]},
+                "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+                "generationConfig": {
+                    "temperature": 0.15,
+                    "maxOutputTokens": 4096,
+                    "responseMimeType": "application/json",
+                },
+            }).encode("utf-8")
+            req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                txt = _extract_gemini_text(data)
+                if txt:
+                    return txt
+                gem_errors.append(f"Gemini ({g_model}) returned empty content.")
+            except Exception as gem_exc:
+                err_txt = f"Gemini ({g_model}) failed: {gem_exc}"
+                gem_errors.append(err_txt)
+                print(f"[warn] {err_txt}", file=sys.stderr)
+
+    detail = " | ".join(gh_errors + gem_errors) or "No GITHUB_TOKEN or GEMINI_API_KEY set."
+    raise RuntimeError(f"Cloud coding LLM exhausted all endpoints: {detail}")
 
 
 def _extract_json_object(raw_text: str) -> Dict[str, Any]:
@@ -191,6 +331,7 @@ def apply_structured_patch(
 
     repo_root = Path(repo_root).resolve()
     files_written: List[str] = []
+    skipped_edits: List[Dict[str, str]] = []
     for e in edits:
         rel = str(e.get("path") or "").strip().replace("\\", "/")
         abs_p = (repo_root / rel).resolve()
@@ -202,18 +343,30 @@ def apply_structured_patch(
             abs_p.parent.mkdir(parents=True, exist_ok=True)
             abs_p.write_text(replacement, encoding="utf-8")
             files_written.append(rel)
+        elif action == "append":
+            if not abs_p.exists():
+                skipped_edits.append({"path": rel, "reason": "file_missing_for_append"})
+                continue
+            old = abs_p.read_text(encoding="utf-8")
+            sep = "" if (not old or old.endswith("\n")) else "\n"
+            abs_p.write_text(old + sep + replacement + "\n", encoding="utf-8")
+            files_written.append(rel)
         else:
             if not abs_p.exists():
+                skipped_edits.append({"path": rel, "reason": "file_missing"})
                 continue
             old = abs_p.read_text(encoding="utf-8")
             target = str(e.get("target") or "")
             if target and target in old:
                 abs_p.write_text(old.replace(target, replacement, 1), encoding="utf-8")
                 files_written.append(rel)
+            else:
+                skipped_edits.append({"path": rel, "reason": "target_snippet_not_found"})
 
     return {
         "applied": bool(files_written),
         "files_written": files_written,
+        "skipped_edits": skipped_edits,
         "summary": plan.get("summary", ""),
         "feature_flag_key": plan.get("feature_flag_key", ""),
         "learned_rules": plan.get("learned_rules") or [],
@@ -227,11 +380,15 @@ def run_autonomous_engineer_cli(
     repo_root: Optional[Path] = None,
     dry_run: bool = False,
 ) -> Dict[str, Any]:
+    root = Path(repo_root or Path.cwd()).resolve()
     payload = json.loads(payload_json) if payload_json else {}
     learnings = json.loads(learnings_json) if learnings_json else []
-    sys_p, usr_p = build_engineer_prompt(mode=mode, payload=payload, learnings=learnings)
+    repo_context = collect_repo_context(mode=mode, payload=payload, repo_root=root)
+    sys_p, usr_p = build_engineer_prompt(
+        mode=mode, payload=payload, learnings=learnings, repo_context=repo_context
+    )
     raw = call_cloud_coding_llm(sys_p, usr_p)
-    return apply_structured_patch(raw, repo_root=repo_root or Path.cwd(), dry_run=dry_run)
+    return apply_structured_patch(raw, repo_root=root, dry_run=dry_run)
 
 
 def main() -> int:

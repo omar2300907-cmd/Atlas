@@ -641,6 +641,14 @@ class AskAtlasSchema(Schema):
     history: Optional[List[Dict[str, str]]] = []
 
 
+class AskAtlasFeedbackSchema(Schema):
+    question: str
+    answer: str = ""
+    rating: str
+    correction: Optional[str] = ""
+    country_iso3: Optional[str] = "EGY"
+
+
 @household_router.post("/ask-atlas/chat")
 def ask_atlas_chat(request, payload: AskAtlasSchema):
     require_feature("FR-06")
@@ -651,9 +659,15 @@ def ask_atlas_chat(request, payload: AskAtlasSchema):
     cpi_fc = get_country_forecast(iso, "cpi") or {}
     inc_bounds = list(prof.income_range_bounds()) if prof else [10000, 15000]
     salary, rent, extra_list, extra_total, disposable = _compute_disposable_and_obligations(prof, hh)
+    verified_role = (
+        "admin"
+        if (user and (user.is_superuser or (prof and prof.role == "admin")))
+        else (prof.role if prof else "citizen")
+    )
 
     grounded = {
         "user_name": (user.get_full_name() or user.username) if user else "Guest",
+        "user_role": verified_role,
         "country_iso3": iso,
         "household_city": city,
         "currency": prof.currency if prof else live["currency"],
@@ -686,11 +700,81 @@ def ask_atlas_chat(request, payload: AskAtlasSchema):
         preferred_lang=pref_lang,
     )
     ans["sources"] = [
-        "ATLAS World Bank WDI Warehouse (2000–2024)",
+        "ATLAS World Bank WDI & IMF Warehouse (2000–2028)",
+        "ATLAS Living Hybrid RAG & Live DB Tools",
         "ATLAS Early Warning & LightGBM+MAPIE Nowcasting Models",
         "ATLAS Live Commodity & FX Feed (CommodityLivePrice)",
     ]
     return ans
+
+
+@household_router.post("/ask-atlas/feedback")
+def ask_atlas_feedback(request, payload: AskAtlasFeedbackSchema):
+    """Stores user thumbs-up/thumbs-down feedback in AgentLearningMemory & Living RAG for continuous self-improvement."""
+    import re
+    require_feature("FR-06")
+    user = get_authenticated_user(request)
+    if not user:
+        raise HttpError(401, "Authentication required to rate ATLAS AI responses.")
+
+    rating = (payload.rating or "").strip().lower()
+    if rating not in ("up", "down"):
+        raise HttpError(400, "Rating must be 'up' or 'down'.")
+
+    prof = get_or_create_profile(user)
+    iso = (payload.country_iso3 or (prof.country_iso3 if prof else "EGY") or "EGY").strip().upper()[:8]
+    emoji_rx = re.compile(r"[\U00010000-\U0010ffff\u2600-\u27bf\ufe0f]+")
+    q_clean = " ".join(emoji_rx.sub("", payload.question or "").split())[:160]
+    corr_clean = " ".join(emoji_rx.sub("", payload.correction or "").split())[:280]
+    if not q_clean:
+        raise HttpError(400, "Question text is required.")
+
+    can_persist = bool(prof and not prof.is_guest and (prof.email_verified or user.is_superuser or prof.role == "admin"))
+    mem = None
+    if can_persist:
+        from src.agents.release_manager import record_agent_learning
+        from src.llm.living_rag import upsert_rag_document
+
+        if rating == "up":
+            lesson_text = f"User verified helpful ATLAS AI answer for query '{q_clean}' (grounded warehouse & RAG response)."
+            mem = record_agent_learning(
+                agent_name="AskATLAS-AI",
+                lesson_type="winning_pattern",
+                outcome="user_thumbs_up",
+                scope_key=iso,
+                lesson_text=lesson_text,
+                evidence_ref=f"USER-{user.id}",
+                confidence_score=0.80,
+            )
+        else:
+            guidance = corr_clean or "Verify against live ATLAS DB tools & current 2026 data."
+            lesson_text = f"Avoid unsatisfactory Ask ATLAS answer on '{q_clean}': {guidance}"
+            mem = record_agent_learning(
+                agent_name="AskATLAS-AI",
+                lesson_type="avoid_pattern",
+                outcome="user_thumbs_down",
+                scope_key=iso,
+                lesson_text=lesson_text,
+                evidence_ref=f"USER-{user.id}",
+                confidence_score=0.90,
+            )
+
+        if mem:
+            upsert_rag_document(
+                doc_key=f"agent_learning:{mem.id}",
+                doc_type="agent_learning",
+                country_iso3=iso if len(iso) == 3 and iso.isalpha() else "GLB",
+                title=f"Learned {mem.lesson_type.replace('_', ' ').title()} ({mem.agent_name})",
+                content_en=f"[{mem.lesson_type} | scope={mem.scope_key} | conf={mem.confidence_score:.2f}] {mem.lesson_text}",
+                metadata_json={"source_label": "ATLAS Self-Learning Memory", "lesson_type": mem.lesson_type},
+            )
+
+    return {
+        "ok": True,
+        "rating": rating,
+        "saved_to_memory": can_persist,
+        "learning_id": mem.id if mem else None,
+    }
 
 
 @household_router.get("/ask-atlas/dictionary")

@@ -18,6 +18,21 @@
   .bubble.user { align-self: flex-end; background: #0D1117; color: #F8FAFC; }
   .bubble.bot { align-self: flex-start; background: #FFFFFF; border: 1px solid var(--hairline); color: var(--ink); }
   .bubble-src { font-size: 0.7rem; color: var(--ink-muted); margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--hairline); }
+  .bubble-fb {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px;
+  }
+  .fb-btn {
+    display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px;
+    border-radius: 999px; border: 1px solid var(--hairline); background: #F7F7F4;
+    color: var(--ink-muted); font-size: 0.7rem; cursor: pointer; transition: all 0.15s ease;
+  }
+  .fb-btn:hover:not(:disabled) { border-color: #0D1117; color: #0D1117; background: #EFECE6; }
+  .fb-btn:disabled { opacity: 0.65; cursor: default; }
+  .fb-btn svg { width: 12px; height: 12px; flex-shrink: 0; }
+  .fb-corr-row { display: none; width: 100%; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+  .fb-corr-row.open { display: flex; }
+  .fb-corr-row input { flex: 1; min-width: 160px; font-size: 0.76rem; padding: 5px 9px; }
+  .fb-note { font-size: 0.7rem; color: #0F766E; font-weight: 500; }
 </style>
 {% endblock %}
 
@@ -74,6 +89,7 @@
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
         <button class="btn-glass btn-sm" onclick="ASK.quick('Why is 21K gold rising right now and how much should I allocate?')">Why is Gold rising?</button>
+        <button class="btn-glass btn-sm" onclick="ASK.quick('Top GDP growth countries in 2026')">Top 2026 GDP Growth</button>
         <button class="btn-glass btn-sm" onclick="ASK.quick('أشتري لابتوب دلوقتي ولا أستنى؟')">Buy Laptop Now?</button>
         <button class="btn-glass btn-sm" onclick="ASK.quick('How can my family save 2000 EGP this month safely?')">Save 2000 EGP Tips</button>
         <button class="btn-glass btn-sm" onclick="ASK.quick('Explain Foreign Reserves simply')">Foreign Reserves</button>
@@ -98,30 +114,94 @@
 <script>
 const ASK = {
   history: [],
+  turns: {},
+  escHtml(s) {
+    return String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  },
   async init() {
     await ATLAS_CORE.bootShared();
     this.loadDict();
     try {
       const st = await ATLAS_CORE.api("/ai/status");
-      document.getElementById("ask-llm-pill").textContent = ATLAS_CORE.lang === "ar" ? "ذكاء أطلس جاهز" : "ATLAS AI Ready";
+      const pill = document.getElementById("ask-llm-pill");
+      if (st && st.provider === "gemini") {
+        pill.textContent = ATLAS_CORE.lang === "ar" ? "ذكاء أطلس · جيميني المباشر + قاعدة البيانات" : "ATLAS AI · Gemini Live + DB RAG";
+      } else {
+        pill.textContent = ATLAS_CORE.lang === "ar" ? "ذكاء أطلس جاهز" : "ATLAS AI Ready";
+      }
     } catch (e) {}
     const askParam = new URLSearchParams(location.search).get("ask");
     if (askParam) this.quick(askParam);
   },
   clearChat() {
     this.history = [];
+    this.turns = {};
     document.getElementById("ask-box").innerHTML = `<div class="bubble bot">${ATLAS_CORE.lang === "ar" ? "أهلاً بك! أنا مساعد أطلس الذكي. اسألني أي سؤال عن ميزانيتك أو الذهب أو الدولار أو الأخبار." : "Hello! I am ATLAS AI. Ask me anything about your budget, gold, FX, or global news."}</div>`;
   },
   quick(q) { document.getElementById("ask-in").value = q; this.send(); },
+  async sendFeedback(turnId, rating, correction = "") {
+    const turn = this.turns[turnId];
+    if (!turn || turn.sent) return;
+    const statusEl = document.getElementById(`fb-status-${turnId}`);
+    const rowEl = document.getElementById(`fb-corr-${turnId}`);
+    const btns = document.querySelectorAll(`[data-fb-turn="${turnId}"]`);
+    btns.forEach((b) => { b.disabled = true; });
+    try {
+      const res = await ATLAS_CORE.api("/ask-atlas/feedback", {
+        method: "POST",
+        body: JSON.stringify({
+          question: turn.q,
+          answer: turn.a,
+          rating,
+          correction,
+          country_iso3: ATLAS_CORE.session?.profile?.country_iso3 || "EGY",
+        }),
+      });
+      turn.sent = true;
+      if (rowEl) rowEl.classList.remove("open");
+      if (statusEl) {
+        if (rating === "up") {
+          statusEl.textContent = ATLAS_CORE.lang === "ar"
+            ? (res.saved_to_memory ? "تم حفظ التقييم في ذاكرة الذكاء" : "شكراً لتقييمك")
+            : (res.saved_to_memory ? "Saved to AI memory" : "Thanks for the feedback");
+        } else {
+          statusEl.textContent = ATLAS_CORE.lang === "ar"
+            ? (res.saved_to_memory ? "تم تعلم التصحيح في أطلس" : "تم تسجيل الملاحظة")
+            : (res.saved_to_memory ? "Correction learned by ATLAS AI" : "Feedback noted");
+        }
+      }
+    } catch (e) {
+      btns.forEach((b) => { b.disabled = false; });
+      if (statusEl) statusEl.textContent = ATLAS_CORE.lang === "ar" ? "تعذر حفظ التقييم" : "Could not save rating";
+    }
+  },
+  openCorrection(turnId) {
+    const rowEl = document.getElementById(`fb-corr-${turnId}`);
+    if (rowEl) {
+      rowEl.classList.add("open");
+      const inp = document.getElementById(`fb-inp-${turnId}`);
+      if (inp) inp.focus();
+    }
+  },
+  submitCorrection(turnId) {
+    const inp = document.getElementById(`fb-inp-${turnId}`);
+    this.sendFeedback(turnId, "down", inp ? inp.value.trim() : "");
+  },
   async send() {
     const inp = document.getElementById("ask-in");
     const btn = document.getElementById("ask-send-btn");
     const q = inp.value.trim();
     if (!q) return;
     const box = document.getElementById("ask-box");
-    box.innerHTML += `<div class="bubble user">${q}</div>`;
+    box.innerHTML += `<div class="bubble user">${this.escHtml(q)}</div>`;
     inp.value = "";
-    const wid = "ask-w-" + Date.now();
+    const turnId = String(Date.now());
+    const wid = "ask-w-" + turnId;
     box.innerHTML += `<div class="bubble bot muted" id="${wid}">${ATLAS_CORE.lang === "ar" ? "جاري التفكير بالذكاء الاصطناعي..." : "ATLAS AI is thinking..."}</div>`;
     box.scrollTop = box.scrollHeight;
     ATLAS_CORE.setAiBtnLoading(btn, true);
@@ -136,11 +216,32 @@ const ASK = {
         }),
       });
       const ans = r.answer || (ATLAS_CORE.lang === "ar" ? r.answer_ar : r.answer_en);
-      const srcs = (r.rag_sources_used || []).slice(0, 3).join(" · ");
+      this.turns[turnId] = { q, a: ans, sent: false };
+      const srcs = (r.rag_sources_used || []).slice(0, 5).map((s) => this.escHtml(s)).join(" · ");
       const srcLine = srcs
         ? (ATLAS_CORE.lang === "ar" ? `ذكاء أطلس · مصادر الفحص: ${srcs}` : `ATLAS AI · Checked: ${srcs}`)
         : (ATLAS_CORE.lang === "ar" ? "ذكاء أطلس · مبني على الأسعار المباشرة والبيانات الرسمية" : "ATLAS AI · Backed by live prices & official data");
-      document.getElementById(wid).outerHTML = `<div class="bubble bot">${ans}<div class="bubble-src">${srcLine}</div></div>`;
+      const lblUp = ATLAS_CORE.lang === "ar" ? "مفيد" : "Helpful";
+      const lblDown = ATLAS_CORE.lang === "ar" ? "غير دقيق" : "Not Helpful";
+      const phCorr = ATLAS_CORE.lang === "ar" ? "ما الذي يجب تصحيحه؟" : "What should ATLAS AI fix?";
+      const lblSave = ATLAS_CORE.lang === "ar" ? "حفظ" : "Save";
+      const fbHtml = `
+        <div class="bubble-fb">
+          <button type="button" class="fb-btn" data-fb-turn="${turnId}" onclick="ASK.sendFeedback('${turnId}','up')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14Z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
+            <span>${lblUp}</span>
+          </button>
+          <button type="button" class="fb-btn" data-fb-turn="${turnId}" onclick="ASK.openCorrection('${turnId}')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3H10Z"/><path d="M17 2h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg>
+            <span>${lblDown}</span>
+          </button>
+          <span class="fb-note" id="fb-status-${turnId}"></span>
+          <div class="fb-corr-row" id="fb-corr-${turnId}">
+            <input id="fb-inp-${turnId}" placeholder="${phCorr}" onkeydown="if(event.key==='Enter')ASK.submitCorrection('${turnId}')" />
+            <button type="button" class="btn-glass btn-sm" data-fb-turn="${turnId}" onclick="ASK.submitCorrection('${turnId}')">${lblSave}</button>
+          </div>
+        </div>`;
+      document.getElementById(wid).outerHTML = `<div class="bubble bot">${this.escHtml(ans)}<div class="bubble-src">${srcLine}</div>${fbHtml}</div>`;
       this.history.push({ role: "user", content: q }, { role: "assistant", content: ans });
       box.scrollTop = box.scrollHeight;
     } catch (e) {
