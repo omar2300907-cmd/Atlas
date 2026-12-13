@@ -1378,3 +1378,12 @@ class AutonomousPlatformCoreTests(TestCase):
 
 
 
+
+    def test_admin_panel_close_button_exists(self):
+        """Verify close button exists in admin panel for accessibility."""
+        from django.conf import settings as dj_settings
+        from pathlib import Path
+        base = Path(dj_settings.BASE_DIR)
+        admin_html = (base / "apps" / "web" / "templates" / "web" / "admin_panel.html").read_text(encoding="utf-8")
+        self.assertIn('onclick="ADM.closeList(\'agent-proposals-list\')"', admin_html)
+        self.assertIn('aria-label="Close"', admin_html)
