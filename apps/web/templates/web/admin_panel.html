@@ -48,6 +48,18 @@
   .sev-pill-high { background: rgba(217,119,6,0.14); color: #B45309; }
   .sev-pill-medium { background: rgba(2,132,199,0.12); color: #0369A1; }
   .sev-pill-low { background: rgba(100,116,139,0.12); color: #475569; }
+  .adm-collapse-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 5px 11px; border-radius: 999px;
+    border: 1px solid var(--hairline); background: #F8FAFC;
+    color: var(--ink); font-size: 0.74rem; font-weight: 600;
+    cursor: pointer; flex-shrink: 0; transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .adm-collapse-btn:hover { background: #E2E8F0; border-color: #94A3B8; }
+  .adm-collapse-btn svg { width: 13px; height: 13px; transition: transform 0.18s ease; }
+  .adm-card-collapsed > :not(.studio-card-head) { display: none !important; }
+  .adm-card-collapsed .studio-card-head { margin-bottom: 0 !important; }
+  .adm-card-collapsed .adm-collapse-btn svg { transform: rotate(-90deg); }
 </style>
 {% endblock %}
 
@@ -58,7 +70,10 @@
       <h1 class="page-title" id="adm-title">Admin Control Panel</h1>
       <p class="page-sub" id="adm-sub">Coordinate ATLAS 24/7 AI site agents, approve live updates, manage trusted sources, and review data quality.</p>
     </div>
-    <button class="btn-glass-dark" onclick="ADM.syncLive()" id="adm-sync-btn">Sync Live News &amp; Prices</button>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <button type="button" class="btn-glass" onclick="ADM.toggleAllCards()" id="adm-toggle-all-btn">Close All Lists</button>
+      <button class="btn-glass-dark" onclick="ADM.syncLive()" id="adm-sync-btn">Sync Live News &amp; Prices</button>
+    </div>
   </div>
 
   <div id="adm-guard" class="studio-card" style="display:none;margin-bottom:18px;">
@@ -1367,8 +1382,77 @@ const ADM = {
   async delSrc(id) { await ATLAS_CORE.api(`/admin/sources/${id}`, { method: "DELETE" }); ATLAS_CORE.toast("Source removed."); this.load(); },
   async setRole(uid, role) { await ATLAS_CORE.api(`/admin/users/${uid}/role`, { method: "PATCH", body: JSON.stringify({ role }) }); ATLAS_CORE.toast(`Updated role to ${role}.`); this.load(); },
   async syncLive() { const r = await ATLAS_CORE.api("/admin/sync-live", { method: "POST" }); ATLAS_CORE.toast(r.message); },
+  _collapsedStoreKey: "atlas_adm_collapsed_v1",
+  _getCollapsedMap() {
+    try { return JSON.parse(localStorage.getItem(this._collapsedStoreKey) || "{}") || {}; } catch (e) { return {}; }
+  },
+  _saveCollapsedMap(map) {
+    try { localStorage.setItem(this._collapsedStoreKey, JSON.stringify(map)); } catch (e) {}
+  },
+  initCollapsibleLists() {
+    const body = document.getElementById("adm-body");
+    if (!body) return;
+    const saved = this._getCollapsedMap();
+    const cards = Array.from(body.querySelectorAll(".studio-card"));
+    cards.forEach((card, idx) => {
+      const head = card.querySelector(":scope > .studio-card-head");
+      if (!head || head.querySelector(".adm-collapse-btn")) return;
+      const titleTxt = (head.querySelector(".studio-card-title")?.textContent || `section-${idx}`).trim();
+      const key = card.id || ("card_" + titleTxt.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 36));
+      card.dataset.collapseKey = key;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "adm-collapse-btn";
+      btn.dataset.collapseTarget = key;
+      btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg><span class="adm-collapse-lbl"></span>`;
+      btn.addEventListener("click", () => this.toggleCard(key));
+      head.appendChild(btn);
+      if (saved[key]) card.classList.add("adm-card-collapsed");
+    });
+    this.syncCollapsibleLabels();
+  },
+  toggleCard(key) {
+    const card = document.querySelector(`.studio-card[data-collapse-key="${CSS.escape(key)}"]`);
+    if (!card) return;
+    const collapsed = card.classList.toggle("adm-card-collapsed");
+    const map = this._getCollapsedMap();
+    if (collapsed) map[key] = true; else delete map[key];
+    this._saveCollapsedMap(map);
+    this.syncCollapsibleLabels();
+  },
+  toggleAllCards() {
+    const cards = Array.from(document.querySelectorAll("#adm-body .studio-card[data-collapse-key]"));
+    if (!cards.length) return;
+    const anyOpen = cards.some((c) => !c.classList.contains("adm-card-collapsed"));
+    const map = {};
+    cards.forEach((c) => {
+      c.classList.toggle("adm-card-collapsed", anyOpen);
+      if (anyOpen) map[c.dataset.collapseKey] = true;
+    });
+    this._saveCollapsedMap(map);
+    this.syncCollapsibleLabels();
+  },
+  syncCollapsibleLabels() {
+    const ar = ATLAS_CORE.lang === "ar";
+    const cards = Array.from(document.querySelectorAll("#adm-body .studio-card[data-collapse-key]"));
+    cards.forEach((card) => {
+      const collapsed = card.classList.contains("adm-card-collapsed");
+      const btn = card.querySelector(":scope > .studio-card-head .adm-collapse-btn");
+      if (!btn) return;
+      btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      const lbl = btn.querySelector(".adm-collapse-lbl");
+      if (lbl) lbl.textContent = collapsed ? (ar ? "فتح" : "Open") : (ar ? "إغلاق" : "Close");
+    });
+    const allBtn = document.getElementById("adm-toggle-all-btn");
+    if (allBtn) {
+      const anyOpen = cards.some((c) => !c.classList.contains("adm-card-collapsed"));
+      allBtn.textContent = anyOpen
+        ? (ar ? "إغلاق كل القوائم" : "Close All Lists")
+        : (ar ? "فتح كل القوائم" : "Open All Lists");
+    }
+  },
 };
-document.addEventListener("DOMContentLoaded", () => ADM.load());
-window.addEventListener("atlas:lang", () => { ADM.renderAgents(); ADM.renderBehavior(); ADM.renderBugs(); });
+document.addEventListener("DOMContentLoaded", () => { ADM.initCollapsibleLists(); ADM.load(); });
+window.addEventListener("atlas:lang", () => { ADM.renderAgents(); ADM.renderBehavior(); ADM.renderBugs(); ADM.syncCollapsibleLabels(); });
 </script>
 {% endblock %}

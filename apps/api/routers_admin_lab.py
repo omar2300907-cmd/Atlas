@@ -1842,17 +1842,20 @@ def internal_release_callback(request):
             rel.reverted_at = dj_tz.now()
     rel.save()
 
-    # Keep FeatureFlag strictly synced on deploy AND disable on revert/auto_revert!
+    # Keep FeatureFlag strictly synced ONLY on deployed releases, and disable on revert/auto_revert!
     if rel.feature_flag_key:
-        FeatureFlag.objects.update_or_create(
-            key=rel.feature_flag_key,
-            defaults={
-                "name": rel.title[:140],
-                "description": rel.summary[:400],
-                "is_enabled": rel.status == "deployed",
-                "created_by_agent": "Autonomous-Engineer",
-            },
-        )
+        if rel.status == "deployed":
+            FeatureFlag.objects.update_or_create(
+                key=rel.feature_flag_key,
+                defaults={
+                    "name": rel.title[:140],
+                    "description": rel.summary[:400],
+                    "is_enabled": True,
+                    "created_by_agent": "Autonomous-Engineer",
+                },
+            )
+        elif rel.status in ("reverted", "auto_reverted"):
+            FeatureFlag.objects.filter(key=rel.feature_flag_key).update(is_enabled=False)
 
     # Mark linked BugReport solved cleanly on successful deploy & email confirmation once (idempotent)
     bug_resolved = None

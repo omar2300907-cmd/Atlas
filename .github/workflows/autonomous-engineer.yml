@@ -272,14 +272,27 @@ jobs:
           gh_repo = os.environ["GH_REPO"]
           cr_status = "blocked"
           cr_summary = "CodeRabbit approval not received within timeout (fail-closed)."
+          seen_reviews = 0
+
+          def _wait_for_coderabbit_review(prev_count: int, max_wait_sec: int = 260, poll_sec: int = 20):
+              deadline = time.time() + max_wait_sec
+              while time.time() < deadline:
+                  time.sleep(poll_sec)
+                  out = subprocess.check_output(["gh", "pr", "view", pr_num, "--json", "reviews"], text=True)
+                  data = json.loads(out)
+                  cr_reviews = [
+                      r for r in (data.get("reviews") or [])
+                      if "coderabbit" in (r.get("author", {}).get("login", "").lower())
+                  ]
+                  if len(cr_reviews) > prev_count:
+                      return cr_reviews
+              return []
 
           for attempt in range(3):
-              time.sleep(35)
-              out = subprocess.check_output(["gh", "pr", "view", pr_num, "--json", "reviews"], text=True)
-              data = json.loads(out)
-              cr_reviews = [r for r in (data.get("reviews") or []) if "coderabbit" in (r.get("author", {}).get("login", "").lower())]
+              cr_reviews = _wait_for_coderabbit_review(seen_reviews, max_wait_sec=260, poll_sec=20)
               if not cr_reviews:
-                  continue
+                  break
+              seen_reviews = len(cr_reviews)
               latest = cr_reviews[-1]
               state = (latest.get("state") or "").upper()
               body = latest.get("body") or ""
@@ -300,6 +313,7 @@ jobs:
                   or "critical" in body_l
                   or "major" in body_l
                   or "actionable comments posted" in body_l
+                  or "actionable comments inline" in body_l
                   or len(cr_inline) > 0
               )
               if state == "APPROVED" or (state == "COMMENTED" and not has_blockers):
@@ -327,6 +341,10 @@ jobs:
                       if subprocess.call(["git", "diff", "--cached", "--quiet"]) != 0:
                           subprocess.check_call(["git", "commit", "-m", f"fix(coderabbit): address review feedback round {attempt + 1}"])
                           subprocess.check_call(["git", "push"])
+                      else:
+                          break
+                  else:
+                      break
 
           safe_summary = cr_summary.replace("\n", " ").replace("\r", " ")[:200]
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as gh_out:

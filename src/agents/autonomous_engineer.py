@@ -310,7 +310,7 @@ def build_engineer_prompt(
         "bugfix": (
             "MANDATORY REPRODUCE-FIRST TDD CONTRACT:\n"
             "1. Include a targeted regression test edit in `apps/platform_core/tests_autonomous.py` that reproduces the exact bug.\n"
-            "2. Include the minimal surgical code/template fix resolving the root cause.\n"
+            "2. Include the minimal surgical code/template fix resolving the root cause. Whenever you add an `onclick=\"OBJ.fn(...)\"` button in HTML, ALWAYS ensure `OBJ.fn` is defined in `<script>` in the same edit plan, and keep visible text bilingual EN/AR without redundant English-only `aria-label`.\n"
             "3. ATLAS test conventions: gated routes (`/admin-panel/`, `/wallet/*`, `/app/`) require `c.post('/api/auth/demo-login', data=json.dumps({'role': 'admin'}), content_type='application/json')` first; indent new methods inside `AutonomousPlatformCoreTests` with 4 spaces; zero Unicode emojis.\n"
             "4. Never touch auth, RBAC, billing, settings, migrations, or workflows."
         ),

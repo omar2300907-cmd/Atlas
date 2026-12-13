@@ -1368,6 +1368,38 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertIn("if (this._bootPromise) return this._bootPromise;", core_js)
         self.assertIn("await Promise.resolve();", core_js)
 
+    @override_settings(ATLAS_AUTOMATION_SECRET="unit_test_hmac_secret")
+    def test_admin_collapsible_lists_and_unmerged_flag_gate(self):
+        """Admin dashboard lists expose bilingual Close/Open controls & unmerged releases never register live FeatureFlags."""
+        import hashlib
+        import hmac
+        import re
+        from django.conf import settings as dj_settings
+        from apps.platform_core.models import FeatureFlag
+
+        base = Path(dj_settings.BASE_DIR)
+        adm_html = (base / "apps" / "web" / "templates" / "web" / "admin_panel.html").read_text(encoding="utf-8")
+        for token in ("adm-toggle-all-btn", "initCollapsibleLists", "toggleCard", "toggleAllCards", "إغلاق", "فتح"):
+            self.assertIn(token, adm_html)
+        emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+        self.assertIsNone(emoji_re.search(adm_html), "Emoji found in admin_panel.html!")
+
+        wf_txt = (base / ".github" / "workflows" / "autonomous-engineer.yml").read_text(encoding="utf-8")
+        self.assertIn("_wait_for_coderabbit_review", wf_txt)
+
+        # Unmerged needs_review callback MUST NOT pollute FeatureFlag table
+        body = json.dumps({
+            "category": "bug_fix",
+            "title": "Unmerged PR test",
+            "status": "needs_review",
+            "feature_flag_key": "unmerged_ghost_flag_test",
+        }).encode("utf-8")
+        sig = hmac.new(b"unit_test_hmac_secret", body, hashlib.sha256).hexdigest()
+        c = Client()
+        r = c.post("/api/internal/releases/callback", data=body, content_type="application/json", HTTP_X_ATLAS_SIGNATURE=f"sha256={sig}")
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(FeatureFlag.objects.filter(key="unmerged_ghost_flag_test").exists())
+
 
 
 
