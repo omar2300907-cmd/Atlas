@@ -145,11 +145,59 @@ jobs:
         run: |
           python -m src.agents.safety_policy --base origin/main
 
-      - name: Hard Gate 2 — Django System Check & Full Test Suite
+      - name: Hard Gate 2 — Django System Check & Full Test Suite (with Max 2 Self-Repair Loops)
         id: test_suite
         run: |
-          python manage.py check
-          python manage.py test apps --verbosity 2
+          python - <<'PY'
+          import json, os, subprocess, sys
+
+          def _run_checks():
+              c_res = subprocess.run([sys.executable, "manage.py", "check"], capture_output=True, text=True)
+              if c_res.returncode != 0:
+                  out = (c_res.stdout or "") + "\n" + (c_res.stderr or "")
+                  print(out)
+                  return False, out
+              t_res = subprocess.run([sys.executable, "manage.py", "test", "apps", "--verbosity", "2"], capture_output=True, text=True)
+              out = (c_res.stdout or "") + "\n" + (t_res.stdout or "") + "\n" + (t_res.stderr or "")
+              print(out)
+              return t_res.returncode == 0, out
+
+          passed, out_log = _run_checks()
+          if passed:
+              raise SystemExit(0)
+
+          for attempt in range(2):
+              print(f"[repair-tests] Attempt {attempt + 1}/2: invoking Autonomous Engineer to fix failing tests...")
+              base_payload = json.loads(open("/tmp/task_payload.json", encoding="utf-8").read()) if os.path.exists("/tmp/task_payload.json") else {}
+              prev_meta = json.loads(open("/tmp/engineer_meta.json", encoding="utf-8").read()) if os.path.exists("/tmp/engineer_meta.json") else {}
+              changed = subprocess.check_output(["git", "diff", "--name-only", "origin/main"], text=True).splitlines()
+              git_diff = subprocess.check_output(["git", "diff", "origin/main"], text=True)[:4000]
+              repair_payload = json.dumps({
+                  "page_path": base_payload.get("page_path", ""),
+                  "title": base_payload.get("title", ""),
+                  "description": base_payload.get("description", ""),
+                  "changed_files": [c.strip() for c in changed if c.strip()],
+                  "skipped_edits": prev_meta.get("skipped_edits") or [],
+                  "git_diff": git_diff,
+                  "error_output": out_log[-3500:],
+              })
+              learnings = open("/tmp/task_learnings.json", encoding="utf-8").read() if os.path.exists("/tmp/task_learnings.json") else "[]"
+              rc = subprocess.call([
+                  sys.executable, "-m", "src.agents.autonomous_engineer",
+                  "--mode", "repair-tests",
+                  "--payload", repair_payload,
+                  "--learnings", learnings,
+                  "--output-meta", "/tmp/engineer_meta.json",
+              ])
+              if rc == 0:
+                  subprocess.check_call([sys.executable, "-m", "src.agents.safety_policy", "--base", "origin/main"])
+                  passed, out_log = _run_checks()
+                  if passed:
+                      print(f"[repair-tests] PASS after repair attempt {attempt + 1}!")
+                      raise SystemExit(0)
+
+          raise SystemExit(1)
+          PY
 
       - name: Hard Gate 3 — Headless Playwright Mobile (375px) & RTL Check
         id: pw_gate

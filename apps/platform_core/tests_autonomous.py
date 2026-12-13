@@ -1297,6 +1297,64 @@ class AutonomousPlatformCoreTests(TestCase):
                     call_cloud_coding_llm("sys", "usr")
         self.assertIn("GEMINI_API_KEY secret is not set", str(ctx.exception))
 
+    def test_option_c_large_file_keyword_window_and_repair_tests_mode(self):
+        """Option C RED->GREEN: 86KB admin_panel.html exposes target section via keyword window + CRLF patch + repair-tests mode."""
+        from django.conf import settings as dj_settings
+        from src.agents.autonomous_engineer import (
+            apply_structured_patch,
+            build_engineer_prompt,
+            collect_repo_context,
+        )
+
+        base = Path(dj_settings.BASE_DIR)
+        ctx = collect_repo_context(
+            mode="bugfix",
+            payload={
+                "page_path": "/admin-panel/",
+                "title": "add close button for lists",
+                "description": "add close button for lists like Autonomous Releases, Auto-Fixes & 1-Click Revert",
+            },
+            repo_root=base,
+        )
+        by_path = {c["path"]: c["content"] for c in ctx}
+        self.assertIn("apps/web/templates/web/admin_panel.html", by_path)
+        self.assertIn("Autonomous Releases, Auto-Fixes", by_path["apps/web/templates/web/admin_panel.html"])
+
+        sys_p, usr_p = build_engineer_prompt(
+            mode="repair-tests",
+            payload={"error_output": "AssertionError: 302 != 200", "changed_files": ["apps/web/templates/web/admin_panel.html"]},
+            repo_context=ctx,
+        )
+        self.assertIn("repair-tests", sys_p)
+        self.assertIn("/api/auth/demo-login", sys_p)
+        self.assertIn("AssertionError: 302 != 200", usr_p)
+
+        # Verify apply_structured_patch matches CRLF files cleanly when LLM provides LF target snippet
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            target_f = tmp_root / "apps" / "web" / "templates" / "web" / "sample.html"
+            target_f.parent.mkdir(parents=True, exist_ok=True)
+            with open(target_f, "w", encoding="utf-8", newline="") as fh:
+                fh.write("<div>\r\n  <span>Old Header</span>\r\n</div>\r\n")
+            plan_json = json.dumps({
+                "summary": "Update header",
+                "edits": [{
+                    "path": "apps/web/templates/web/sample.html",
+                    "action": "replace",
+                    "target": "<div>\n  <span>Old Header</span>\n</div>",
+                    "replacement": "<div>\n  <span>New Header</span>\n</div>",
+                }],
+            })
+            res = apply_structured_patch(plan_json, repo_root=tmp_root)
+            self.assertTrue(res["applied"])
+            with open(target_f, "r", encoding="utf-8", newline="") as fh:
+                updated = fh.read()
+            self.assertIn("New Header", updated)
+            self.assertIn("\r\n", updated)
+
+        eng_wf = (base / ".github" / "workflows" / "autonomous-engineer.yml").read_text(encoding="utf-8")
+        self.assertIn("--mode\", \"repair-tests\"", eng_wf)
+
 
 
 

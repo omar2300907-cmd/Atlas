@@ -63,16 +63,148 @@ def _load_skill(filename: str) -> str:
     return p.read_text(encoding="utf-8") if p.exists() else ""
 
 
+_STOP_WORDS = {
+    "that", "this", "with", "from", "like", "have", "what", "when", "where", "page",
+    "button", "buuton", "list", "lists", "close", "open", "true", "false", "none",
+    "file", "line", "error", "atlas", "panel", "control", "admin", "make", "add",
+}
+
+
+def _extract_payload_terms(payload: Dict[str, Any]) -> List[Tuple[str, float]]:
+    """Builds weighted search phrases/tokens from a bug/upgrade/repair payload."""
+    terms: List[Tuple[str, float]] = []
+    seen = set()
+
+    def _add(term: str, weight: float) -> None:
+        t = " ".join((term or "").lower().split())
+        if len(t) >= 4 and t not in seen:
+            seen.add(t)
+            terms.append((t, weight))
+
+    primary_blob = " ".join(
+        str(payload.get(k) or "") for k in ("title", "description", "summary")
+    )
+    for seg in re.split(r"[:,\n;|]+", primary_blob):
+        clean_seg = " ".join(seg.strip().split())
+        if len(clean_seg) >= 6:
+            _add(clean_seg, 5.0)
+        words = [w for w in re.findall(r"[A-Za-z0-9_-]{3,}", clean_seg)]
+        for i in range(len(words) - 1):
+            _add(f"{words[i]} {words[i + 1]}", 3.5)
+        for w in words:
+            wl = w.lower()
+            if len(wl) >= 4 and wl not in _STOP_WORDS:
+                _add(wl, 2.0)
+
+    err_blob = str(payload.get("error_output") or "")
+    for tok in re.findall(r"(?:test_[A-Za-z0-9_]+|/[a-z0-9_-]+/|[A-Za-z0-9_]{5,})", err_blob):
+        tl = tok.lower()
+        if tl not in _STOP_WORDS:
+            _add(tl, 3.0)
+
+    for c in (payload.get("inline_comments") or []):
+        if isinstance(c, dict) and c.get("body"):
+            for w in re.findall(r"[A-Za-z0-9_-]{5,}", str(c["body"])):
+                if w.lower() not in _STOP_WORDS:
+                    _add(w.lower(), 2.5)
+
+    return terms[:35]
+
+
+def _extract_relevant_excerpt(content: str, terms: List[Tuple[str, float]], max_chars: int = 28000) -> str:
+    """
+    Returns full content when <= max_chars; otherwise merges the file header with
+    keyword-matched windows (+/-65 lines) and linked JS handler windows so large files
+    like admin_panel.html expose the exact section to edit.
+    """
+    if len(content) <= max_chars:
+        return content
+
+    lines = content.splitlines()
+    n = len(lines)
+    if n == 0:
+        return ""
+
+    windows: List[Tuple[int, int]] = [(0, min(n, 55))]
+    scored: List[Tuple[float, int]] = []
+    for idx, ln in enumerate(lines):
+        low = ln.lower()
+        score = sum(w for term, w in terms if term in low)
+        if score > 0:
+            scored.append((score, idx))
+
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    chosen_anchors: List[int] = []
+    for _, idx in scored:
+        if all(abs(idx - a) >= 40 for a in chosen_anchors):
+            chosen_anchors.append(idx)
+            windows.append((max(0, idx - 65), min(n, idx + 66)))
+        if len(chosen_anchors) >= 5:
+            break
+
+    # Follow HTML id="..." / onclick="..." handles into <script> blocks further down
+    ref_tokens: List[str] = []
+    for a in chosen_anchors[:3]:
+        snippet = "\n".join(lines[max(0, a - 10) : min(n, a + 25)])
+        for m in re.findall(r'(?:id|onclick)\s*=\s*["\']([A-Za-z0-9_.-]{4,})', snippet):
+            base_tok = m.split("(")[0].split(".")[-1]
+            if base_tok not in ref_tokens:
+                ref_tokens.append(base_tok)
+
+    js_windows = 0
+    if ref_tokens:
+        for idx in range(min(n, (chosen_anchors[0] + 30) if chosen_anchors else 55), n):
+            ln = lines[idx]
+            if any(tok in ln for tok in ref_tokens[:8]):
+                windows.append((max(0, idx - 40), min(n, idx + 41)))
+                js_windows += 1
+                if js_windows >= 2:
+                    break
+
+    if len(windows) == 1 and n > 55:
+        mid = n // 2
+        windows.append((max(55, mid - 50), min(n, mid + 50)))
+
+    windows.sort()
+    merged: List[List[int]] = []
+    for s, e in windows:
+        if not merged or s > merged[-1][1] + 5:
+            merged.append([s, e])
+        else:
+            merged[-1][1] = max(merged[-1][1], e)
+
+    out_parts: List[str] = []
+    total_len = 0
+    prev_end = 0
+    for s, e in merged:
+        if s > prev_end:
+            marker = f"... [lines {prev_end + 1}-{s} omitted] ..."
+            out_parts.append(marker)
+            total_len += len(marker) + 1
+        chunk_lines = [lines[ln_no - 1] for ln_no in range(s + 1, e + 1)]
+        chunk = "\n".join(chunk_lines)
+        if total_len + len(chunk) > max_chars:
+            rem = max(400, max_chars - total_len)
+            chunk = chunk[:rem] + "\n... [truncated]"
+            out_parts.append(chunk)
+            break
+        out_parts.append(chunk)
+        total_len += len(chunk) + 1
+        prev_end = e
+
+    return "\n".join(out_parts)
+
+
 def collect_repo_context(
     mode: str,
     payload: Dict[str, Any],
     repo_root: Optional[Path] = None,
     max_files: int = 5,
-    max_chars_per_file: int = 8500,
+    max_chars_per_file: int = 28000,
 ) -> List[Dict[str, str]]:
     """
-    Collects editable repository file contents relevant to the current task so the
-    Cloud Engineer sees exact live source code and never patches blind.
+    Collects editable repository file contents relevant to the current task using
+    keyword-windowed excerpts on large files so the Cloud Engineer never patches blind.
     Never exposes any file blocked by `safety_policy.is_path_denied()`.
     """
     root = Path(repo_root or Path.cwd()).resolve()
@@ -96,6 +228,9 @@ def collect_repo_context(
                     for rel in files:
                         _queue(rel)
 
+    for cf in (payload.get("changed_files") or []):
+        _queue(str(cf))
+
     for c in (payload.get("inline_comments") or []):
         if isinstance(c, dict) and c.get("path"):
             _queue(c["path"])
@@ -113,21 +248,21 @@ def collect_repo_context(
         for rel in ("apps/web/templates/web/base_app.html", "apps/web/templates/web/landing.html"):
             _queue(rel)
 
+    terms = _extract_payload_terms(payload)
     ctx: List[Dict[str, str]] = []
     for rel in candidates[:max_files]:
         fp = (root / rel).resolve()
         if fp.is_relative_to(root) and fp.is_file():
             content = fp.read_text(encoding="utf-8", errors="ignore")
-            if len(content) > max_chars_per_file:
-                content = content[:max_chars_per_file] + "\n... [truncated]"
-            ctx.append({"path": rel, "content": content})
+            excerpt = _extract_relevant_excerpt(content, terms, max_chars=max_chars_per_file)
+            ctx.append({"path": rel, "content": excerpt})
 
     tests_rel = "apps/platform_core/tests_autonomous.py"
     denied_t, _ = is_path_denied(tests_rel)
     tests_fp = (root / tests_rel).resolve()
     if not denied_t and tests_fp.is_relative_to(root) and tests_fp.is_file():
         t_lines = tests_fp.read_text(encoding="utf-8", errors="ignore").splitlines()
-        tail = "\n".join(t_lines[-90:])
+        tail = "\n".join(t_lines[-100:])
         ctx.append({"path": tests_rel, "content": "... [tail of existing tests_autonomous.py] ...\n" + tail})
 
     return ctx
@@ -160,7 +295,14 @@ def build_engineer_prompt(
             "MANDATORY REPRODUCE-FIRST TDD CONTRACT:\n"
             "1. Include a targeted regression test edit in `apps/platform_core/tests_autonomous.py` that reproduces the exact bug.\n"
             "2. Include the minimal surgical code/template fix resolving the root cause.\n"
-            "3. Never touch auth, RBAC, billing, settings, migrations, or workflows."
+            "3. ATLAS test conventions: gated routes (`/admin-panel/`, `/wallet/*`, `/app/`) require `c.post('/api/auth/demo-login', data=json.dumps({'role': 'admin'}), content_type='application/json')` first; indent new methods inside `AutonomousPlatformCoreTests` with 4 spaces; zero Unicode emojis.\n"
+            "4. Never touch auth, RBAC, billing, settings, migrations, or workflows."
+        ),
+        "repair-tests": (
+            "FAILING TEST SELF-REPAIR CONTRACT (`repair-tests`):\n"
+            "1. Inspect the exact Django `manage.py test` traceback (`error_output`), `skipped_edits`, and `git_diff` in the payload.\n"
+            "2. Fix the root cause cleanly (either the missing/mismatched template/code edit OR the broken test assertion/auth setup) WITHOUT deleting the new regression test.\n"
+            "3. ATLAS test conventions: gated routes (`/admin-panel/`, `/wallet/*`, `/app/`) require `c.post('/api/auth/demo-login', data=json.dumps({'role': 'admin'}), content_type='application/json')` before `c.get(...)`; indent test methods inside `AutonomousPlatformCoreTests` with 4 spaces; zero Unicode emojis."
         ),
         "competitor-gui": (
             "COMPETITOR-BENCHMARKED GUI UPGRADE CONTRACT:\n"
@@ -192,7 +334,7 @@ def build_engineer_prompt(
         "=== MODE CONTRACT ===\n"
         f"{mode_rules.get(mode, mode_rules['bugfix'])}\n\n"
         "EDITING CONTRACT: Copy exact `target` substrings character-for-character from REPOSITORY FILE CONTEXT "
-        "(or use action `append` for adding a new test method at the end of `tests_autonomous.py`).\n"
+        "(do NOT include the `123: ` line-number prefix if shown; or use action `append` for adding a new test method at the end of `tests_autonomous.py`).\n"
         "OUTPUT FORMAT: Return ONLY a valid JSON object with keys:\n"
         '{"summary": "...", "feature_flag_key": "", "learned_rules": ["..."], '
         '"edits": [{"path": "relative/path", "action": "replace|append", "target": "exact old snippet", "replacement": "new snippet"}]}'
@@ -391,22 +533,46 @@ def apply_structured_patch(
         elif action == "append":
             if not abs_p.exists():
                 skipped_edits.append({"path": rel, "reason": "file_missing_for_append"})
+                print(f"[warn] Skipped edit on {rel}: file_missing_for_append", file=sys.stderr)
                 continue
-            old = abs_p.read_text(encoding="utf-8")
-            sep = "" if (not old or old.endswith("\n")) else "\n"
-            abs_p.write_text(old + sep + replacement + "\n", encoding="utf-8")
+            with open(abs_p, "r", encoding="utf-8", newline="") as fh:
+                old = fh.read()
+            use_crlf = "\r\n" in old
+            old_lf = old.replace("\r\n", "\n")
+            rep_lf = replacement.replace("\r\n", "\n")
+            sep = "" if (not old_lf or old_lf.endswith("\n")) else "\n"
+            new_text = old_lf + sep + rep_lf + ("\n" if not rep_lf.endswith("\n") else "")
+            if use_crlf:
+                new_text = new_text.replace("\n", "\r\n")
+            with open(abs_p, "w", encoding="utf-8", newline="") as fh:
+                fh.write(new_text)
             files_written.append(rel)
         else:
             if not abs_p.exists():
                 skipped_edits.append({"path": rel, "reason": "file_missing"})
+                print(f"[warn] Skipped edit on {rel}: file_missing", file=sys.stderr)
                 continue
-            old = abs_p.read_text(encoding="utf-8")
+            with open(abs_p, "r", encoding="utf-8", newline="") as fh:
+                old = fh.read()
             target = str(e.get("target") or "")
             if target and target in old:
-                abs_p.write_text(old.replace(target, replacement, 1), encoding="utf-8")
+                with open(abs_p, "w", encoding="utf-8", newline="") as fh:
+                    fh.write(old.replace(target, replacement, 1))
                 files_written.append(rel)
             else:
-                skipped_edits.append({"path": rel, "reason": "target_snippet_not_found"})
+                old_lf = old.replace("\r\n", "\n")
+                tgt_lf = target.replace("\r\n", "\n")
+                rep_lf = replacement.replace("\r\n", "\n")
+                if tgt_lf and tgt_lf in old_lf:
+                    new_text = old_lf.replace(tgt_lf, rep_lf, 1)
+                    if "\r\n" in old:
+                        new_text = new_text.replace("\n", "\r\n")
+                    with open(abs_p, "w", encoding="utf-8", newline="") as fh:
+                        fh.write(new_text)
+                    files_written.append(rel)
+                else:
+                    skipped_edits.append({"path": rel, "reason": "target_snippet_not_found"})
+                    print(f"[warn] Skipped edit on {rel}: target_snippet_not_found", file=sys.stderr)
 
     return {
         "applied": bool(files_written),
@@ -438,7 +604,11 @@ def run_autonomous_engineer_cli(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="ATLAS Autonomous Cloud Engineer Worker")
-    parser.add_argument("--mode", choices=["bugfix", "competitor-gui", "growth", "repair-coderabbit"], required=True)
+    parser.add_argument(
+        "--mode",
+        choices=["bugfix", "competitor-gui", "growth", "repair-coderabbit", "repair-tests"],
+        required=True,
+    )
     parser.add_argument("--payload", default="{}", help="JSON task payload")
     parser.add_argument("--learnings", default="[]", help="JSON AgentLearningMemory array")
     parser.add_argument("--output-meta", default="", help="Optional path to write result JSON metadata")
