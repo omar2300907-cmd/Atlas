@@ -1410,3 +1410,12 @@ class AutonomousPlatformCoreTests(TestCase):
 
 
 
+
+    def test_admin_user_management_controls(self):
+        """Verify admin user table has search and delete controls."""
+        c = Client()
+        c.post('/api/auth/demo-login', data=json.dumps({'role': 'admin'}), content_type='application/json')
+        r = c.get('/admin-panel/')
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('adm-user-search', r.content.decode())
+        self.assertIn('Actions', r.content.decode())
