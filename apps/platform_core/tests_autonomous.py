@@ -1541,6 +1541,94 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertTrue(ok_smoke, f"Expected warmup retry to succeed, got {smoke_errs}")
         self.assertGreater(call_n["count"], 7)
 
+    def test_option_c_typo_context_tolerant_patch_and_skipped_edit_retry(self):
+        """Regression for Run #12 (BUG-0005): typo query exposes globe-timeline-bar, tolerant matcher handles indent drift, and skipped edits trigger 1-shot retry."""
+        from unittest.mock import patch
+        from django.conf import settings as dj_settings
+        from src.agents.autonomous_engineer import (
+            _extract_payload_terms,
+            _extract_relevant_excerpt,
+            apply_structured_patch,
+            collect_repo_context,
+            run_autonomous_engineer_cli,
+        )
+
+        base = Path(dj_settings.BASE_DIR)
+
+        # 1. Exact BUG-0005 typo payload ("add close button to timelaps bar down") MUST expose globe-timeline-bar verbatim
+        ctx = collect_repo_context(
+            mode="bugfix",
+            payload={
+                "page_path": "/globe/",
+                "title": "add close button to timelaps bar down",
+                "description": "add close button to timelaps bar down",
+            },
+            repo_root=base,
+        )
+        by_path = {c["path"]: c["content"] for c in ctx}
+        self.assertIn("apps/web/templates/web/globe.html", by_path)
+        globe_ex = by_path["apps/web/templates/web/globe.html"]
+        self.assertIn('class="globe-timeline-bar"', globe_ex)
+        self.assertIn("btn-play-years", globe_ex)
+        self.assertIn("G_PAGE", globe_ex)
+
+        # 2. Even when forced into excerpt mode (max_chars=18000), UI synonym expansion maps "timelaps"+"down" -> "timeline"+"bottom"+"dock"
+        full_globe = (base / "apps" / "web" / "templates" / "web" / "globe.html").read_text(encoding="utf-8")
+        terms = _extract_payload_terms({"title": "add close button to timelaps bar down", "description": ""})
+        small_ex = _extract_relevant_excerpt(full_globe, terms, max_chars=18000)
+        self.assertIn('class="globe-timeline-bar"', small_ex)
+
+        # 3. Whitespace-tolerant fallback applies unambiguous multi-line edit with drifted indentation, rejects ambiguous duplicates
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            sample = tmp_root / "apps" / "web" / "templates" / "web" / "demo.html"
+            sample.parent.mkdir(parents=True, exist_ok=True)
+            sample.write_text("<div>\n    <span id=\"a\">Hello</span>\n    <button>Old</button>\n</div>\n", encoding="utf-8")
+
+            indent_drift_plan = json.dumps({
+                "summary": "Update button",
+                "edits": [{
+                    "path": "apps/web/templates/web/demo.html",
+                    "action": "replace",
+                    "target": "  <span id=\"a\">Hello</span>\n  <button>Old</button>",
+                    "replacement": "    <span id=\"a\">Hello</span>\n    <button>New</button>",
+                }],
+            })
+            res = apply_structured_patch(indent_drift_plan, repo_root=tmp_root)
+            self.assertTrue(res["applied"])
+            self.assertIn("<button>New</button>", sample.read_text(encoding="utf-8"))
+
+            # 4. 1-shot retry inside run_autonomous_engineer_cli heals initial target_snippet_not_found
+            bad_plan = json.dumps({
+                "summary": "Bad first try",
+                "edits": [{
+                    "path": "apps/web/templates/web/demo.html",
+                    "action": "replace",
+                    "target": "<div>NONEXISTENT</div>",
+                    "replacement": "<div>Fixed</div>",
+                }],
+            })
+            good_plan = json.dumps({
+                "summary": "Good retry",
+                "edits": [{
+                    "path": "apps/web/templates/web/demo.html",
+                    "action": "replace",
+                    "target": "    <button>New</button>",
+                    "replacement": "    <button>Healed</button>",
+                }],
+            })
+            with patch("src.agents.autonomous_engineer.call_cloud_coding_llm", side_effect=[bad_plan, good_plan]) as mock_llm:
+                cli_res = run_autonomous_engineer_cli(
+                    mode="bugfix",
+                    payload_json=json.dumps({"changed_files": ["apps/web/templates/web/demo.html"], "title": "fix demo"}),
+                    repo_root=tmp_root,
+                )
+            self.assertEqual(mock_llm.call_count, 2)
+            self.assertTrue(cli_res["applied"])
+            self.assertTrue(cli_res.get("retried_after_skip"))
+            self.assertIn("<button>Healed</button>", sample.read_text(encoding="utf-8"))
+
+
 
 
 

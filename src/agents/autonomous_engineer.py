@@ -82,7 +82,28 @@ _API_PREFIX_TO_BACKEND: Dict[str, List[str]] = {
     "crisis-early-warning": ["apps/api/ninja.py", "src/early_warning/inference.py"],
 }
 
-_DOMAIN_SHORT_TERMS = {"gdp", "cpi", "rag", "csv", "api", "llm", "org", "lab", "fx", "oil", "pdf", "bug", "rss"}
+_DOMAIN_SHORT_TERMS = {
+    "gdp", "cpi", "rag", "csv", "api", "llm", "org", "lab", "fx", "oil", "pdf", "bug", "rss",
+    "bar", "tab", "nav", "btn", "box", "map",
+}
+
+_UI_SYNONYMS: Dict[str, Tuple[str, ...]] = {
+    "timelaps": ("timeline", "slider", "dock", "play"),
+    "timelapse": ("timeline", "slider", "dock", "play"),
+    "timeline": ("slider", "dock", "play"),
+    "slider": ("timeline", "range", "dock"),
+    "down": ("bottom", "dock", "footer"),
+    "bottom": ("dock", "footer", "timeline"),
+    "below": ("bottom", "dock"),
+    "top": ("header", "navbar", "floating-top"),
+    "header": ("navbar", "floating-top"),
+    "sidebar": ("drawer", "nav"),
+    "drawer": ("sidebar", "collapsed"),
+    "chart": ("canvas", "chart"),
+    "graph": ("canvas", "chart"),
+    "close": ("toggle", "collapsed"),
+    "hide": ("toggle", "collapsed", "close"),
+}
 
 _API_ROUTE_RE = re.compile(
     r"""["'`](?:/api)?(/(?:admin|teaching|lab|org|trust|bugs|telemetry|internal|ask-atlas|wallet|news|market|indexes|realtime|personal|macro|forecasts?|globe|analytics|nowcast|crisis-early-warning)(?:/[A-Za-z0-9_./{}$-]*)?)"""
@@ -96,15 +117,15 @@ def _load_skill(filename: str) -> str:
 
 _STOP_WORDS = {
     "that", "this", "with", "from", "like", "have", "what", "when", "where", "page",
-    "button", "buttons", "buuton", "list", "lists", "close", "open", "true", "false", "none",
+    "button", "buttons", "buuton", "true", "false", "none",
     "file", "line", "error", "atlas", "panel", "control", "admin", "make", "add",
     "want", "need", "please", "should", "could", "would", "into", "about", "there",
-    "their", "they", "also", "only", "very", "does", "dont", "cant", "there", "here",
+    "their", "they", "also", "only", "very", "does", "dont", "cant", "here",
 }
 
 
 def _extract_payload_terms(payload: Dict[str, Any]) -> List[Tuple[str, float]]:
-    """Builds weighted search phrases/tokens from a bug/upgrade/repair payload."""
+    """Builds weighted search phrases/tokens (with UI synonym expansion) from a task payload."""
     terms: List[Tuple[str, float]] = []
     seen = set()
 
@@ -117,11 +138,14 @@ def _extract_payload_terms(payload: Dict[str, Any]) -> List[Tuple[str, float]]:
     primary_blob = " ".join(
         str(payload.get(k) or "") for k in ("title", "description", "summary")
     )
-    # 1. Add high-signal single domain words first so bigrams never push them past the cap
+    # 1. Add high-signal single domain words & UI synonyms first so bigrams never push them out
+    soft_ui_words = {"close", "open", "list", "lists", "bar", "down", "top"}
     for w in re.findall(r"[A-Za-z0-9_-]{3,}", primary_blob):
         wl = w.lower()
         if (len(wl) >= 4 or wl in _DOMAIN_SHORT_TERMS) and wl not in _STOP_WORDS:
-            _add(wl, 2.5)
+            _add(wl, 1.3 if wl in soft_ui_words else 2.5)
+        for syn in _UI_SYNONYMS.get(wl, ()):
+            _add(syn, 2.0)
 
     # 2. Add exact segment phrases & clean non-stopword bigrams
     for seg in re.split(r"[:,\n;|]+", primary_blob):
@@ -146,10 +170,10 @@ def _extract_payload_terms(payload: Dict[str, Any]) -> List[Tuple[str, float]]:
                 if w.lower() not in _STOP_WORDS:
                     _add(w.lower(), 2.5)
 
-    return terms[:40]
+    return terms[:45]
 
 
-def _extract_relevant_excerpt(content: str, terms: List[Tuple[str, float]], max_chars: int = 28000) -> str:
+def _extract_relevant_excerpt(content: str, terms: List[Tuple[str, float]], max_chars: int = 48000) -> str:
     """
     Returns full content when <= max_chars; otherwise merges the file header,
     keyword-matched windows (+/-42 lines), linked `<script>` handler windows (+/-28 lines),
@@ -165,8 +189,12 @@ def _extract_relevant_excerpt(content: str, terms: List[Tuple[str, float]], max_
         return ""
 
     script_start: Optional[int] = None
+    content_start: int = 0
     for idx, ln in enumerate(lines):
-        if "<script" in ln.lower():
+        low_ln = ln.lower()
+        if ("block content" in low_ln or "</style>" in low_ln) and script_start is None:
+            content_start = max(content_start, idx)
+        if "<script" in low_ln and script_start is None:
             script_start = idx
             break
 
@@ -174,12 +202,35 @@ def _extract_relevant_excerpt(content: str, terms: List[Tuple[str, float]], max_
     if n > 90:
         windows.append((max(40, n - 35), n))
 
+    compiled_terms: List[Tuple[Any, str, float]] = []
+    for term, w in terms:
+        if " " not in term and len(term) <= 5 and term.isalnum():
+            compiled_terms.append((re.compile(rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])"), term, w))
+        else:
+            compiled_terms.append((None, term, w))
+
     scored: List[Tuple[float, int]] = []
     for idx, ln in enumerate(lines):
         low = ln.lower()
-        score = sum(w for term, w in terms if term in low)
+        score = 0.0
+        for rx, term, w in compiled_terms:
+            if rx is not None:
+                if rx.search(low):
+                    score += w
+            elif term in low:
+                score += w
         if score > 0:
             scored.append((score, idx))
+
+    # Fallback 4-char prefix stem matching if exact keywords were sparse (e.g., typo like "timelaps" -> "time")
+    if len(scored) < 3:
+        stems = sorted({t[:4] for t, _ in terms if " " not in t and len(t) >= 6 and t[:4] not in _STOP_WORDS})
+        if stems:
+            for idx, ln in enumerate(lines):
+                low = ln.lower()
+                st_score = sum(1.4 for st in stems if st in low)
+                if st_score > 0:
+                    scored.append((st_score, idx))
 
     scored.sort(key=lambda item: (-item[0], item[1]))
     chosen_anchors: List[int] = []
@@ -187,13 +238,22 @@ def _extract_relevant_excerpt(content: str, terms: List[Tuple[str, float]], max_
     js_anchors: List[int] = []
 
     if script_start is not None:
+        # Prioritize HTML body markup (after </style> / {% block content %}) so CSS rules never starve DOM elements
         for _, idx in scored:
-            if idx < script_start and all(abs(idx - a) >= 35 for a in html_anchors):
+            if content_start <= idx < script_start and all(abs(idx - a) >= 35 for a in html_anchors):
                 html_anchors.append(idx)
                 chosen_anchors.append(idx)
-                windows.append((max(0, idx - 42), min(n, idx + 43)))
+                windows.append((max(content_start, idx - 42), min(script_start, idx + 43)))
             if len(html_anchors) >= 3:
                 break
+        if len(html_anchors) < 3 and content_start > 0:
+            for _, idx in scored:
+                if idx < content_start and all(abs(idx - a) >= 35 for a in html_anchors):
+                    html_anchors.append(idx)
+                    chosen_anchors.append(idx)
+                    windows.append((max(0, idx - 35), min(content_start, idx + 36)))
+                if len(html_anchors) >= 3:
+                    break
         for _, idx in scored:
             if idx >= script_start and all(abs(idx - a) >= 35 for a in js_anchors):
                 js_anchors.append(idx)
@@ -243,16 +303,32 @@ def _extract_relevant_excerpt(content: str, terms: List[Tuple[str, float]], max_
         mid = n // 2
         windows.append((max(40, mid - 45), min(n, mid + 45)))
 
-    windows.sort()
-    merged: List[List[int]] = []
-    for s, e in windows:
-        if not merged or s > merged[-1][1] + 5:
-            merged.append([s, e])
-        else:
-            merged[-1][1] = max(merged[-1][1], e)
+    def _merge_windows(raw_wins: List[Tuple[int, int]]) -> List[List[int]]:
+        raw_wins.sort()
+        out: List[List[int]] = []
+        for s, e in raw_wins:
+            if not out or s > out[-1][1] + 5:
+                out.append([s, e])
+            else:
+                out[-1][1] = max(out[-1][1], e)
+        return out
+
+    merged = _merge_windows(windows)
 
     def _chunk_text(s: int, e: int) -> str:
         return "\n".join(lines[s:e])
+
+    # If sparse matches left >35% of max_chars unused on a large file, widen coverage across HTML/body sections
+    cur_len = sum(len(_chunk_text(s, e)) for s, e in merged)
+    if cur_len < int(max_chars * 0.65):
+        if script_start is not None and script_start > max(45, content_start + 5):
+            # Ensure the template's HTML body markup before <script> is well covered
+            windows.append((max(40, content_start), min(n, script_start + 35)))
+        else:
+            step = max(40, n // 4)
+            for pos in range(step, n - 35, step):
+                windows.append((max(0, pos - 35), min(n, pos + 35)))
+        merged = _merge_windows(windows)
 
     tail_idx = len(merged) - 1 if (len(merged) > 1 and merged[-1][1] == n) else None
     raw_chunks = [_chunk_text(s, e) for s, e in merged]
@@ -383,7 +459,7 @@ def collect_repo_context(
     payload: Dict[str, Any],
     repo_root: Optional[Path] = None,
     max_files: int = 6,
-    max_chars_per_file: int = 28000,
+    max_chars_per_file: int = 48000,
 ) -> List[Dict[str, str]]:
     """
     Collects editable repository file contents relevant to the current task using
@@ -773,6 +849,34 @@ def _extract_json_object(raw_text: str) -> Dict[str, Any]:
     return json.loads(txt)
 
 
+def _replace_snippet_whitespace_tolerant(old_lf: str, tgt_lf: str, rep_lf: str) -> Optional[str]:
+    """
+    Safe fallback matcher when an LLM's `target` differs only by leading/trailing line
+    indentation. Requires >=2 non-empty lines AND a single unambiguous match in `old_lf`.
+    """
+    tgt_lines = tgt_lf.splitlines()
+    non_empty = [ln.strip() for ln in tgt_lines if ln.strip()]
+    if len(non_empty) < 2:
+        return None
+    old_lines = old_lf.splitlines()
+    m = len(tgt_lines)
+    if m > len(old_lines):
+        return None
+    stripped_tgt = [ln.strip() for ln in tgt_lines]
+    matches: List[int] = []
+    for i in range(len(old_lines) - m + 1):
+        if all(old_lines[i + j].strip() == stripped_tgt[j] for j in range(m)):
+            matches.append(i)
+            if len(matches) > 1:
+                return None  # Ambiguous — refuse to guess
+    if len(matches) != 1:
+        return None
+    idx = matches[0]
+    new_lines = old_lines[:idx] + rep_lf.splitlines() + old_lines[idx + m :]
+    trailing = "\n" if old_lf.endswith("\n") else ""
+    return "\n".join(new_lines) + trailing
+
+
 def apply_structured_patch(
     response_json_str: str,
     repo_root: Path,
@@ -848,15 +952,23 @@ def apply_structured_patch(
                 old_lf = old.replace("\r\n", "\n")
                 tgt_lf = target.replace("\r\n", "\n")
                 rep_lf = replacement.replace("\r\n", "\n")
+                new_text: Optional[str] = None
                 if tgt_lf and tgt_lf in old_lf:
                     new_text = old_lf.replace(tgt_lf, rep_lf, 1)
+                elif tgt_lf:
+                    new_text = _replace_snippet_whitespace_tolerant(old_lf, tgt_lf, rep_lf)
+                if new_text is not None:
                     if "\r\n" in old:
                         new_text = new_text.replace("\n", "\r\n")
                     with open(abs_p, "w", encoding="utf-8", newline="") as fh:
                         fh.write(new_text)
                     files_written.append(rel)
                 else:
-                    skipped_edits.append({"path": rel, "reason": "target_snippet_not_found"})
+                    skipped_edits.append({
+                        "path": rel,
+                        "reason": "target_snippet_not_found",
+                        "target_preview": target[:200],
+                    })
                     print(f"[warn] Skipped edit on {rel}: target_snippet_not_found", file=sys.stderr)
 
     return {
@@ -884,7 +996,55 @@ def run_autonomous_engineer_cli(
         mode=mode, payload=payload, learnings=learnings, repo_context=repo_context
     )
     raw = call_cloud_coding_llm(sys_p, usr_p)
-    return apply_structured_patch(raw, repo_root=root, dry_run=dry_run)
+    result = apply_structured_patch(raw, repo_root=root, dry_run=dry_run)
+
+    # 1-shot self-healing retry when edits were skipped with target_snippet_not_found
+    if not dry_run and not result.get("applied") and result.get("skipped_edits"):
+        skipped = result["skipped_edits"]
+        skipped_paths: List[str] = []
+        preview_blob = ""
+        for item in skipped:
+            p = str(item.get("path") or "").strip().replace("\\", "/")
+            denied, _ = is_path_denied(p)
+            if p and not denied and p not in skipped_paths:
+                skipped_paths.append(p)
+            preview_blob += " " + str(item.get("target_preview") or "")
+
+        retry_payload = dict(payload)
+        retry_payload["previous_skipped_edits"] = skipped
+        retry_payload["description"] = (
+            f"{payload.get('description', '')}\n\n"
+            "IMPORTANT PATCH RETRY: Your previous edit had `target_snippet_not_found`. "
+            "Copy `target` character-for-character from the EXACT repository file contents below."
+        ).strip()
+        if preview_blob.strip():
+            retry_payload["summary"] = preview_blob.strip()[:400]
+
+        retry_ctx = collect_repo_context(
+            mode=mode,
+            payload=retry_payload,
+            repo_root=root,
+            max_chars_per_file=65000,
+        )
+        # Guarantee each skipped file is present with expanded context
+        have_paths = {c["path"] for c in retry_ctx}
+        retry_terms = _extract_payload_terms(retry_payload)
+        for sp in skipped_paths:
+            if sp not in have_paths:
+                fp = (root / sp).resolve()
+                if fp.is_relative_to(root) and fp.is_file():
+                    content = fp.read_text(encoding="utf-8", errors="ignore")
+                    retry_ctx.insert(0, {"path": sp, "content": _extract_relevant_excerpt(content, retry_terms, max_chars=65000)})
+
+        print(f"[info] Retrying patch generation after skipped_edits on {skipped_paths}...", file=sys.stderr)
+        sys_p2, usr_p2 = build_engineer_prompt(
+            mode=mode, payload=retry_payload, learnings=learnings, repo_context=retry_ctx
+        )
+        raw2 = call_cloud_coding_llm(sys_p2, usr_p2)
+        result = apply_structured_patch(raw2, repo_root=root, dry_run=dry_run)
+        result["retried_after_skip"] = True
+
+    return result
 
 
 def main() -> int:
