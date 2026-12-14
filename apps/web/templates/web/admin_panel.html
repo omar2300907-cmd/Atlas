@@ -447,8 +447,11 @@
 
     <div class="grid-2">
       <div class="studio-card">
-        <div class="studio-card-head"><h3 class="studio-card-title">User Accounts &amp; Roles</h3></div>
-        <table class="studio-table"><thead><tr><th>User</th><th>Role</th><th>Update Role</th></tr></thead><tbody id="adm-users"></tbody></table>
+        <div class="studio-card-head">
+          <h3 class="studio-card-title">User Accounts &amp; Roles</h3>
+          <input id="adm-user-search" placeholder="Search users..." oninput="ADM.filterUsers()" style="padding:4px 8px;font-size:0.75rem;width:150px;" />
+        </div>
+        <table class="studio-table"><thead><tr><th>User</th><th>Role</th><th>Update Role</th><th>Actions</th></tr></thead><tbody id="adm-users"></tbody></table>
       </div>
       <div class="studio-card">
         <div class="studio-card-head"><h3 class="studio-card-title">Data Quality Audits</h3></div>
@@ -1381,6 +1384,8 @@ const ADM = {
   async addSrc() { await ATLAS_CORE.api("/admin/sources", { method: "POST", body: JSON.stringify({ name: document.getElementById("src-nm").value, rss_url: document.getElementById("src-url").value, trust_tier: document.getElementById("src-tier").value }) }); ATLAS_CORE.toast("Source added."); this.load(); },
   async delSrc(id) { await ATLAS_CORE.api(`/admin/sources/${id}`, { method: "DELETE" }); ATLAS_CORE.toast("Source removed."); this.load(); },
   async setRole(uid, role) { await ATLAS_CORE.api(`/admin/users/${uid}/role`, { method: "PATCH", body: JSON.stringify({ role }) }); ATLAS_CORE.toast(`Updated role to ${role}.`); this.load(); },
+  async delUser(uid) { if(confirm('Delete user?')) { await ATLAS_CORE.api(`/admin/users/${uid}`, { method: "DELETE" }); ATLAS_CORE.toast("User deleted."); this.load(); } },
+  filterUsers() { const q = document.getElementById("adm-user-search").value.toLowerCase(); Array.from(document.querySelectorAll("#adm-users tr")).forEach(tr => tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none"); },
   async syncLive() { const r = await ATLAS_CORE.api("/admin/sync-live", { method: "POST" }); ATLAS_CORE.toast(r.message); },
   _collapsedStoreKey: "atlas_adm_collapsed_v1",
   _getCollapsedMap() {
