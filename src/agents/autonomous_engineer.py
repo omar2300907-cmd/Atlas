@@ -39,23 +39,54 @@ PAGE_PATH_FILES: Dict[str, List[str]] = {
         "src/llm/atlas_db_tools.py",
         "src/llm/real_llm_engine.py",
     ],
-    "/globe/": ["apps/web/templates/web/globe.html", "apps/api/routers_macro.py"],
+    "/globe/": ["apps/web/templates/web/globe.html", "apps/api/routers_macro.py", "apps/api/services/v2_engines.py"],
     "/news/": ["apps/web/templates/web/news.html", "apps/api/routers_household.py", "src/llm/atlas_rag.py"],
     "/indexes/": ["apps/web/templates/web/indexes.html", "apps/api/routers_household.py", "apps/api/services/v2_engines.py"],
     "/analytics/": ["apps/web/templates/web/analytics.html", "apps/api/routers_macro.py", "src/forecasting/multi_horizon.py"],
     "/trust/": ["apps/web/templates/web/trust.html", "apps/api/routers_admin_lab.py", "src/forecasting/truth_auditor.py"],
     "/pricing/": ["apps/web/templates/web/pricing.html", "apps/web/templates/web/landing.html"],
-    "/market/": ["apps/web/templates/web/market.html", "apps/api/routers_household.py"],
-    "/wallet/": ["apps/web/templates/web/wallet_inflation.html", "apps/api/routers_household.py"],
-    "/wallet/inflation/": ["apps/web/templates/web/wallet_inflation.html", "apps/api/routers_household.py"],
+    "/market/": ["apps/web/templates/web/market.html", "apps/api/routers_household.py", "apps/api/services/v2_engines.py"],
+    "/wallet/": ["apps/web/templates/web/wallet_inflation.html", "apps/api/routers_household.py", "apps/api/services/v2_engines.py"],
+    "/wallet/inflation/": ["apps/web/templates/web/wallet_inflation.html", "apps/api/routers_household.py", "apps/api/services/v2_engines.py"],
     "/wallet/telegram/": ["apps/web/templates/web/wallet_telegram.html", "apps/api/routers_household.py"],
-    "/wallet/seasonal/": ["apps/web/templates/web/wallet_seasonal.html", "apps/api/routers_household.py"],
-    "/lab/": ["apps/web/templates/web/lab.html", "apps/api/routers_admin_lab.py"],
+    "/wallet/seasonal/": ["apps/web/templates/web/wallet_seasonal.html", "apps/api/routers_household.py", "apps/api/services/v2_engines.py"],
+    "/lab/": ["apps/web/templates/web/lab.html", "apps/api/routers_admin_lab.py", "apps/api/services/v2_engines.py"],
     "/org/": ["apps/web/templates/web/org_portal.html", "apps/api/routers_admin_lab.py"],
     "/admin-panel/": ["apps/web/templates/web/admin_panel.html", "apps/api/routers_admin_lab.py"],
     "/": ["apps/web/templates/web/landing.html", "apps/web/templates/web/base_app.html"],
-    "/app/": ["apps/web/templates/web/overview.html", "apps/web/templates/web/base_app.html"],
+    "/app/": ["apps/web/templates/web/overview.html", "apps/api/routers_household.py", "apps/api/routers_macro.py"],
 }
+
+_API_PREFIX_TO_BACKEND: Dict[str, List[str]] = {
+    "admin": ["apps/api/routers_admin_lab.py"],
+    "teaching": ["apps/api/routers_admin_lab.py"],
+    "lab": ["apps/api/routers_admin_lab.py"],
+    "org": ["apps/api/routers_admin_lab.py"],
+    "trust": ["apps/api/routers_admin_lab.py", "src/forecasting/truth_auditor.py"],
+    "bugs": ["apps/api/routers_admin_lab.py"],
+    "telemetry": ["apps/api/routers_admin_lab.py"],
+    "internal": ["apps/api/routers_admin_lab.py"],
+    "ask-atlas": ["apps/api/routers_household.py", "src/llm/atlas_rag.py", "src/llm/atlas_db_tools.py"],
+    "wallet": ["apps/api/routers_household.py", "apps/api/services/v2_engines.py"],
+    "news": ["apps/api/routers_household.py"],
+    "market": ["apps/api/routers_household.py", "apps/api/services/v2_engines.py"],
+    "indexes": ["apps/api/routers_household.py", "apps/api/services/v2_engines.py"],
+    "realtime": ["apps/api/routers_household.py", "apps/api/ninja.py"],
+    "personal": ["apps/api/ninja.py"],
+    "macro": ["apps/api/routers_macro.py", "apps/api/ninja.py"],
+    "forecast": ["apps/api/routers_macro.py", "src/forecasting/multi_horizon.py"],
+    "forecasts": ["apps/api/routers_macro.py", "src/forecasting/multi_horizon.py"],
+    "globe": ["apps/api/routers_macro.py", "apps/api/services/v2_engines.py"],
+    "analytics": ["apps/api/routers_macro.py", "src/forecasting/multi_horizon.py"],
+    "nowcast": ["apps/api/ninja.py", "src/nowcasting/inference.py"],
+    "crisis-early-warning": ["apps/api/ninja.py", "src/early_warning/inference.py"],
+}
+
+_DOMAIN_SHORT_TERMS = {"gdp", "cpi", "rag", "csv", "api", "llm", "org", "lab", "fx", "oil", "pdf", "bug", "rss"}
+
+_API_ROUTE_RE = re.compile(
+    r"""["'`](?:/api)?(/(?:admin|teaching|lab|org|trust|bugs|telemetry|internal|ask-atlas|wallet|news|market|indexes|realtime|personal|macro|forecasts?|globe|analytics|nowcast|crisis-early-warning)(?:/[A-Za-z0-9_./{}$-]*)?)"""
+)
 
 
 def _load_skill(filename: str) -> str:
@@ -65,8 +96,10 @@ def _load_skill(filename: str) -> str:
 
 _STOP_WORDS = {
     "that", "this", "with", "from", "like", "have", "what", "when", "where", "page",
-    "button", "buuton", "list", "lists", "close", "open", "true", "false", "none",
+    "button", "buttons", "buuton", "list", "lists", "close", "open", "true", "false", "none",
     "file", "line", "error", "atlas", "panel", "control", "admin", "make", "add",
+    "want", "need", "please", "should", "could", "would", "into", "about", "there",
+    "their", "they", "also", "only", "very", "does", "dont", "cant", "there", "here",
 }
 
 
@@ -77,24 +110,29 @@ def _extract_payload_terms(payload: Dict[str, Any]) -> List[Tuple[str, float]]:
 
     def _add(term: str, weight: float) -> None:
         t = " ".join((term or "").lower().split())
-        if len(t) >= 4 and t not in seen:
+        if (len(t) >= 4 or t in _DOMAIN_SHORT_TERMS) and t not in seen:
             seen.add(t)
             terms.append((t, weight))
 
     primary_blob = " ".join(
         str(payload.get(k) or "") for k in ("title", "description", "summary")
     )
+    # 1. Add high-signal single domain words first so bigrams never push them past the cap
+    for w in re.findall(r"[A-Za-z0-9_-]{3,}", primary_blob):
+        wl = w.lower()
+        if (len(wl) >= 4 or wl in _DOMAIN_SHORT_TERMS) and wl not in _STOP_WORDS:
+            _add(wl, 2.5)
+
+    # 2. Add exact segment phrases & clean non-stopword bigrams
     for seg in re.split(r"[:,\n;|]+", primary_blob):
         clean_seg = " ".join(seg.strip().split())
-        if len(clean_seg) >= 6:
+        if 6 <= len(clean_seg) <= 48:
             _add(clean_seg, 5.0)
-        words = [w for w in re.findall(r"[A-Za-z0-9_-]{3,}", clean_seg)]
+        words = [w.lower() for w in re.findall(r"[A-Za-z0-9_-]{3,}", clean_seg)]
         for i in range(len(words) - 1):
-            _add(f"{words[i]} {words[i + 1]}", 3.5)
-        for w in words:
-            wl = w.lower()
-            if len(wl) >= 4 and wl not in _STOP_WORDS:
-                _add(wl, 2.0)
+            w1, w2 = words[i], words[i + 1]
+            if w1 not in _STOP_WORDS and w2 not in _STOP_WORDS:
+                _add(f"{w1} {w2}", 3.5)
 
     err_blob = str(payload.get("error_output") or "")
     for tok in re.findall(r"(?:test_[A-Za-z0-9_]+|/[a-z0-9_-]+/|[A-Za-z0-9_]{5,})", err_blob):
@@ -108,14 +146,15 @@ def _extract_payload_terms(payload: Dict[str, Any]) -> List[Tuple[str, float]]:
                 if w.lower() not in _STOP_WORDS:
                     _add(w.lower(), 2.5)
 
-    return terms[:35]
+    return terms[:40]
 
 
 def _extract_relevant_excerpt(content: str, terms: List[Tuple[str, float]], max_chars: int = 28000) -> str:
     """
-    Returns full content when <= max_chars; otherwise merges the file header with
-    keyword-matched windows (+/-65 lines) and linked JS handler windows so large files
-    like admin_panel.html expose the exact section to edit.
+    Returns full content when <= max_chars; otherwise merges the file header,
+    keyword-matched windows (+/-42 lines), linked `<script>` handler windows (+/-28 lines),
+    and the closing tail while reserving dedicated budget for JS handlers so large
+    templates like admin_panel.html expose BOTH HTML cards and their JS API calls.
     """
     if len(content) <= max_chars:
         return content
@@ -125,10 +164,16 @@ def _extract_relevant_excerpt(content: str, terms: List[Tuple[str, float]], max_
     if n == 0:
         return ""
 
-    windows: List[Tuple[int, int]] = [(0, min(n, 55))]
+    script_start: Optional[int] = None
+    for idx, ln in enumerate(lines):
+        if "<script" in ln.lower():
+            script_start = idx
+            break
+
+    windows: List[Tuple[int, int]] = [(0, min(n, 40))]
     if n > 90:
-        # Always include the closing block (e.g. closing JS object methods in large HTML templates)
-        windows.append((max(55, n - 35), n))
+        windows.append((max(40, n - 35), n))
+
     scored: List[Tuple[float, int]] = []
     for idx, ln in enumerate(lines):
         low = ln.lower()
@@ -138,35 +183,65 @@ def _extract_relevant_excerpt(content: str, terms: List[Tuple[str, float]], max_
 
     scored.sort(key=lambda item: (-item[0], item[1]))
     chosen_anchors: List[int] = []
-    for _, idx in scored:
-        if all(abs(idx - a) >= 40 for a in chosen_anchors):
-            chosen_anchors.append(idx)
-            windows.append((max(0, idx - 65), min(n, idx + 66)))
-        if len(chosen_anchors) >= 5:
-            break
+    html_anchors: List[int] = []
+    js_anchors: List[int] = []
 
-    # Follow HTML id="..." / onclick="..." handles into <script> blocks further down
+    if script_start is not None:
+        for _, idx in scored:
+            if idx < script_start and all(abs(idx - a) >= 35 for a in html_anchors):
+                html_anchors.append(idx)
+                chosen_anchors.append(idx)
+                windows.append((max(0, idx - 42), min(n, idx + 43)))
+            if len(html_anchors) >= 3:
+                break
+        for _, idx in scored:
+            if idx >= script_start and all(abs(idx - a) >= 35 for a in js_anchors):
+                js_anchors.append(idx)
+                chosen_anchors.append(idx)
+                windows.append((max(script_start, idx - 28), min(n, idx + 29)))
+            if len(js_anchors) >= 2:
+                break
+    else:
+        for _, idx in scored:
+            if all(abs(idx - a) >= 35 for a in chosen_anchors):
+                chosen_anchors.append(idx)
+                windows.append((max(0, idx - 42), min(n, idx + 43)))
+            if len(chosen_anchors) >= 4:
+                break
+
+    # Follow HTML id="..." / onclick="..." / oninput="..." handles into <script> blocks
     ref_tokens: List[str] = []
-    for a in chosen_anchors[:3]:
-        snippet = "\n".join(lines[max(0, a - 10) : min(n, a + 25)])
-        for m in re.findall(r'(?:id|onclick)\s*=\s*["\']([A-Za-z0-9_.-]{4,})', snippet):
+    anchor_pool = html_anchors[:3] if html_anchors else chosen_anchors[:3]
+    for a in anchor_pool:
+        snippet = "\n".join(lines[max(0, a - 12) : min(n, a + 28)])
+        for m in re.findall(r'(?:id|onclick|oninput|onchange|onsubmit)\s*=\s*["\']([A-Za-z0-9_.-]{4,})', snippet):
             base_tok = m.split("(")[0].split(".")[-1]
-            if base_tok not in ref_tokens:
+            if base_tok and base_tok not in ref_tokens:
                 ref_tokens.append(base_tok)
 
-    js_windows = 0
     if ref_tokens:
-        for idx in range(min(n, (chosen_anchors[0] + 30) if chosen_anchors else 55), n):
+        search_from = script_start if script_start is not None else min(n, (chosen_anchors[0] + 25) if chosen_anchors else 45)
+        js_scored: List[Tuple[float, int]] = []
+        for idx in range(search_from, n):
             ln = lines[idx]
-            if any(tok in ln for tok in ref_tokens[:8]):
-                windows.append((max(0, idx - 40), min(n, idx + 41)))
-                js_windows += 1
-                if js_windows >= 2:
-                    break
+            hits = sum(1 for tok in ref_tokens[:16] if tok in ln)
+            if hits > 0:
+                low = ln.lower()
+                kw_bonus = sum(w * 0.4 for term, w in terms if term in low)
+                js_scored.append((hits * 3.0 + kw_bonus, idx))
+        js_scored.sort(key=lambda item: (-item[0], item[1]))
+        added_ref_js = 0
+        for _, idx in js_scored:
+            if all(abs(idx - a) >= 35 for a in js_anchors):
+                js_anchors.append(idx)
+                windows.append((max(search_from, idx - 28), min(n, idx + 29)))
+                added_ref_js += 1
+            if added_ref_js >= 2:
+                break
 
-    if len(windows) == 1 and n > 55:
+    if len(windows) <= 2 and n > 60:
         mid = n // 2
-        windows.append((max(55, mid - 50), min(n, mid + 50)))
+        windows.append((max(40, mid - 45), min(n, mid + 45)))
 
     windows.sort()
     merged: List[List[int]] = []
@@ -176,51 +251,146 @@ def _extract_relevant_excerpt(content: str, terms: List[Tuple[str, float]], max_
         else:
             merged[-1][1] = max(merged[-1][1], e)
 
-    out_parts: List[str] = []
-    total_len = 0
-    prev_end = 0
-    tail_window = merged[-1] if (len(merged) > 1 and merged[-1][1] == n) else None
-    body_windows = merged[:-1] if tail_window else merged
-    tail_chunk = ""
-    if tail_window:
-        tail_chunk = "\n".join(lines[tail_window[0] : tail_window[1]])
-    body_budget = max(2000, max_chars - (len(tail_chunk) + 80 if tail_chunk else 0))
+    def _chunk_text(s: int, e: int) -> str:
+        return "\n".join(lines[s:e])
 
-    for s, e in body_windows:
-        if s > prev_end:
-            marker = f"... [lines {prev_end + 1}-{s} omitted] ..."
-            out_parts.append(marker)
-            total_len += len(marker) + 1
-        chunk_lines = [lines[ln_no - 1] for ln_no in range(s + 1, e + 1)]
-        chunk = "\n".join(chunk_lines)
-        if total_len + len(chunk) > body_budget:
-            rem = max(400, body_budget - total_len)
-            chunk = chunk[:rem] + "\n... [truncated]"
+    tail_idx = len(merged) - 1 if (len(merged) > 1 and merged[-1][1] == n) else None
+    raw_chunks = [_chunk_text(s, e) for s, e in merged]
+    est_markers = len(merged) * 45
+    if sum(len(c) for c in raw_chunks) + est_markers <= max_chars:
+        out_parts: List[str] = []
+        prev_end = 0
+        for (s, e), chunk in zip(merged, raw_chunks):
+            if s > prev_end:
+                out_parts.append(f"... [lines {prev_end + 1}-{s} omitted] ...")
             out_parts.append(chunk)
             prev_end = e
-            break
+        return "\n".join(out_parts)
+
+    # Reserve dedicated budgets for tail + script windows + body windows so JS handlers are never starved
+    tail_cap = min(len(raw_chunks[tail_idx]), max(1200, max_chars // 6)) if tail_idx is not None else 0
+    rem_budget = max(2400, max_chars - tail_cap - est_markers - 160)
+
+    script_indices = [
+        i for i, (s, _) in enumerate(merged)
+        if i != tail_idx and script_start is not None and s >= script_start
+    ]
+    body_indices = [
+        i for i in range(len(merged))
+        if i != tail_idx and i not in script_indices
+    ]
+
+    script_total = sum(len(raw_chunks[i]) for i in script_indices)
+    body_total = sum(len(raw_chunks[i]) for i in body_indices)
+    if script_indices and body_indices:
+        script_budget = min(script_total, max(3200, int(rem_budget * 0.45)))
+        body_budget = max(2000, rem_budget - script_budget)
+    elif script_indices:
+        script_budget = rem_budget
+        body_budget = 0
+    else:
+        script_budget = 0
+        body_budget = rem_budget
+
+    def _allocate(indices: List[int], group_budget: int, min_floor: int) -> Dict[int, int]:
+        if not indices:
+            return {}
+        total = sum(len(raw_chunks[i]) for i in indices)
+        if total <= group_budget:
+            return {i: len(raw_chunks[i]) for i in indices}
+        alloc: Dict[int, int] = {}
+        equal_share = max(min_floor, group_budget // len(indices))
+        for i in indices:
+            prop = int(group_budget * (len(raw_chunks[i]) / max(1, total)))
+            alloc[i] = min(len(raw_chunks[i]), max(min(equal_share, len(raw_chunks[i])), prop))
+        return alloc
+
+    caps: Dict[int, int] = {}
+    caps.update(_allocate(body_indices, body_budget, 1400))
+    caps.update(_allocate(script_indices, script_budget, 1600))
+    if tail_idx is not None:
+        caps[tail_idx] = tail_cap
+
+    out_parts = []
+    prev_end = 0
+    for i, ((s, e), chunk) in enumerate(zip(merged, raw_chunks)):
+        if s > prev_end:
+            out_parts.append(f"... [lines {prev_end + 1}-{s} omitted] ...")
+        cap = caps.get(i, len(chunk))
+        if len(chunk) > cap:
+            chunk = chunk[: max(400, cap)] + "\n... [truncated]"
         out_parts.append(chunk)
-        total_len += len(chunk) + 1
         prev_end = e
-
-    if tail_window and tail_chunk:
-        if tail_window[0] > prev_end:
-            out_parts.append(f"... [lines {prev_end + 1}-{tail_window[0]} omitted] ...")
-        out_parts.append(tail_chunk)
-
     return "\n".join(out_parts)
+
+
+def _trace_frontend_api_routes(
+    frontend_excerpts: List[Dict[str, str]],
+    payload_terms: List[Tuple[str, float]],
+) -> Tuple[List[Tuple[str, float]], List[str]]:
+    """
+    Scans extracted frontend HTML/JS excerpts for ATLAS API paths (e.g. `/admin/users/...`)
+    and returns (weighted_backend_terms, discovered_backend_files) so backend Django Ninja
+    routers jump straight to the exact endpoints wired to the UI section being modified.
+    """
+    term_weights: Dict[str, float] = {}
+    discovered_files: List[str] = []
+    payload_stems = {
+        (t.rstrip("s") if len(t) > 4 else t)
+        for t, _ in payload_terms
+        if " " not in t and (len(t) >= 4 or t in _DOMAIN_SHORT_TERMS)
+    }
+
+    def _add_term(term: str, weight: float) -> None:
+        tl = term.strip().lower()
+        if len(tl) >= 4:
+            term_weights[tl] = max(term_weights.get(tl, 0.0), weight)
+
+    for item in frontend_excerpts:
+        content = item.get("content") or ""
+        for raw_route in _API_ROUTE_RE.findall(content):
+            static_route = raw_route.split("?")[0].split("${")[0].rstrip("/")
+            if not static_route or len(static_route) < 4:
+                continue
+            segs = [s for s in static_route.split("/") if s and not s.startswith("{")]
+            # Require at least 2 path segments so web navigation paths like `/lab/` or `/org/` are skipped
+            if len(segs) < 2:
+                continue
+            prefix = segs[0].lower()
+            for bpath in _API_PREFIX_TO_BACKEND.get(prefix, []):
+                if bpath not in discovered_files:
+                    discovered_files.append(bpath)
+
+            # Prioritize routes whose path segments match payload keywords over unrelated background routes
+            overlap = any(
+                (stem in static_route.lower()) or any(seg.lower().startswith(stem) for seg in segs[1:])
+                for stem in payload_stems
+                if len(stem) >= 3
+            )
+            route_w = 10.0 if overlap else 1.5
+            _add_term(static_route, route_w)
+            _add_term(static_route + "/", route_w)
+            for seg in segs[1:]:
+                if len(seg) >= 4 and seg.lower() not in _STOP_WORDS:
+                    _add_term(seg, 5.0 if overlap else 1.0)
+
+    traced_terms = sorted(term_weights.items(), key=lambda item: (-item[1], item[0]))
+    return traced_terms[:20], discovered_files
 
 
 def collect_repo_context(
     mode: str,
     payload: Dict[str, Any],
     repo_root: Optional[Path] = None,
-    max_files: int = 5,
+    max_files: int = 6,
     max_chars_per_file: int = 28000,
 ) -> List[Dict[str, str]]:
     """
     Collects editable repository file contents relevant to the current task using
-    keyword-windowed excerpts on large files so the Cloud Engineer never patches blind.
+    two-pass full-stack tracing:
+      1. Extracts keyword-windowed frontend excerpts (HTML + linked `<script>` handlers).
+      2. Traces frontend API paths (e.g. `/admin/users/...`) into backend Django Ninja
+         routers & services so full-stack backend + frontend edits never patch blind.
     Never exposes any file blocked by `safety_policy.is_path_denied()`.
     """
     root = Path(repo_root or Path.cwd()).resolve()
@@ -251,26 +421,96 @@ def collect_repo_context(
         if isinstance(c, dict) and c.get("path"):
             _queue(c["path"])
 
-    blob = f"{payload.get('title', '')} {payload.get('description', '')}".lower()
-    if any(k in blob for k in ("rag", "ask", "gemini", "llm")):
-        for rel in ("src/llm/atlas_rag.py", "src/llm/atlas_db_tools.py", "src/llm/real_llm_engine.py", "apps/web/templates/web/wallet_ask.html"):
+    blob = f"{payload.get('title', '')} {payload.get('description', '')} {payload.get('summary', '')}".lower()
+    if any(k in blob for k in ("rag", "ask", "gemini", "llm", "chatbot", "atlas ai")):
+        for rel in (
+            "apps/api/routers_household.py",
+            "src/llm/atlas_rag.py",
+            "src/llm/atlas_db_tools.py",
+            "src/llm/real_llm_engine.py",
+            "src/llm/living_rag.py",
+            "apps/web/templates/web/wallet_ask.html",
+        ):
             _queue(rel)
+    if any(k in blob for k in ("user", "role", "org", "classroom", "teaching", "bug", "release", "flag", "telemetry", "approve", "revert", "director")):
+        _queue("apps/api/routers_admin_lab.py")
+    if any(k in blob for k in ("forecast", "midas", "gdp", "cpi", "world bank", "macro", "globe", "country", "countries", "analytics", "nowcast")):
+        _queue("apps/api/routers_macro.py")
+        _queue("src/forecasting/multi_horizon.py")
+    if any(k in blob for k in ("track record", "truth", "accuracy", "backtest", "calibration")):
+        _queue("apps/api/routers_admin_lab.py")
+        _queue("src/forecasting/truth_auditor.py")
+    if any(k in blob for k in ("wallet", "grocery", "basket", "news", "reel", "telegram", "gold", "carat", "index", "commodity", "oil", "price", "market")):
+        _queue("apps/api/routers_household.py")
+        _queue("apps/api/services/v2_engines.py")
+    if any(k in blob for k in ("early warning", "crisis risk", "chronic hardship", "geopolitical")):
+        _queue("apps/api/ninja.py")
+        _queue("src/early_warning/inference.py")
+    if any(k in blob for k in ("schema", "pydantic", "serializer", "422")):
+        _queue("apps/api/schemas.py")
     if "globe" in blob:
         _queue("apps/web/templates/web/globe.html")
     if "index" in blob or "gold" in blob:
         _queue("apps/web/templates/web/indexes.html")
+
+    if any(k in blob for k in ("backend", "endpoint", "api", "500", "405", "404", "csv", "export")):
+        if not any(c.endswith(".py") for c in candidates):
+            for rel in ("apps/api/routers_admin_lab.py", "apps/api/routers_household.py", "apps/api/routers_macro.py"):
+                _queue(rel)
 
     if not candidates:
         for rel in ("apps/web/templates/web/base_app.html", "apps/web/templates/web/landing.html"):
             _queue(rel)
 
     terms = _extract_payload_terms(payload)
+    frontend_exts = (".html", ".js", ".css")
+
+    # Pass 1: Extract frontend excerpts first so API routes can be traced into backend routers
+    initial_selected = candidates[:max_files]
+    excerpt_map: Dict[str, str] = {}
+    frontend_items: List[Dict[str, str]] = []
+    for rel in initial_selected:
+        if rel.endswith(frontend_exts):
+            fp = (root / rel).resolve()
+            if fp.is_relative_to(root) and fp.is_file():
+                content = fp.read_text(encoding="utf-8", errors="ignore")
+                excerpt = _extract_relevant_excerpt(content, terms, max_chars=max_chars_per_file)
+                excerpt_map[rel] = excerpt
+                frontend_items.append({"path": rel, "content": excerpt})
+
+    traced_terms, traced_backends = _trace_frontend_api_routes(frontend_items, terms)
+    for bpath in traced_backends:
+        _queue(bpath)
+
+    # Ensure traced backend routers fit inside the final selected file list
+    final_selected = list(candidates[:max_files])
+    for bpath in traced_backends:
+        denied_b, _ = is_path_denied(bpath)
+        if not denied_b and bpath not in final_selected:
+            if len(final_selected) < max_files:
+                final_selected.append(bpath)
+            else:
+                # Replace the last non-traced slot so the exact backend router is always visible
+                final_selected[-1] = bpath
+
+    # Pass 2: Extract backend Python/config excerpts boosted by traced frontend API routes
+    backend_terms: List[Tuple[str, float]] = list(terms)
+    seen_bt = {t for t, _ in backend_terms}
+    for t, w in traced_terms:
+        if t not in seen_bt:
+            seen_bt.add(t)
+            backend_terms.append((t, w))
+
     ctx: List[Dict[str, str]] = []
-    for rel in candidates[:max_files]:
+    for rel in final_selected:
+        if rel in excerpt_map:
+            ctx.append({"path": rel, "content": excerpt_map[rel]})
+            continue
         fp = (root / rel).resolve()
         if fp.is_relative_to(root) and fp.is_file():
             content = fp.read_text(encoding="utf-8", errors="ignore")
-            excerpt = _extract_relevant_excerpt(content, terms, max_chars=max_chars_per_file)
+            use_terms = terms if rel.endswith(frontend_exts) else backend_terms
+            excerpt = _extract_relevant_excerpt(content, use_terms, max_chars=max_chars_per_file)
             ctx.append({"path": rel, "content": excerpt})
 
     tests_rel = "apps/platform_core/tests_autonomous.py"
@@ -308,22 +548,51 @@ def build_engineer_prompt(
 
     mode_rules = {
         "bugfix": (
-            "MANDATORY REPRODUCE-FIRST TDD CONTRACT:\n"
-            "1. Include a targeted regression test edit in `apps/platform_core/tests_autonomous.py` that reproduces the exact bug.\n"
-            "2. Include the minimal surgical code/template fix resolving the root cause. Whenever you add an `onclick=\"OBJ.fn(...)\"` button in HTML, ALWAYS ensure `OBJ.fn` is defined in `<script>` in the same edit plan, and keep visible text bilingual EN/AR without redundant English-only `aria-label`.\n"
-            "3. ATLAS test conventions: gated routes (`/admin-panel/`, `/wallet/*`, `/app/`) require `c.post('/api/auth/demo-login', data=json.dumps({'role': 'admin'}), content_type='application/json')` first; indent new methods inside `AutonomousPlatformCoreTests` with 4 spaces; zero Unicode emojis.\n"
-            "4. Never touch auth, RBAC, billing, settings, migrations, or workflows."
+            "MANDATORY FULL-STACK BACKEND + FRONTEND TDD CONTRACT:\n"
+            "1. FULL-STACK OWNERSHIP: You own BOTH the Backend Django Ninja API/Services "
+            "(`apps/api/routers_admin_lab.py`, `apps/api/routers_household.py`, `apps/api/routers_macro.py`, "
+            "`apps/api/ninja.py`, `apps/api/schemas.py`, `apps/api/services/*.py`, `apps/realtime/services/*.py`, "
+            "`src/llm/*.py`, `src/forecasting/*.py`, `src/early_warning/*.py`, `src/nowcasting/*.py`) "
+            "AND the Frontend Templates/JS (`apps/web/templates/web/*.html`, `apps/web/static/web/js/*.js`).\n"
+            "2. BACKEND-FIRST VERIFICATION: Whenever a bug fix or request requires server-side logic, data mutations, "
+            "filtering/search/export, RAG tools, or forecasting fixes — OR whenever frontend JS calls an endpoint "
+            "(`GET`/`POST`/`PUT`/`PATCH`/`DELETE /api/...`) — FIRST verify that exact HTTP method and path exist "
+            "and behave correctly in the provided `apps/api/*.py` router context. If missing or buggy, IMPLEMENT or FIX "
+            "the Django Ninja backend route and/or service in the same `edits` array! NEVER wire frontend JS to a "
+            "non-existent backend endpoint.\n"
+            "3. BACKEND SECURITY & RBAC: Protect endpoints with the existing guards imported in that router "
+            "(`require_roles(request, ['admin'])`, `require_auth(request)`, `require_feature(...)`), raise `HttpError(400/404, ...)` "
+            "for invalid input (e.g., never allow self-deletion or deleting the last Administrator), use Django ORM safely "
+            "(no raw SQL injection), and preserve NFR-01 monotonicity (`predicted_low <= predicted_mid <= predicted_high`).\n"
+            "4. FRONTEND WIRING: Whenever you add an `onclick=\"OBJ.fn(...)\"` or `oninput=\"OBJ.fn(...)\"` control in HTML, "
+            "ALWAYS define `OBJ.fn` in `<script>` in the same edit plan, keep visible text bilingual EN/AR without redundant "
+            "English-only `aria-label`, and use zero Unicode emojis.\n"
+            "5. REPRODUCE-FIRST FULL-STACK TESTS: Always append a targeted regression test inside `AutonomousPlatformCoreTests` "
+            "in `apps/platform_core/tests_autonomous.py` (4-space indent). When backend routes/services are added or fixed, "
+            "test BOTH the backend HTTP API (403 unauthorized role check via `self._auth_headers('citizen')`, 400 validation "
+            "edge case, and 200 success + DB state verification via `self._auth_headers('admin')`) AND any frontend UI wiring. "
+            "Gated web routes (`/admin-panel/`, `/wallet/*`, `/app/`) require `c.post('/api/auth/demo-login', "
+            "data=json.dumps({'role': 'admin'}), content_type='application/json')` first.\n"
+            "6. PROTECTED DENYLIST (NEVER MODIFY): `models.py`, `*/migrations/*`, `auth.py`, `routers_auth.py`, "
+            "`billing.py`, `routers_billing.py`, `middleware.py`, `views.py`, `settings.py`, `safety_policy.py`, "
+            "`release_manager.py`, `autonomous_engineer.py`, `.github/workflows/*`. Build backend features on existing ORM models."
         ),
         "repair-tests": (
             "FAILING TEST SELF-REPAIR CONTRACT (`repair-tests`):\n"
             "1. Inspect the exact Django `manage.py test` traceback (`error_output`), `skipped_edits`, and `git_diff` in the payload.\n"
-            "2. Fix the root cause cleanly (either the missing/mismatched template/code edit OR the broken test assertion/auth setup) WITHOUT deleting the new regression test.\n"
-            "3. ATLAS test conventions: gated routes (`/admin-panel/`, `/wallet/*`, `/app/`) require `c.post('/api/auth/demo-login', data=json.dumps({'role': 'admin'}), content_type='application/json')` before `c.get(...)`; indent test methods inside `AutonomousPlatformCoreTests` with 4 spaces; zero Unicode emojis."
+            "2. Fix the root cause cleanly across BOTH backend (`apps/api/*.py`, `src/**/*.py`) and frontend (`apps/web/**`) — "
+            "if a backend API test returns 404/405/500, implement or fix the missing/broken Django Ninja route or service "
+            "rather than deleting or weakening the regression test.\n"
+            "3. ATLAS test conventions: API RBAC tests use `self._auth_headers('admin')` / `self._auth_headers('citizen')`; "
+            "gated HTML routes (`/admin-panel/`, `/wallet/*`, `/app/`) require `c.post('/api/auth/demo-login', "
+            "data=json.dumps({'role': 'admin'}), content_type='application/json')` before `c.get(...)`; "
+            "indent test methods inside `AutonomousPlatformCoreTests` with 4 spaces; zero Unicode emojis."
         ),
         "competitor-gui": (
-            "COMPETITOR-BENCHMARKED GUI UPGRADE CONTRACT:\n"
+            "COMPETITOR-BENCHMARKED FULL-STACK GUI UPGRADE CONTRACT:\n"
             "1. Follow `atlas_gui_skill.md` strictly (zero emojis, responsive 375px flex-wrap, bilingual EN/AR, RTL logical CSS).\n"
-            "2. Bind strictly to existing verified ATLAS APIs; never invent fake placeholder metrics.\n"
+            "2. Bind strictly to verified ATLAS APIs (or add a clean read-only helper endpoint in an allowed `apps/api/routers_*.py` "
+            "backed by real DB/warehouse data); never invent fake placeholder metrics.\n"
             "3. Supply a unique snake_case `feature_flag_key` so Admin can toggle this UI improvement instantly."
         ),
         "growth": (
@@ -397,7 +666,7 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str) -> str:
                 "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
                 "generationConfig": {
                     "temperature": 0.15,
-                    "maxOutputTokens": 4096,
+                    "maxOutputTokens": 8192,
                     "responseMimeType": "application/json",
                 },
             }).encode("utf-8")

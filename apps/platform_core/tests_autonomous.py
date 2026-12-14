@@ -1465,6 +1465,65 @@ class AutonomousPlatformCoreTests(TestCase):
             self.assertIn(tok, adm_html)
         self.assertIsNone(re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]").search(adm_html))
 
+    def test_option_c_fullstack_frontend_to_backend_route_tracing(self):
+        """Full-stack Cloud Engineer preserves JS API windows, traces routes into backend routers, and enforces backend-first TDD."""
+        import re
+        from django.conf import settings as dj_settings
+        from src.agents.autonomous_engineer import build_engineer_prompt, collect_repo_context
+        from src.agents.safety_policy import is_path_denied
+
+        base = Path(dj_settings.BASE_DIR)
+
+        # 1. Admin UI + Backend bug report must expose BOTH HTML card AND JS /admin/users/ handler AND backend router endpoints
+        ctx = collect_repo_context(
+            mode="bugfix",
+            payload={
+                "page_path": "/admin-panel/",
+                "title": "no delete or search user button for admin",
+                "description": "i want delete and search user buttons in User Accounts & Roles",
+            },
+            repo_root=base,
+        )
+        by_path = {c["path"]: c["content"] for c in ctx}
+        self.assertIn("apps/web/templates/web/admin_panel.html", by_path)
+        self.assertIn("apps/api/routers_admin_lab.py", by_path)
+        adm_excerpt = by_path["apps/web/templates/web/admin_panel.html"]
+        self.assertIn("User Accounts &amp; Roles", adm_excerpt)
+        self.assertIn("/admin/users/", adm_excerpt)
+        self.assertIn("ADM.load()", adm_excerpt)
+
+        router_excerpt = by_path["apps/api/routers_admin_lab.py"]
+        self.assertIn("/admin/users/", router_excerpt)
+        self.assertIn("admin_update_user_role", router_excerpt)
+        self.assertIn("admin_delete_user", router_excerpt)
+
+        # 2. Backend-only bug report submitted from generic `/` still queues matching backend Python modules and ZERO denied paths
+        be_ctx = collect_repo_context(
+            mode="bugfix",
+            payload={
+                "page_path": "/",
+                "title": "fix backend world bank macro GDP forecast api",
+                "description": "the macro GDP forecast backend endpoint returns null for Egypt",
+            },
+            repo_root=base,
+        )
+        be_paths = [c["path"] for c in be_ctx]
+        self.assertIn("apps/api/routers_macro.py", be_paths)
+        self.assertIn("src/forecasting/multi_horizon.py", be_paths)
+        for p in be_paths:
+            denied, reason = is_path_denied(p)
+            self.assertFalse(denied, f"collect_repo_context exposed denied path {p}: {reason}")
+
+        # 3. Full-stack prompt contract & atlas_dev_skill.md both mandate backend-first verification with zero emojis
+        sys_p, _ = build_engineer_prompt(mode="bugfix", payload={"title": "backend user export"}, repo_context=ctx)
+        self.assertIn("FULL-STACK OWNERSHIP", sys_p)
+        self.assertIn("BACKEND-FIRST VERIFICATION", sys_p)
+        self.assertIn("apps/api/routers_admin_lab.py", sys_p)
+        dev_skill_txt = (base / "src" / "agents" / "skills" / "atlas_dev_skill.md").read_text(encoding="utf-8")
+        self.assertIn("Full-Stack Backend + Frontend Ownership", dev_skill_txt)
+        self.assertIsNone(re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]").search(dev_skill_txt))
+
+
 
 
 
