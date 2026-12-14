@@ -274,7 +274,7 @@ jobs:
           cr_summary = "CodeRabbit approval not received within timeout (fail-closed)."
           seen_reviews = 0
 
-          def _wait_for_coderabbit_review(prev_count: int, max_wait_sec: int = 450, poll_sec: int = 25):
+          def _wait_for_coderabbit_review(prev_count: int, max_wait_sec: int = 260, poll_sec: int = 20):
               deadline = time.time() + max_wait_sec
               while time.time() < deadline:
                   time.sleep(poll_sec)
@@ -289,7 +289,7 @@ jobs:
               return []
 
           for attempt in range(3):
-              cr_reviews = _wait_for_coderabbit_review(seen_reviews, max_wait_sec=450, poll_sec=25)
+              cr_reviews = _wait_for_coderabbit_review(seen_reviews, max_wait_sec=260, poll_sec=20)
               if not cr_reviews:
                   break
               seen_reviews = len(cr_reviews)
