@@ -1523,6 +1523,24 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertIn("Full-Stack Backend + Frontend Ownership", dev_skill_txt)
         self.assertIsNone(re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]").search(dev_skill_txt))
 
+        # 4. Smoke Check Sentinel retries transient 502 Gunicorn warmup without falsely reverting healthy deploys
+        from scripts.smoke_check_live import run_smoke_checks
+        call_n = {"count": 0}
+
+        def _warmup_fetcher(url: str):
+            call_n["count"] += 1
+            if call_n["count"] <= 7:
+                return 502, "Bad Gateway", {}
+            if url == "https://atlasecon.tech/api/health":
+                return 200, '{"status":"healthy"}', {}
+            if url in ("https://atlasecon.tech/", "https://atlasecon.tech/pricing/", "https://atlasecon.tech/api/billing/plans"):
+                return 200, "ok", {}
+            return 302, "", {"location": "/?auth_required=1"}
+
+        ok_smoke, smoke_errs = run_smoke_checks("https://atlasecon.tech", fetcher=_warmup_fetcher, retries=2, retry_delay=0.0)
+        self.assertTrue(ok_smoke, f"Expected warmup retry to succeed, got {smoke_errs}")
+        self.assertGreater(call_n["count"], 7)
+
 
 
 

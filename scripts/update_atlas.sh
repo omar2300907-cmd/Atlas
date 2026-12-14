@@ -35,4 +35,14 @@ python manage.py collectstatic --noinput
 
 echo "[ATLAS Update] Restarting Gunicorn..."
 sudo systemctl restart atlas-web.service
-sudo systemctl is-active --quiet atlas-web.service && echo "[OK] ATLAS is live and running!"
+sudo systemctl is-active --quiet atlas-web.service
+
+echo "[ATLAS Update] Waiting for Gunicorn /api/health readiness..."
+for i in $(seq 1 25); do
+  if curl -sf --max-time 3 http://127.0.0.1:8000/api/health >/dev/null 2>&1; then
+    echo "[OK] ATLAS is live and responding healthy (attempt $i)!"
+    exit 0
+  fi
+  sleep 1
+done
+echo "[WARN] Gunicorn active but /api/health still warming up after 25s."
