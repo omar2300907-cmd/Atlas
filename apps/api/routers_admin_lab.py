@@ -524,6 +524,27 @@ def admin_update_user_role(request, user_id: int, payload: UpdateUserRoleIn):
     return {"user_id": target_u.id, "username": target_u.username, "role": prof.role}
 
 
+@lab_admin_router.delete("/admin/users/{user_id}")
+def admin_delete_user(request, user_id: int):
+    """Admin-only safe user deletion (blocks deleting self or the last remaining admin account)."""
+    require_feature("FR-26")
+    actor, _ = require_roles(request, ["admin"])
+    target_u = User.objects.filter(id=user_id).first()
+    if not target_u:
+        raise HttpError(404, "User not found.")
+    if target_u.id == actor.id:
+        raise HttpError(400, "You cannot delete your own active Administrator account.")
+    target_prof = getattr(target_u, "atlas_profile", None)
+    is_target_admin = bool(target_u.is_superuser or (target_prof and target_prof.role == "admin"))
+    if is_target_admin:
+        remaining_admins = User.objects.filter(Q(is_superuser=True) | Q(atlas_profile__role="admin")).exclude(id=target_u.id).distinct().count()
+        if remaining_admins < 1:
+            raise HttpError(400, "Cannot delete the last remaining Administrator account.")
+    uname = target_u.username
+    target_u.delete()
+    return {"ok": True, "deleted_user_id": user_id, "username": uname}
+
+
 @lab_admin_router.post("/admin/sync-live")
 def admin_sync_live_data(request):
     """Triggers local CPU-fast daily ingestion (Global RSS + 55-country news + Yahoo commodities + weather)."""
@@ -1640,6 +1661,7 @@ def _serialize_release(r: AutonomousRelease) -> Dict[str, Any]:
         "feature_flag_key": r.feature_flag_key,
         "feature_flag_enabled": FeatureFlag.is_active(r.feature_flag_key, default=True) if r.feature_flag_key else None,
         "status": r.status,
+        "can_approve": bool(r.pr_number and r.status in ("needs_review", "reviewing")),
         "can_revert": r.status in ("deployed", "reviewing", "building", "queued"),
         "deployed_at": r.deployed_at.isoformat() if r.deployed_at else None,
         "reverted_at": r.reverted_at.isoformat() if r.reverted_at else None,
@@ -1656,17 +1678,19 @@ def admin_list_releases(request):
     require_roles(request, ["admin"])
     from src.agents.release_manager import get_relevant_agent_learnings
 
+    active_q = Q(status__in=["deployed", "reviewing", "building", "queued"]) | Q(status="needs_review", pr_number__isnull=False)
     active = list(
-        AutonomousRelease.objects.filter(status__in=["deployed", "reviewing", "building", "queued"])
+        AutonomousRelease.objects.filter(active_q)
         .select_related("source_bug", "reverted_by")[:40]
     )
     history = list(
-        AutonomousRelease.objects.filter(status__in=["reverted", "auto_reverted", "needs_review", "failed"])
+        AutonomousRelease.objects.exclude(active_q)
         .select_related("source_bug", "reverted_by")[:40]
     )
     return {
         "counts": {
-            "active": AutonomousRelease.objects.filter(status__in=["deployed", "reviewing", "building", "queued"]).count(),
+            "active": AutonomousRelease.objects.filter(active_q).count(),
+            "pending_approval": AutonomousRelease.objects.filter(status="needs_review", pr_number__isnull=False).count(),
             "deployed": AutonomousRelease.objects.filter(status="deployed").count(),
             "reverted": AutonomousRelease.objects.filter(status__in=["reverted", "auto_reverted"]).count(),
             "learnings_total": AgentLearningMemory.objects.filter(is_active=True).count(),
@@ -1675,6 +1699,22 @@ def admin_list_releases(request):
         "history": [_serialize_release(r) for r in history],
         "learnings": get_relevant_agent_learnings(limit=12),
     }
+
+
+@lab_admin_router.post("/admin/releases/{release_id}/approve")
+def admin_approve_release(request, release_id: str):
+    """Admin 1-click Approve & Deploy for an open AutonomousRelease Pull Request."""
+    require_feature("FR-26")
+    user, _ = require_roles(request, ["admin"])
+    rel = AutonomousRelease.objects.filter(release_id__iexact=(release_id or "").strip()).select_related("source_bug").first()
+    if not rel:
+        raise HttpError(404, f"Autonomous release '{release_id}' not found.")
+    from src.agents.release_manager import approve_autonomous_release
+    try:
+        msg = approve_autonomous_release(rel, admin_user=user)
+    except ValueError as exc:
+        raise HttpError(400, str(exc))
+    return {"ok": True, "release_id": rel.release_id, "status": rel.status, "approve_result": msg}
 
 
 @lab_admin_router.post("/admin/releases/{release_id}/revert")
