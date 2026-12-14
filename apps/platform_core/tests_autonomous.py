@@ -1640,3 +1640,13 @@ class AutonomousPlatformCoreTests(TestCase):
 
 
 
+            self.assertIn("<button>Healed</button>", sample.read_text(encoding="utf-8"))
+
+    def test_globe_timeline_close_button_exists(self):
+        """Verify close button exists in timeline bar for BUG-0005."""
+        from django.test import Client
+        c = Client()
+        c.post('/api/auth/demo-login', data=json.dumps({'role': 'admin'}), content_type='application/json')
+        resp = c.get('/globe/')
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn('aria-label="Close Timeline"', resp.content.decode('utf-8'))
