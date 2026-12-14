@@ -1400,6 +1400,71 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertFalse(FeatureFlag.objects.filter(key="unmerged_ghost_flag_test").exists())
 
+    def test_admin_approve_release_and_user_search_delete(self):
+        """1-click Admin Approve & Deploy PR workflow/API + safe Admin user search/delete controls."""
+        import re
+        import yaml
+        from unittest.mock import patch
+        from django.conf import settings as dj_settings
+        from apps.platform_core.models import AutonomousRelease, UserProfile
+
+        base = Path(dj_settings.BASE_DIR)
+        wf_path = base / ".github" / "workflows" / "approve-release.yml"
+        self.assertTrue(wf_path.exists())
+        parsed_wf = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
+        self.assertIn("jobs", parsed_wf)
+        for j in (parsed_wf.get("jobs") or {}).values():
+            self.assertNotIn("secrets.", str(j.get("if", "")))
+            for st in (j.get("steps") or []):
+                self.assertNotIn("secrets.", str(st.get("if", "")))
+
+        rel = AutonomousRelease.objects.create(
+            release_id=AutonomousRelease.generate_next_id(),
+            category="bug_fix",
+            title="Auto-Fix PR #2 test",
+            pr_number=2,
+            pr_url="https://github.com/omar2300907-cmd/Atlas/pull/2",
+            status="needs_review",
+        )
+        c = Client()
+        cit_hdr = self._auth_headers("citizen")
+        adm_hdr = self._auth_headers("admin")
+
+        # Pending-approval PR appears in active list with can_approve=True
+        r_list = c.get("/api/admin/releases", **adm_hdr)
+        self.assertEqual(r_list.status_code, 200)
+        matching = [x for x in r_list.json()["active"] if x["release_id"] == rel.release_id]
+        self.assertEqual(len(matching), 1)
+        self.assertTrue(matching[0]["can_approve"])
+
+        # Citizen blocked (403); Admin 1-click approve dispatches atlas-approve-release once
+        self.assertEqual(c.post(f"/api/admin/releases/{rel.release_id}/approve", **cit_hdr).status_code, 403)
+        with patch("src.agents.release_manager.dispatch_github_workflow", return_value=True) as mock_disp:
+            r_ok = c.post(f"/api/admin/releases/{rel.release_id}/approve", **adm_hdr)
+            self.assertEqual(r_ok.status_code, 200)
+            self.assertEqual(r_ok.json()["status"], "building")
+            mock_disp.assert_called_once()
+            self.assertEqual(mock_disp.call_args[0][0], "atlas-approve-release")
+            self.assertEqual(mock_disp.call_args[0][1]["pr_number"], 2)
+
+        # Duplicate click while building rejected (400)
+        self.assertEqual(c.post(f"/api/admin/releases/{rel.release_id}/approve", **adm_hdr).status_code, 400)
+
+        # Admin User Delete: citizen 403, self-delete 400, normal user 200
+        admin_u = User.objects.get(username="admin_demo")
+        victim = User.objects.create_user(username="temp_delete_user", email="del@example.com", password="Password123!")
+        UserProfile.objects.create(user=victim, role="citizen", email_verified=True)
+        self.assertEqual(c.delete(f"/api/admin/users/{victim.id}", **cit_hdr).status_code, 403)
+        self.assertEqual(c.delete(f"/api/admin/users/{admin_u.id}", **adm_hdr).status_code, 400)
+        r_del = c.delete(f"/api/admin/users/{victim.id}", **adm_hdr)
+        self.assertEqual(r_del.status_code, 200)
+        self.assertFalse(User.objects.filter(id=victim.id).exists())
+
+        adm_html = (base / "apps" / "web" / "templates" / "web" / "admin_panel.html").read_text(encoding="utf-8")
+        for tok in ("Approve & Deploy Update", "ADM.approveRelease", "adm-user-search", "ADM.deleteUser"):
+            self.assertIn(tok, adm_html)
+        self.assertIsNone(re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]").search(adm_html))
+
 
 
 

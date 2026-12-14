@@ -446,9 +446,17 @@
     </div>
 
     <div class="grid-2">
-      <div class="studio-card">
-        <div class="studio-card-head"><h3 class="studio-card-title">User Accounts &amp; Roles</h3></div>
-        <table class="studio-table"><thead><tr><th>User</th><th>Role</th><th>Update Role</th></tr></thead><tbody id="adm-users"></tbody></table>
+      <div class="studio-card" id="adm-users-card">
+        <div class="studio-card-head" style="flex-wrap:wrap;gap:8px;">
+          <h3 class="studio-card-title">User Accounts &amp; Roles</h3>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <input id="adm-user-search" placeholder="Search users by name or role..." oninput="ADM.filterUsers()" style="width:190px;padding:5px 10px;font-size:0.78rem;" />
+            <button type="button" class="btn-glass btn-sm" onclick="ADM.filterUsers()">Search</button>
+          </div>
+        </div>
+        <div class="table-wrap" style="max-height:280px;overflow-y:auto;">
+          <table class="studio-table"><thead><tr><th>User</th><th>Role</th><th>Update Role</th><th>Delete</th></tr></thead><tbody id="adm-users"></tbody></table>
+        </div>
       </div>
       <div class="studio-card">
         <div class="studio-card-head"><h3 class="studio-card-title">Data Quality Audits</h3></div>
@@ -549,7 +557,8 @@ const ADM = {
         <button class="btn-glass btn-sm" onclick="ADM.delSrc(${s.id})">Remove</button>
       </div>`).join("");
 
-      document.getElementById("adm-users").innerHTML = (d.users || []).map((u) => `<tr><td><strong>${u.username}</strong></td><td><span class="pill pill-blue">${u.role}</span></td><td><select style="width:130px;padding:5px;" onchange="ADM.setRole(${u.id},this.value)">${["citizen","student","teacher","org_admin","analyst","admin"].map((r) => `<option value="${r}" ${u.role===r?"selected":""}>${r}</option>`).join("")}</select></td></tr>`).join("");
+      this.usersData = d.users || [];
+      this.renderUsers();
       document.getElementById("adm-dq").innerHTML = (d.data_quality_alerts || []).map((q) => `<tr><td>${q.country_iso3}</td><td>${q.indicator_code}</td><td>${q.missing_fraction_pct}%</td><td>${q.last_observed_year || "--"}</td></tr>`).join("");
     } catch (e) {
       document.getElementById("adm-guard").style.display = "block";
@@ -679,6 +688,9 @@ const ADM = {
         const sev = r.category === "bug_fix" ? "high" : (r.category === "ml_retrain" || r.category === "quant_research" ? "medium" : "low");
         const stCls = r.status === "reverted" ? "pill-amber" : (r.status === "failed" ? "sev-pill-critical" : (r.status === "deployed" || r.status === "auto_applied" ? "pill-green" : "pill-blue"));
         const crCls = r.coderabbit_status === "passed" || r.coderabbit_status === "fixed_after_review" ? "pill-green" : (r.coderabbit_status === "blocked" ? "sev-pill-critical" : "pill-neutral");
+        const approveBtn = r.can_approve
+          ? `<button type="button" class="btn-glass-dark btn-sm" onclick="ADM.approveRelease('${esc(r.release_id)}')">${ar ? "اعتماد ونشر التحديث" : "Approve & Deploy Update"}</button>`
+          : "";
         const revertBtn = r.can_revert
           ? `<button type="button" class="btn-glass btn-sm" style="color:#B91C1C;border-color:rgba(185,28,28,0.35);" onclick="ADM.revertRelease('${esc(r.release_id)}')">${ar ? "تراجع عن الإصدار" : "Revert Release"}</button>`
           : "";
@@ -695,8 +707,9 @@ const ADM = {
               </div>
               <strong style="font-size:0.96rem;">${esc(r.title)}</strong>
             </div>
-            <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;flex-shrink:0;">
               <span class="pill ${stCls}">${esc(r.status.replace("_", " "))}</span>
+              ${approveBtn}
               ${revertBtn}
             </div>
           </div>
@@ -745,6 +758,17 @@ const ADM = {
         ${links ? `<div style="margin-top:6px;">${links}</div>` : ""}
       </div>`;
     }).join("");
+  },
+  async approveRelease(releaseId) {
+    const ar = ATLAS_CORE.lang === "ar";
+    if (!confirm(ar ? "هل تريد اعتماد ودمج هذا التحديث ونشره مباشرة على الموقع؟" : "Approve, squash-merge, and deploy this autonomous Pull Request to the live site?")) return;
+    try {
+      const r = await ATLAS_CORE.api(`/admin/releases/${encodeURIComponent(releaseId)}/approve`, { method: "POST" });
+      ATLAS_CORE.toast(r.approve_result || `Approved ${releaseId} for merge & live deploy.`);
+      await this.load();
+    } catch (e) {
+      ATLAS_CORE.toast(e?.message || (ar ? "تعذر اعتماد ونشر هذا التحديث." : "Could not approve and deploy this release."));
+    }
   },
   async revertRelease(releaseId) {
     const ar = ATLAS_CORE.lang === "ar";
@@ -1381,6 +1405,42 @@ const ADM = {
   async addSrc() { await ATLAS_CORE.api("/admin/sources", { method: "POST", body: JSON.stringify({ name: document.getElementById("src-nm").value, rss_url: document.getElementById("src-url").value, trust_tier: document.getElementById("src-tier").value }) }); ATLAS_CORE.toast("Source added."); this.load(); },
   async delSrc(id) { await ATLAS_CORE.api(`/admin/sources/${id}`, { method: "DELETE" }); ATLAS_CORE.toast("Source removed."); this.load(); },
   async setRole(uid, role) { await ATLAS_CORE.api(`/admin/users/${uid}/role`, { method: "PATCH", body: JSON.stringify({ role }) }); ATLAS_CORE.toast(`Updated role to ${role}.`); this.load(); },
+  renderUsers() {
+    const tbody = document.getElementById("adm-users");
+    if (!tbody) return;
+    const ar = ATLAS_CORE.lang === "ar";
+    const q = (document.getElementById("adm-user-search")?.value || "").trim().toLowerCase();
+    const curUser = ATLAS_CORE.session?.user?.username || "";
+    const esc = this.esc;
+    const rows = (this.usersData || []).filter((u) => {
+      if (!q) return true;
+      return `${u.username || ""} ${u.email || ""} ${u.role || ""}`.toLowerCase().includes(q);
+    });
+    tbody.innerHTML = rows.map((u) => {
+      const isSelf = u.username === curUser;
+      const delBtn = isSelf
+        ? `<span class="muted" style="font-size:0.72rem;">${ar ? "حسابك" : "Current"}</span>`
+        : `<button type="button" class="btn-glass btn-sm" style="color:#B91C1C;border-color:rgba(185,28,28,0.35);" onclick="ADM.deleteUser(${u.id}, '${esc(u.username)}')">${ar ? "حذف" : "Delete"}</button>`;
+      return `<tr>
+        <td><strong>${esc(u.username)}</strong>${u.email ? `<div class="muted" style="font-size:0.72rem;">${esc(u.email)}</div>` : ""}</td>
+        <td><span class="pill pill-blue">${esc(u.role)}</span></td>
+        <td><select style="width:130px;padding:5px;" onchange="ADM.setRole(${u.id},this.value)">${["citizen","student","teacher","org_admin","analyst","admin"].map((r) => `<option value="${r}" ${u.role===r?"selected":""}>${r}</option>`).join("")}</select></td>
+        <td>${delBtn}</td>
+      </tr>`;
+    }).join("") || `<tr><td colspan="4" class="muted">${ar ? "لا يوجد مستخدمون مطابقون للبحث." : "No matching users found."}</td></tr>`;
+  },
+  filterUsers() { this.renderUsers(); },
+  async deleteUser(uid, username) {
+    const ar = ATLAS_CORE.lang === "ar";
+    if (!confirm(ar ? `هل تريد حذف المستخدم ${username} نهائياً؟` : `Permanently delete user account '${username}'?`)) return;
+    try {
+      await ATLAS_CORE.api(`/admin/users/${uid}`, { method: "DELETE" });
+      ATLAS_CORE.toast(ar ? `تم حذف المستخدم ${username}.` : `Deleted user ${username}.`);
+      await this.load();
+    } catch (e) {
+      ATLAS_CORE.toast(e?.message || (ar ? "تعذر حذف هذا المستخدم." : "Could not delete this user."));
+    }
+  },
   async syncLive() { const r = await ATLAS_CORE.api("/admin/sync-live", { method: "POST" }); ATLAS_CORE.toast(r.message); },
   _collapsedStoreKey: "atlas_adm_collapsed_v1",
   _getCollapsedMap() {
