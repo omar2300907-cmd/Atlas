@@ -826,11 +826,11 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str, role: str = "cod
     gemini_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
     if gemini_key:
         if role == "orchestrator":
-            primary_g = (os.getenv("ATLAS_GEMINI_ORCHESTRATOR_MODEL") or "gemini-3-flash-preview").strip()
-            defaults = [primary_g, "gemini-3-flash-preview", "gemini-flash-latest", "gemini-3.1-flash-lite"]
+            primary_g = (os.getenv("ATLAS_GEMINI_ORCHESTRATOR_MODEL") or "gemini-3.6-flash").strip()
+            defaults = [primary_g, "gemini-3.6-flash", "gemini-3-flash-preview", "gemini-3.5-flash", "gemini-3.1-flash-lite"]
         else:
             primary_g = (os.getenv("ATLAS_GEMINI_MODEL") or "gemini-3.1-flash-lite").strip()
-            defaults = [primary_g, "gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-flash-latest"]
+            defaults = [primary_g, "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3-flash-preview"]
 
         model_chain: List[str] = []
         for m in defaults:

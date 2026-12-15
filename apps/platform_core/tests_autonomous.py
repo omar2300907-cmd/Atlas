@@ -1112,7 +1112,7 @@ class AutonomousPlatformCoreTests(TestCase):
 
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test_key", "ATLAS_GEMINI_MODEL": ""}):
             st = get_llm_status()
-            self.assertEqual(st["model"], "gemini-3.1-flash-lite")
+            self.assertEqual(st["model"], "gemini-3.6-flash")
 
         with patch("src.llm.real_llm_engine.generate_llm_reply", return_value=(None, "ATLAS AI")):
             chat_res = chat_ask_atlas(
@@ -1679,7 +1679,7 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertEqual(bench["style_dna"]["essence"], ATLAS_STYLE_DNA["essence"])
         self.assertGreaterEqual(len(COMPONENT_STYLE_CATALOG), 6)
 
-        # 2. Orchestrator role prioritizes stronger Gemini reasoning model (`gemini-3-flash-preview`)
+        # 2. Orchestrator role prioritizes stronger Gemini reasoning model (`gemini-3.6-flash`)
         captured_urls = []
         fake_resp = MagicMock()
         fake_resp.__enter__.return_value = fake_resp
@@ -1694,7 +1694,25 @@ class AutonomousPlatformCoreTests(TestCase):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "fake_gkey"}, clear=False):
             with patch("urllib.request.urlopen", side_effect=_mock_orch):
                 call_cloud_coding_llm("sys", "usr", role="orchestrator")
-        self.assertIn("gemini-3-flash-preview:generateContent", captured_urls[0])
+        self.assertIn("gemini-3.6-flash:generateContent", captured_urls[0])
+
+        # 2b. Reasoning RAG: multi-country extraction + Arabic bilingual query expansion + RRF citations
+        from src.llm.atlas_rag import _extract_mentioned_countries, retrieve_rag_context
+        from src.llm.living_rag import _expand_bilingual_query, reindex_living_rag, search_living_rag
+        from src.llm.real_llm_engine import _DEFAULT_GEMINI_MODELS
+
+        self.assertEqual(_DEFAULT_GEMINI_MODELS[0], "gemini-3.6-flash")
+        self.assertIn("inflation", _expand_bilingual_query("التضخم والذهب في مصر"))
+        self.assertIn("gold", _expand_bilingual_query("التضخم والذهب في مصر"))
+        found_isos = _extract_mentioned_countries("Compare Egypt vs Morocco and Turkey inflation", exclude_iso="EGY")
+        self.assertIn("MAR", found_isos)
+        self.assertIn("TUR", found_isos)
+        reindex_living_rag(max_docs=300)
+        ar_hits = search_living_rag("التضخم في مصر", country_iso3="EGY", top_k=4)
+        self.assertTrue(len(ar_hits) >= 1)
+        rag_comp = retrieve_rag_context("Compare Egypt vs Turkey inflation", user_iso3="EGY")
+        self.assertIn("Comparative Economies Mentioned:", rag_comp["context_text"])
+        self.assertIn("TUR", rag_comp["context_text"])
 
         # 3. 3-stage Orchestrator -> Coder -> Critic catches wrong handler / Jinja defect, restores snapshot, and rewrites cleanly
         with tempfile.TemporaryDirectory() as tmp:

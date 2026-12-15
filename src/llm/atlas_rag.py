@@ -105,6 +105,53 @@ OPINION_PATTERNS = re.compile(
 ISO_TAG_RE = re.compile(r"\(([A-Z]{3})\)")
 
 
+_ARABIC_COUNTRY_MAP: Dict[str, str] = {
+    "مصر": "EGY", "السعودية": "SAU", "الإمارات": "ARE", "الامارات": "ARE",
+    "المغرب": "MAR", "تركيا": "TUR", "تونس": "TUN", "الأردن": "JOR", "الاردن": "JOR",
+    "لبنان": "LBN", "السودان": "SDN", "قطر": "QAT", "الكويت": "KWT",
+    "عمان": "OMN", "البحرين": "BHR", "العراق": "IRQ", "الجزائر": "DZA",
+    "أمريكا": "USA", "امريكا": "USA", "الولايات المتحدة": "USA",
+    "الصين": "CHN", "الهند": "IND", "روسيا": "RUS", "ألمانيا": "DEU",
+    "بريطانيا": "GBR", "فرنسا": "FRA", "اليابان": "JPN", "البرازيل": "BRA",
+}
+
+
+def _extract_mentioned_countries(query_text: str, exclude_iso: Optional[str] = None, chronic_all: Optional[Dict[str, Any]] = None) -> List[str]:
+    """Detects up to 3 comparative economies mentioned in English, Arabic, or ISO3 codes."""
+    raw = query_text or ""
+    low = raw.lower()
+    ex = (exclude_iso or "").upper()
+    found: List[str] = []
+
+    def _add_iso(code: str) -> None:
+        c = code.upper()
+        if c and c != ex and c not in found:
+            found.append(c)
+
+    for ar_name, iso in _ARABIC_COUNTRY_MAP.items():
+        if ar_name in raw:
+            _add_iso(iso)
+
+    for iso, terms in COUNTRY_SEARCH_TERMS.items():
+        for t in terms[:3]:
+            if len(t) >= 4 and re.search(rf"(?<!\w){re.escape(t)}(?!\w)", low):
+                _add_iso(iso)
+                break
+
+    if chronic_all:
+        for iso, dos in chronic_all.items():
+            nm = str((dos or {}).get("name") or "").split(",")[0].strip().lower()
+            if len(nm) >= 5 and re.search(rf"(?<!\w){re.escape(nm)}(?!\w)", low):
+                _add_iso(iso)
+            if len(found) >= 3:
+                break
+        for tok in re.findall(r"\b([A-Z]{3})\b", raw):
+            if tok in chronic_all:
+                _add_iso(tok)
+
+    return found[:3]
+
+
 def _extract_headline_iso(title: str, location: str) -> Optional[str]:
     m = ISO_TAG_RE.search(location or "")
     if m:
@@ -291,11 +338,17 @@ def retrieve_rag_context(
             "similarity": round(sim, 2),
         })
 
-    # 5. Memory-safe Living Hybrid RAG (BM25 + 384-d cosine across verified docs & learned rules)
+    # 5. Memory-safe Living Hybrid RAG (BM25 + 384-d cosine + RRF + multi-country comparative boost)
+    mentioned_isos = _extract_mentioned_countries(query_text or "", exclude_iso=u_iso, chronic_all=chronic_all)
     living_rag_docs: List[Dict[str, Any]] = []
     try:
         from src.llm.living_rag import search_living_rag
-        living_rag_docs = search_living_rag(query_text or u_iso, country_iso3=u_iso, top_k=5)
+        living_rag_docs = search_living_rag(
+            query_text or u_iso,
+            country_iso3=u_iso,
+            top_k=6,
+            extra_countries=mentioned_isos,
+        )
     except Exception:
         living_rag_docs = []
 
@@ -333,15 +386,31 @@ def retrieve_rag_context(
             f"Headline Country ({headline_iso}) Context: {h_dos.get('status_badge_en', '')}; "
             f"CPI {h_imf.get('cpi_2025')}%, GDP {h_imf.get('gdp_growth_2025')}%."
         )
+    if mentioned_isos:
+        comp_bits: List[str] = []
+        for c_iso in mentioned_isos:
+            c_dos = chronic_all.get(c_iso) or {}
+            c_imf = c_dos.get("imf_latest") or {}
+            if c_imf:
+                c_name = (c_dos.get("name") or c_iso).split(",")[0].strip()
+                comp_bits.append(
+                    f"{c_name} ({c_iso}): CPI 2025={c_imf.get('cpi_2025')}%->2026={c_imf.get('cpi_2026')}%, "
+                    f"GDP 2025={c_imf.get('gdp_growth_2025')}%->2026={c_imf.get('gdp_growth_2026')}%, "
+                    f"Debt/GDP 2026={c_imf.get('debt_gdp_2026')}%, 5Y Price Mult={c_imf.get('price_5y_multiplier', 1.0)}x"
+                )
+        if comp_bits:
+            lines.append("Comparative Economies Mentioned: " + " | ".join(comp_bits))
     if related_news:
         lines.append("Related Live Headlines: " + " ; ".join(f"{r['title']} ({r['source']})" for r in related_news))
     if related_crises:
         lines.append("Historical Precedents: " + " ; ".join(f"{c['name']} ({c['year']})" for c in related_crises))
     if living_rag_docs:
-        lines.append(
-            "Living Knowledge & Lessons: "
-            + " ; ".join(f"[{d['doc_type']}] {d['title']}: {d['content'][:220]}" for d in living_rag_docs)
-        )
+        cited_docs = []
+        for idx_d, d in enumerate(living_rag_docs, start=1):
+            dt_tag = str(d.get("updated_at") or "")[:10]
+            src_lbl = d.get("source_label") or d.get("doc_type")
+            cited_docs.append(f"[S{idx_d} | {src_lbl} | {dt_tag}] {d['title']}: {d['content'][:240]}")
+        lines.append("Living Knowledge & Citations:\n" + "\n".join(cited_docs))
 
     sources_used = []
     for t_name in (db_tools.get("tools_triggered") or []):

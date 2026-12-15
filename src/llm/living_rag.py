@@ -366,15 +366,61 @@ def reindex_living_rag(
     return stats
 
 
+_BILINGUAL_QUERY_EXPANSIONS: Dict[str, str] = {
+    "تضخم": "inflation cpi prices",
+    "التضخم": "inflation cpi prices",
+    "ذهب": "gold carat 21k 24k",
+    "الذهب": "gold carat 21k 24k",
+    "بطالة": "unemployment jobs",
+    "البطالة": "unemployment jobs",
+    "دولار": "usd dollar fx currency",
+    "الدولار": "usd dollar fx currency",
+    "نفط": "oil brent crude energy",
+    "النفط": "oil brent crude energy",
+    "بترول": "oil brent crude energy",
+    "قمح": "wheat grain food",
+    "القمح": "wheat grain food",
+    "نمو": "gdp growth economy",
+    "النمو": "gdp growth economy",
+    "فائدة": "interest rate central bank",
+    "مصر": "egypt egy",
+    "السعودية": "saudi arabia sau",
+    "الامارات": "uae emirates are",
+    "الإمارات": "uae emirates are",
+    "المغرب": "morocco mar",
+    "تركيا": "turkey turkiye tur",
+    "تونس": "tunisia tun",
+    "الاردن": "jordan jor",
+    "الأردن": "jordan jor",
+    "لبنان": "lebanon lbn",
+    "السودان": "sudan sdn",
+    "امريكا": "united states usa",
+    "أمريكا": "united states usa",
+    "الصين": "china chn",
+}
+
+
+def _expand_bilingual_query(query: str) -> str:
+    raw = (query or "").strip()
+    if not raw:
+        return ""
+    extras: List[str] = []
+    for ar_tok, en_exp in _BILINGUAL_QUERY_EXPANSIONS.items():
+        if ar_tok in raw:
+            extras.append(en_exp)
+    return f"{raw} {' '.join(extras)}".strip() if extras else raw
+
+
 def search_living_rag(
     query: str,
     country_iso3: Optional[str] = None,
     doc_types: Optional[List[str]] = None,
     top_k: int = 5,
+    extra_countries: Optional[List[str]] = None,
 ) -> List[Dict[str, Any]]:
     """
-    Memory-safe Hybrid BM25 + 384-d Cosine Search over RAGKnowledgeDocument.
-    Combines lexical precision with vector similarity, country relevance, and freshness decay.
+    Memory-safe Hybrid BM25 + 384-d Cosine Search with Reciprocal Rank Fusion (RRF),
+    bilingual Arabic->English query expansion, multi-country entity boost, and freshness decay.
     """
     from apps.platform_core.models import RAGKnowledgeDocument
 
@@ -386,10 +432,12 @@ def search_living_rag(
     if not docs:
         return []
 
-    q_tokens = _tokenize(query)
+    expanded_q = _expand_bilingual_query(query)
+    q_tokens = _tokenize(expanded_q)
     q_set = set(q_tokens)
-    q_vec = compute_lightweight_384d(f"{query} {country_iso3 or ''}")
+    q_vec = compute_lightweight_384d(f"{expanded_q} {country_iso3 or ''} {' '.join(extra_countries or [])}")
     iso = (country_iso3 or "").strip().upper()
+    extra_iso_set = {c.strip().upper() for c in (extra_countries or []) if c and len(c.strip()) == 3}
     now = timezone.now()
 
     # Corpus DF for BM25 IDF weights
@@ -406,7 +454,8 @@ def search_living_rag(
     avgdl = max(1.0, total_len / max(1, n_docs))
     k1, b = 1.5, 0.75
 
-    scored: List[Tuple[float, float, float, RAGKnowledgeDocument]] = []
+    bm25_scores: List[float] = []
+    cos_scores: List[float] = []
     for d, toks in zip(docs, doc_tokens_list):
         tf_map = Counter(toks)
         dl = len(toks)
@@ -417,17 +466,42 @@ def search_living_rag(
                 idf = math.log(1.0 + (n_docs - df[qt] + 0.5) / (df[qt] + 0.5))
                 bm25_raw += idf * ((tf * (k1 + 1.0)) / (tf + k1 * (1.0 - b + b * dl / avgdl)))
         bm25_norm = bm25_raw / (bm25_raw + 3.0) if bm25_raw > 0 else 0.0
+        bm25_scores.append(bm25_norm)
 
         emb = d.embedding_384d if isinstance(d.embedding_384d, list) and len(d.embedding_384d) == 384 else None
-        cos = max(0.0, _cosine_np(q_vec, emb)) if emb else 0.0
+        cos_scores.append(max(0.0, _cosine_np(q_vec, emb)) if emb else 0.0)
 
-        country_bonus = 0.18 if (iso and d.country_iso3.upper() == iso) else 0.0
+    # Reciprocal Rank Fusion (RRF, k=30) ranks across BM25 and 384-d cosine similarity
+    bm25_order = sorted(range(n_docs), key=lambda i: bm25_scores[i], reverse=True)
+    cos_order = sorted(range(n_docs), key=lambda i: cos_scores[i], reverse=True)
+    bm25_rank = {idx: r + 1 for r, idx in enumerate(bm25_order)}
+    cos_rank = {idx: r + 1 for r, idx in enumerate(cos_order)}
+    rrf_k = 30.0
+
+    scored: List[Tuple[float, float, float, RAGKnowledgeDocument]] = []
+    for i, d in enumerate(docs):
+        bm25_norm = bm25_scores[i]
+        cos = cos_scores[i]
+        rrf_norm = ((1.0 / (rrf_k + bm25_rank[i])) + (1.0 / (rrf_k + cos_rank[i]))) * (rrf_k / 2.0)
+
+        doc_iso = (d.country_iso3 or "").upper()
+        if extra_iso_set and doc_iso in extra_iso_set:
+            country_bonus = 0.22
+        elif iso and doc_iso == iso:
+            country_bonus = 0.16
+        else:
+            country_bonus = 0.0
+
+        title_l = (d.title or "").lower()
+        title_hits = sum(1 for qt in q_set if len(qt) >= 4 and qt in title_l)
+        title_bonus = min(0.12, title_hits * 0.04)
+
         ref_ts = d.source_updated_at or d.indexed_at or now
         age_days = max(0.0, (now - ref_ts).total_seconds() / 86400.0)
         freshness_bonus = 0.08 * math.exp(-age_days / 14.0)
         lesson_bonus = 0.08 if d.doc_type == "agent_learning" else (0.06 if d.doc_type == "track_record_lesson" else 0.0)
 
-        final_score = (0.52 * bm25_norm) + (0.38 * cos) + country_bonus + freshness_bonus + lesson_bonus
+        final_score = (0.42 * bm25_norm) + (0.28 * cos) + (0.24 * rrf_norm) + country_bonus + title_bonus + freshness_bonus + lesson_bonus
         if final_score >= 0.08:
             scored.append((final_score, bm25_norm, cos, d))
 
