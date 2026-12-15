@@ -1657,6 +1657,147 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertIn(r"actionable comments posted:\s*0\b", wf_txt)
         self.assertNotIn('"actionable comments posted" in body_l', wf_txt)
 
+    def test_style_dna_orchestrator_critic_component_studio_and_globe_timeline(self):
+        """ATLAS Style DNA, 3-agent Orchestrator->Coder->Critic rewrite loop, Component-by-Component Studio API, and 3D Globe timeline toggle."""
+        import os
+        import re
+        from unittest.mock import MagicMock, patch
+        from django.conf import settings as dj_settings
+        from src.agents.autonomous_engineer import call_cloud_coding_llm, run_autonomous_engineer_cli
+        from src.agents.competitor_scout import ATLAS_STYLE_DNA, COMPONENT_STYLE_CATALOG, run_competitor_benchmark
+
+        base = Path(dj_settings.BASE_DIR)
+
+        # 1. ATLAS Style DNA embedded cleanly in GUI skill & Competitor Scout with zero emojis
+        gui_skill = (base / "src" / "agents" / "skills" / "atlas_gui_skill.md").read_text(encoding="utf-8")
+        self.assertIn("Warm Stone. Deep Obsidian. Quiet Mercury.", gui_skill)
+        self.assertIn("Sculptural Monochrome Editorial", gui_skill)
+        self.assertIn("#F3F2EE", gui_skill)
+        self.assertIsNone(re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]").search(gui_skill))
+
+        bench = run_competitor_benchmark(fetch_remote=False)
+        self.assertEqual(bench["style_dna"]["essence"], ATLAS_STYLE_DNA["essence"])
+        self.assertGreaterEqual(len(COMPONENT_STYLE_CATALOG), 6)
+
+        # 2. Orchestrator role prioritizes stronger Gemini reasoning model (`gemini-3-flash-preview`)
+        captured_urls = []
+        fake_resp = MagicMock()
+        fake_resp.__enter__.return_value = fake_resp
+        fake_resp.read.return_value = json.dumps({
+            "candidates": [{"content": {"parts": [{"text": '{"approved": true, "defects": []}'}]}}]
+        }).encode("utf-8")
+
+        def _mock_orch(req, timeout=60):
+            captured_urls.append(req.full_url)
+            return fake_resp
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "fake_gkey"}, clear=False):
+            with patch("urllib.request.urlopen", side_effect=_mock_orch):
+                call_cloud_coding_llm("sys", "usr", role="orchestrator")
+        self.assertIn("gemini-3-flash-preview:generateContent", captured_urls[0])
+
+        # 3. 3-stage Orchestrator -> Coder -> Critic catches wrong handler / Jinja defect, restores snapshot, and rewrites cleanly
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            sample = tmp_root / "apps" / "web" / "templates" / "web" / "sample_bar.html"
+            sample.parent.mkdir(parents=True, exist_ok=True)
+            sample.write_text('<div class="timeline-bar">\n  <span>Timeline</span>\n</div>\n', encoding="utf-8")
+
+            orch_spec = json.dumps({
+                "exact_user_intent": "Add close button for timeline-bar (NOT stats drawer) plus reopen button",
+                "target_elements_or_endpoints": [".timeline-bar"],
+                "forbidden_shortcuts": ["Do NOT call toggleDrawer(false)"],
+                "style_guardrails": ["Warm Stone. Deep Obsidian. Quiet Mercury."],
+                "acceptance_checks": ["Hides .timeline-bar only"],
+            })
+            bad_coder = json.dumps({
+                "summary": "Wrong close button",
+                "edits": [{
+                    "path": "apps/web/templates/web/sample_bar.html",
+                    "action": "replace",
+                    "target": "  <span>Timeline</span>",
+                    "replacement": "  <span>Timeline</span>\n  <button onclick=\"toggleDrawer(false)\">{{ _('Close') }}</button>",
+                }],
+            })
+            critic_reject = json.dumps({
+                "approved": False,
+                "defects": ["Button calls toggleDrawer(false) instead of toggleTimeline(false)."],
+            })
+            fixed_coder = json.dumps({
+                "summary": "Correct timeline close button",
+                "edits": [{
+                    "path": "apps/web/templates/web/sample_bar.html",
+                    "action": "replace",
+                    "target": "  <span>Timeline</span>",
+                    "replacement": "  <span>Timeline</span>\n  <button onclick=\"toggleTimeline(false)\">Close</button>",
+                }],
+            })
+            with patch(
+                "src.agents.autonomous_engineer.call_cloud_coding_llm",
+                side_effect=[orch_spec, bad_coder, critic_reject, fixed_coder],
+            ) as mock_chain:
+                res = run_autonomous_engineer_cli(
+                    mode="bugfix",
+                    payload_json=json.dumps({
+                        "changed_files": ["apps/web/templates/web/sample_bar.html"],
+                        "title": "close timeline bar",
+                    }),
+                    repo_root=tmp_root,
+                    orchestrate=True,
+                )
+            self.assertEqual(mock_chain.call_count, 4)
+            self.assertTrue(res["applied"])
+            self.assertTrue(res.get("orchestrator_used"))
+            self.assertTrue(res.get("rewritten_after_critic"))
+            final_txt = sample.read_text(encoding="utf-8")
+            self.assertIn("toggleTimeline(false)", final_txt)
+            self.assertNotIn("toggleDrawer(false)", final_txt)
+            self.assertNotIn("{{ _(", final_txt)
+
+        # 4. Component-by-Component Style Upgrade API (RBAC + require_approval=True)
+        c = Client()
+        cit_hdr = self._auth_headers("citizen")
+        adm_hdr = self._auth_headers("admin")
+        self.assertEqual(c.get("/api/admin/style-components", **cit_hdr).status_code, 403)
+        r_comps = c.get("/api/admin/style-components", **adm_hdr)
+        self.assertEqual(r_comps.status_code, 200)
+        self.assertGreaterEqual(len(r_comps.json()["components"]), 6)
+
+        self.assertEqual(
+            c.post("/api/admin/style-upgrade", data=json.dumps({"component_key": "indexes_carats"}), content_type="application/json", **cit_hdr).status_code,
+            403,
+        )
+        self.assertEqual(
+            c.post("/api/admin/style-upgrade", data=json.dumps({"component_key": "nonexistent_comp"}), content_type="application/json", **adm_hdr).status_code,
+            400,
+        )
+        with patch("src.agents.release_manager.dispatch_github_workflow", return_value=True) as mock_style:
+            r_up = c.post(
+                "/api/admin/style-upgrade",
+                data=json.dumps({"component_key": "indexes_carats", "custom_note": "Keep cards calm and monochrome"}),
+                content_type="application/json",
+                **adm_hdr,
+            )
+            self.assertEqual(r_up.status_code, 200)
+            self.assertEqual(r_up.json()["status"], "building")
+            mock_style.assert_called_once()
+            self.assertEqual(mock_style.call_args[0][0], "atlas-competitor-gui")
+            self.assertTrue(mock_style.call_args[0][1]["require_approval"])
+
+        # 5. Component #1 live polish: 3D Globe timeline bar closes ONLY timeline (NOT stats drawer) & exposes reopen pill
+        globe_html = (base / "apps" / "web" / "templates" / "web" / "globe.html").read_text(encoding="utf-8")
+        self.assertIn('id="btn-close-timeline"', globe_html)
+        self.assertIn("G_PAGE.toggleTimeline(false)", globe_html)
+        self.assertIn('id="btn-show-timeline"', globe_html)
+        self.assertIn("G_PAGE.toggleTimeline(true)", globe_html)
+        self.assertNotIn("{{ _(", globe_html)
+        self.assertIsNone(re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]").search(globe_html))
+
+        wf_txt = (base / ".github" / "workflows" / "autonomous-engineer.yml").read_text(encoding="utf-8")
+        self.assertIn("--orchestrate", wf_txt)
+        self.assertIn("require_approval", wf_txt)
+
+
 
 
 

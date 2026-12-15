@@ -1740,6 +1740,84 @@ def admin_cancel_release(request, release_id: str):
     return {"ok": True, "release_id": rel.release_id, "status": rel.status, "cancel_result": msg}
 
 
+class StyleUpgradeIn(Schema):
+    component_key: str
+    custom_note: str = ""
+
+
+@lab_admin_router.get("/admin/style-components")
+def admin_list_style_components(request):
+    """Returns the ATLAS Style DNA and individual website components available for 1-by-1 AI upgrades."""
+    require_feature("FR-26")
+    require_roles(request, ["admin"])
+    from src.agents.competitor_scout import ATLAS_STYLE_DNA, COMPONENT_STYLE_CATALOG
+    return {"style_dna": ATLAS_STYLE_DNA, "components": COMPONENT_STYLE_CATALOG}
+
+
+@lab_admin_router.post("/admin/style-upgrade")
+def admin_dispatch_style_upgrade(request, payload: StyleUpgradeIn):
+    """Dispatches a single-component ATLAS Style DNA upgrade PR that pauses in Pending Update Approvals."""
+    require_feature("FR-26")
+    require_roles(request, ["admin"])
+    from src.agents.competitor_scout import ATLAS_STYLE_DNA, COMPONENT_STYLE_CATALOG
+    from src.agents.release_manager import dispatch_github_workflow
+
+    key = (payload.component_key or "").strip()
+    comp = next((c for c in COMPONENT_STYLE_CATALOG if c["component_key"] == key), None)
+    if not comp:
+        raise HttpError(400, f"Unknown component_key '{key}'.")
+
+    note = (payload.custom_note or "").strip()[:500]
+    rel = AutonomousRelease.objects.create(
+        release_id=AutonomousRelease.generate_next_id(),
+        category="gui_upgrade",
+        priority=3,
+        title=f"Style & UX Upgrade: {comp['name']}",
+        summary=(
+            f"{comp['default_goal']}"
+            + (f" Admin direction: {note}" if note else "")
+        ),
+        status="queued",
+    )
+    dispatch_payload = {
+        "release_id": rel.release_id,
+        "page_path": comp["target_page"],
+        "title": rel.title,
+        "description": (
+            f"Apply ATLAS Style DNA ({ATLAS_STYLE_DNA['essence']} — {ATLAS_STYLE_DNA['aesthetic']}) "
+            f"STRICTLY to ONE component: {comp['name']} on {comp['target_page']}.\n"
+            f"Goal: {comp['default_goal']}\n"
+            f"Style Restraint: {ATLAS_STYLE_DNA['restraint']}\n"
+            + (f"Admin Note: {note}" if note else "")
+        ),
+        "changed_files": [comp["template_path"]],
+        "proposal": {
+            "id": f"style_{comp['component_key']}",
+            "target_page": comp["target_page"],
+            "grounded_api": comp["grounded_api"],
+            "title": rel.title,
+            "feature_flag_key": f"style_{comp['component_key']}",
+        },
+        "require_approval": True,
+    }
+    dispatched = dispatch_github_workflow("atlas-competitor-gui", dispatch_payload)
+    if dispatched:
+        rel.status = "building"
+        rel.save(update_fields=["status", "updated_at"])
+    return {
+        "ok": True,
+        "release_id": rel.release_id,
+        "component": comp["name"],
+        "status": rel.status,
+        "dispatched": dispatched,
+        "message": (
+            f"Dispatched 1-component AI upgrade ({rel.release_id}) for '{comp['name']}'. It will pause in Pending Update Approvals for your Approve / No decision."
+            if dispatched
+            else f"Queued {rel.release_id} for '{comp['name']}' (configure GITHUB_DISPATCH_TOKEN to run automatically)."
+        ),
+    }
+
+
 @lab_admin_router.post("/admin/releases/{release_id}/revert")
 def admin_revert_release(request, release_id: str):
     """Idempotent 1-click Revert for any AutonomousRelease."""

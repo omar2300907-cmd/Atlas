@@ -387,6 +387,10 @@ def _extract_relevant_excerpt(content: str, terms: List[Tuple[str, float]], max_
     if tail_idx is not None:
         caps[tail_idx] = tail_cap
 
+    line_scores: Dict[int, float] = {}
+    for sc, idx in scored:
+        line_scores[idx] = max(line_scores.get(idx, 0.0), sc)
+
     out_parts = []
     prev_end = 0
     for i, ((s, e), chunk) in enumerate(zip(merged, raw_chunks)):
@@ -394,7 +398,17 @@ def _extract_relevant_excerpt(content: str, terms: List[Tuple[str, float]], max_
             out_parts.append(f"... [lines {prev_end + 1}-{s} omitted] ...")
         cap = caps.get(i, len(chunk))
         if len(chunk) > cap:
-            chunk = chunk[: max(400, cap)] + "\n... [truncated]"
+            safe_cap = max(400, cap)
+            best_in_win = max(range(s, e), key=lambda ln_i: line_scores.get(ln_i, 0.0))
+            if line_scores.get(best_in_win, 0.0) > 0:
+                anchor_char = len("\n".join(lines[s:best_in_win]))
+                start_c = max(0, min(len(chunk) - safe_cap, anchor_char - safe_cap // 2))
+                end_c = min(len(chunk), start_c + safe_cap)
+                prefix = "... [truncated]\n" if start_c > 0 else ""
+                suffix = "\n... [truncated]" if end_c < len(chunk) else ""
+                chunk = prefix + chunk[start_c:end_c] + suffix
+            else:
+                chunk = chunk[:safe_cap] + "\n... [truncated]"
         out_parts.append(chunk)
         prev_end = e
     return "\n".join(out_parts)
@@ -665,11 +679,14 @@ def build_engineer_prompt(
             "indent test methods inside `AutonomousPlatformCoreTests` with 4 spaces; zero Unicode emojis."
         ),
         "competitor-gui": (
-            "COMPETITOR-BENCHMARKED FULL-STACK GUI UPGRADE CONTRACT:\n"
-            "1. Follow `atlas_gui_skill.md` strictly (zero emojis, responsive 375px flex-wrap, bilingual EN/AR, RTL logical CSS).\n"
-            "2. Bind strictly to verified ATLAS APIs (or add a clean read-only helper endpoint in an allowed `apps/api/routers_*.py` "
+            "COMPETITOR-BENCHMARKED FULL-STACK GUI UPGRADE CONTRACT (ATLAS STYLE DNA):\n"
+            "1. Follow `atlas_gui_skill.md` strictly — Warm Stone (#F3F2EE-#E4E2DC), Deep Obsidian (#030406-#0B0D12), Quiet Mercury: "
+            "zero emojis, zero neon accents/rainbow gradients/colorful SaaS badges, zero literal drips on ordinary cards or buttons, "
+            "responsive 375px flex-wrap, bilingual EN/AR using `ATLAS_CORE.lang` (NEVER Jinja `{{ _('...') }}`), RTL logical CSS.\n"
+            "2. Apply the upgrade strictly to the SINGLE target component requested in the payload — do not rewrite unrelated sections.\n"
+            "3. Bind strictly to verified ATLAS APIs (or add a clean read-only helper endpoint in an allowed `apps/api/routers_*.py` "
             "backed by real DB/warehouse data); never invent fake placeholder metrics.\n"
-            "3. Supply a unique snake_case `feature_flag_key` so Admin can toggle this UI improvement instantly."
+            "4. Supply a unique snake_case `feature_flag_key` so Admin can toggle this UI improvement instantly."
         ),
         "growth": (
             "GROWTH & CONVERSION UPGRADE CONTRACT:\n"
@@ -719,19 +736,91 @@ def _extract_gemini_text(data: Dict[str, Any]) -> str:
     return "".join(str(p.get("text") or "") for p in parts).strip()
 
 
-def call_cloud_coding_llm(system_prompt: str, user_prompt: str) -> str:
+def _call_openai_compat_endpoint(
+    ep_url: str,
+    api_key: str,
+    models: List[str],
+    system_prompt: str,
+    user_prompt: str,
+    extra_headers: Optional[Dict[str, str]] = None,
+    max_user_chars: int = 36000,
+    provider_label: str = "OpenAI-Compat",
+    errors: Optional[List[str]] = None,
+) -> Optional[str]:
+    trimmed_user = user_prompt
+    if len(trimmed_user) > max_user_chars:
+        trimmed_user = trimmed_user[: max_user_chars - 40] + "\n...[truncated for context limit]"
+    for model_name in models:
+        body = json.dumps({
+            "model": model_name,
+            "temperature": 0.15,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": system_prompt[:14000]},
+                {"role": "user", "content": trimmed_user},
+            ],
+        }).encode("utf-8")
+        hdrs = {
+            "Authorization": f"Bearer {api_key}",
+            "User-Agent": "ATLAS-Autonomous-Engineer/1.0",
+            "Content-Type": "application/json",
+        }
+        if extra_headers:
+            hdrs.update(extra_headers)
+        req = urllib.request.Request(ep_url, data=body, headers=hdrs, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                raw_body = resp.read().decode("utf-8", errors="replace").strip()
+            if not raw_body:
+                err_txt = f"{provider_label} ({ep_url}, {model_name}) returned empty response body."
+                if errors is not None:
+                    errors.append(err_txt)
+                print(f"[warn] {err_txt}", file=sys.stderr)
+                continue
+            data = json.loads(raw_body)
+            content = (((data.get("choices") or [{}])[0]).get("message") or {}).get("content", "")
+            if str(content).strip():
+                return str(content)
+            if errors is not None:
+                errors.append(f"{provider_label} ({ep_url}, {model_name}) returned empty message content.")
+        except urllib.error.HTTPError as http_exc:
+            err_body = http_exc.read().decode("utf-8", errors="replace")[:240]
+            err_txt = f"{provider_label} ({ep_url}, {model_name}) HTTP {http_exc.code}: {err_body}"
+            if errors is not None:
+                errors.append(err_txt)
+            print(f"[warn] {err_txt}", file=sys.stderr)
+        except Exception as exc:
+            err_txt = f"{provider_label} ({ep_url}, {model_name}) failed: {exc}"
+            if errors is not None:
+                errors.append(err_txt)
+            print(f"[warn] {err_txt}", file=sys.stderr)
+    return None
+
+
+def call_cloud_coding_llm(system_prompt: str, user_prompt: str, role: str = "coder") -> str:
     """
-    Calls free Google AI Studio Gemini API (primary via GEMINI_API_KEY, 1M context window)
-    or free GitHub Models API (fallback via GITHUB_TOKEN on models.github.ai).
-    Zero paid server keys required.
+    Multi-provider tiered cloud LLM caller:
+      - `role="orchestrator"` (Architect & Rationality Critic): prioritizes stronger reasoning
+        models (`gemini-3-flash-preview` -> `gemini-flash-latest` -> `gemini-3.1-flash-lite`),
+        then optional Azure AI Foundry ($100 Student Credit), Groq free (`openai/gpt-oss-120b`),
+        OpenRouter `:free`, and legacy GitHub Models fallback.
+      - `role="coder"` (Worker): fast structured patching starting with `ATLAS_GEMINI_MODEL`
+        (`gemini-3.1-flash-lite` -> `gemini-3-flash-preview` -> `gemini-flash-latest`),
+        with the same free multi-provider fallbacks.
     """
     errors: List[str] = []
 
     gemini_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
     if gemini_key:
-        primary_g = (os.getenv("ATLAS_GEMINI_MODEL") or "gemini-3.1-flash-lite").strip()
+        if role == "orchestrator":
+            primary_g = (os.getenv("ATLAS_GEMINI_ORCHESTRATOR_MODEL") or "gemini-3-flash-preview").strip()
+            defaults = [primary_g, "gemini-3-flash-preview", "gemini-flash-latest", "gemini-3.1-flash-lite"]
+        else:
+            primary_g = (os.getenv("ATLAS_GEMINI_MODEL") or "gemini-3.1-flash-lite").strip()
+            defaults = [primary_g, "gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-flash-latest"]
+
         model_chain: List[str] = []
-        for m in [primary_g, "gemini-3.1-flash-lite", "gemini-flash-latest", "gemini-3-flash-preview"]:
+        for m in defaults:
             if m and m not in model_chain:
                 model_chain.append(m)
 
@@ -776,6 +865,60 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str) -> str:
         err_txt = "GEMINI_API_KEY secret is not set in workflow env"
         errors.append(err_txt)
         print(f"[warn] {err_txt}", file=sys.stderr)
+
+    # Optional Tier 2: Azure AI Foundry (Student Pack $100 credit)
+    az_url = (os.getenv("AZURE_AI_FOUNDRY_ENDPOINT") or "").strip()
+    az_key = (os.getenv("AZURE_AI_FOUNDRY_KEY") or "").strip()
+    if az_url and az_key:
+        az_model = (os.getenv("AZURE_AI_FOUNDRY_MODEL") or "DeepSeek-R1").strip()
+        out = _call_openai_compat_endpoint(
+            ep_url=az_url,
+            api_key=az_key,
+            models=[az_model],
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            extra_headers={"api-key": az_key},
+            max_user_chars=48000,
+            provider_label="Azure AI Foundry",
+            errors=errors,
+        )
+        if out:
+            return out
+
+    # Optional Tier 3: Groq free reasoning models (no credit card required)
+    groq_key = (os.getenv("GROQ_API_KEY") or "").strip()
+    if groq_key:
+        groq_primary = (os.getenv("ATLAS_GROQ_MODEL") or ("openai/gpt-oss-120b" if role == "orchestrator" else "qwen/qwen3-32b")).strip()
+        out = _call_openai_compat_endpoint(
+            ep_url="https://api.groq.com/openai/v1/chat/completions",
+            api_key=groq_key,
+            models=list(dict.fromkeys([groq_primary, "openai/gpt-oss-120b", "qwen/qwen3-32b"])),
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            max_user_chars=32000,
+            provider_label="Groq",
+            errors=errors,
+        )
+        if out:
+            return out
+
+    # Optional Tier 4: OpenRouter free `:free` reasoning catalog
+    or_key = (os.getenv("OPENROUTER_API_KEY") or "").strip()
+    if or_key:
+        or_primary = (os.getenv("ATLAS_OPENROUTER_MODEL") or "openrouter/free").strip()
+        out = _call_openai_compat_endpoint(
+            ep_url="https://openrouter.ai/api/v1/chat/completions",
+            api_key=or_key,
+            models=list(dict.fromkeys([or_primary, "openrouter/free"])),
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            extra_headers={"HTTP-Referer": "https://atlasecon.tech", "X-Title": "ATLAS Autonomous Engineer"},
+            max_user_chars=32000,
+            provider_label="OpenRouter",
+            errors=errors,
+        )
+        if out:
+            return out
 
     gh_token = (os.getenv("GITHUB_TOKEN") or "").strip()
     if gh_token:
@@ -837,7 +980,7 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str) -> str:
     else:
         errors.append("GITHUB_TOKEN is not set in workflow env")
 
-    detail = " | ".join(errors) or "No GEMINI_API_KEY or GITHUB_TOKEN set."
+    detail = " | ".join(errors) or "No GEMINI_API_KEY or fallback provider key set."
     raise RuntimeError(f"Cloud coding LLM exhausted all endpoints: {detail}")
 
 
@@ -981,68 +1124,226 @@ def apply_structured_patch(
     }
 
 
+def _snapshot_context_files(repo_context: List[Dict[str, str]], repo_root: Path) -> Dict[str, bytes]:
+    snap: Dict[str, bytes] = {}
+    root = repo_root.resolve()
+    for item in repo_context:
+        rel = str(item.get("path") or "").strip().replace("\\", "/")
+        fp = (root / rel).resolve()
+        if rel and fp.is_relative_to(root) and fp.is_file():
+            snap[rel] = fp.read_bytes()
+    return snap
+
+
+def _restore_snapshot(snap: Dict[str, bytes], repo_root: Path) -> None:
+    root = repo_root.resolve()
+    for rel, raw_bytes in snap.items():
+        fp = (root / rel).resolve()
+        if fp.is_relative_to(root):
+            fp.write_bytes(raw_bytes)
+
+
+def _compute_snapshot_diff(snap: Dict[str, bytes], files_written: List[str], repo_root: Path) -> str:
+    import difflib
+    root = repo_root.resolve()
+    chunks: List[str] = []
+    for rel in dict.fromkeys(files_written):
+        fp = (root / rel).resolve()
+        if not fp.is_relative_to(root) or not fp.is_file():
+            continue
+        old_txt = snap.get(rel, b"").decode("utf-8", errors="ignore").splitlines(keepends=True)
+        new_txt = fp.read_text(encoding="utf-8", errors="ignore").splitlines(keepends=True)
+        diff_lines = list(difflib.unified_diff(old_txt, new_txt, fromfile=f"a/{rel}", tofile=f"b/{rel}", n=3))
+        if diff_lines:
+            chunks.append("".join(diff_lines))
+    return "\n".join(chunks)[:18000]
+
+
+def _run_orchestrator_plan(
+    mode: str,
+    payload: Dict[str, Any],
+    repo_context: List[Dict[str, str]],
+) -> Optional[Dict[str, Any]]:
+    """
+    Stage 1 (Orchestrator / Architect): Uses the stronger reasoning model tier to translate
+    the user's bug or component style request into a strict Implementation & Rationality Spec
+    so the Coder Worker cannot take lazy shortcuts (like closing the wrong panel!).
+    """
+    gui_skill = _load_skill("atlas_gui_skill.md")
+    sys_p = (
+        "You are the ATLAS Principal Architect & Orchestrator. You do NOT write file diffs; "
+        "you produce a crystal-clear, rational engineering specification for the Coder Worker.\n\n"
+        "=== ATLAS STYLE DNA (OBEY STRICTLY) ===\n"
+        f"{gui_skill}\n\n"
+        "RULES:\n"
+        "1. Identify the EXACT UI element or backend endpoint the user is talking about (fix typos mentally, e.g. 'timelaps bar down' = `.globe-timeline-bar` at the bottom, NOT `#globe-stats-drawer`).\n"
+        "2. Explicitly list `forbidden_shortcuts`: e.g. NEVER wire a close button for one component to another component's toggle handler; NEVER use Jinja `{{ _('...') }}` in Django templates; NEVER put literal drips, neon gradients, or colorful SaaS badges on ordinary cards.\n"
+        "3. Whenever hiding/closing a UI element, ALWAYS require a reachable reopen/show control.\n"
+        "4. Return ONLY valid JSON with keys: "
+        '{"exact_user_intent": "...", "target_elements_or_endpoints": ["..."], '
+        '"forbidden_shortcuts": ["..."], "style_guardrails": ["..."], "acceptance_checks": ["..."]}'
+    )
+    ctx_blocks = [f"--- FILE: {item['path']} ---\n{item['content']}" for item in repo_context[:4]]
+    usr_p = (
+        f"Mode: {mode}\nRequest Payload:\n{json.dumps(payload, indent=2, ensure_ascii=False)}\n\n"
+        "=== REPOSITORY CONTEXT ===\n" + "\n\n".join(ctx_blocks)
+    )
+    try:
+        raw = call_cloud_coding_llm(sys_p, usr_p, role="orchestrator")
+        spec = _extract_json_object(raw)
+        if isinstance(spec, dict) and spec.get("exact_user_intent"):
+            print(f"[Orchestrator] Plan locked: {str(spec.get('exact_user_intent'))[:140]}", file=sys.stderr)
+            return spec
+    except Exception as exc:
+        print(f"[warn] Orchestrator planning skipped (continuing direct): {exc}", file=sys.stderr)
+    return None
+
+
+def _run_rationality_critic(
+    mode: str,
+    payload: Dict[str, Any],
+    spec: Optional[Dict[str, Any]],
+    diff_text: str,
+) -> Dict[str, Any]:
+    """
+    Stage 3 (Rationality & Style Critic): Audits the applied unified diff against the user's
+    actual intent, Django template syntax, and ATLAS Style DNA before opening a PR.
+    """
+    if not diff_text.strip():
+        return {"approved": True, "defects": []}
+
+    # Fast deterministic checks before calling the Critic LLM
+    hard_defects: List[str] = []
+    if re.search(r"^\+.*\{\{\s*_\(", diff_text, re.MULTILINE):
+        hard_defects.append("Invalid Jinja syntax `{{ _('...') }}` added in Django template; use plain English default + JS `ATLAS_CORE.lang === 'ar'` localization.")
+
+    gui_skill = _load_skill("atlas_gui_skill.md")
+    sys_p = (
+        "You are the ATLAS Skeptical Rationality & Design Critic.\n"
+        "Audit the proposed git diff ruthlessly against the user's request, the Architect's Spec, and ATLAS Style DNA.\n"
+        f"=== ATLAS STYLE DNA ===\n{gui_skill}\n\n"
+        "REJECT (`approved: false`) if ANY of these occur:\n"
+        "1. A button/control closes, toggles, or mutates the WRONG component (e.g. calling `toggleDrawer` when user asked to close the timeline bar).\n"
+        "2. A close/hide button lacks a way to reopen/restore that component.\n"
+        "3. Frontend JS calls a backend `/api/...` route that was not verified/implemented.\n"
+        "4. Uses Jinja `{{ _('...') }}`, Unicode emojis, neon colors/rainbow gradients, or literal drips on ordinary cards/buttons.\n"
+        'Return ONLY valid JSON: {"approved": true|false, "defects": ["concise actionable fix instruction"]}'
+    )
+    usr_p = (
+        f"Mode: {mode}\nOriginal Request:\n{json.dumps(payload, indent=2, ensure_ascii=False)}\n\n"
+        f"Architect Spec:\n{json.dumps(spec or {}, indent=2, ensure_ascii=False)}\n\n"
+        f"=== APPLIED GIT DIFF ===\n{diff_text}"
+    )
+    try:
+        raw = call_cloud_coding_llm(sys_p, usr_p, role="orchestrator")
+        verdict = _extract_json_object(raw)
+        if isinstance(verdict, dict):
+            defects = list(hard_defects) + [str(d) for d in (verdict.get("defects") or []) if str(d).strip()]
+            approved = bool(verdict.get("approved", True)) and not defects
+            return {"approved": approved, "defects": defects}
+    except Exception as exc:
+        print(f"[warn] Rationality Critic skipped: {exc}", file=sys.stderr)
+
+    return {"approved": not hard_defects, "defects": hard_defects}
+
+
 def run_autonomous_engineer_cli(
     mode: str,
     payload_json: str,
     learnings_json: str = "[]",
     repo_root: Optional[Path] = None,
     dry_run: bool = False,
+    orchestrate: bool = False,
 ) -> Dict[str, Any]:
     root = Path(repo_root or Path.cwd()).resolve()
     payload = json.loads(payload_json) if payload_json else {}
     learnings = json.loads(learnings_json) if learnings_json else []
     repo_context = collect_repo_context(mode=mode, payload=payload, repo_root=root)
-    sys_p, usr_p = build_engineer_prompt(
-        mode=mode, payload=payload, learnings=learnings, repo_context=repo_context
-    )
-    raw = call_cloud_coding_llm(sys_p, usr_p)
-    result = apply_structured_patch(raw, repo_root=root, dry_run=dry_run)
 
-    # 1-shot self-healing retry when edits were skipped with target_snippet_not_found
-    if not dry_run and not result.get("applied") and result.get("skipped_edits"):
-        skipped = result["skipped_edits"]
-        skipped_paths: List[str] = []
-        preview_blob = ""
-        for item in skipped:
-            p = str(item.get("path") or "").strip().replace("\\", "/")
-            denied, _ = is_path_denied(p)
-            if p and not denied and p not in skipped_paths:
-                skipped_paths.append(p)
-            preview_blob += " " + str(item.get("target_preview") or "")
+    use_3_stage = bool(orchestrate and not dry_run and mode in ("bugfix", "competitor-gui", "growth"))
+    spec: Optional[Dict[str, Any]] = None
+    work_payload = dict(payload)
+    if use_3_stage:
+        spec = _run_orchestrator_plan(mode=mode, payload=payload, repo_context=repo_context)
+        if spec:
+            work_payload["orchestrator_spec"] = spec
 
-        retry_payload = dict(payload)
-        retry_payload["previous_skipped_edits"] = skipped
-        retry_payload["description"] = (
-            f"{payload.get('description', '')}\n\n"
-            "IMPORTANT PATCH RETRY: Your previous edit had `target_snippet_not_found`. "
-            "Copy `target` character-for-character from the EXACT repository file contents below."
-        ).strip()
-        if preview_blob.strip():
-            retry_payload["summary"] = preview_blob.strip()[:400]
+    pre_snapshot = _snapshot_context_files(repo_context, root) if use_3_stage else {}
 
-        retry_ctx = collect_repo_context(
-            mode=mode,
-            payload=retry_payload,
-            repo_root=root,
-            max_chars_per_file=65000,
+    def _run_worker_with_skip_retry(cur_payload: Dict[str, Any], cur_ctx: List[Dict[str, str]]) -> Dict[str, Any]:
+        sys_p, usr_p = build_engineer_prompt(
+            mode=mode, payload=cur_payload, learnings=learnings, repo_context=cur_ctx
         )
-        # Guarantee each skipped file is present with expanded context
-        have_paths = {c["path"] for c in retry_ctx}
-        retry_terms = _extract_payload_terms(retry_payload)
-        for sp in skipped_paths:
-            if sp not in have_paths:
-                fp = (root / sp).resolve()
-                if fp.is_relative_to(root) and fp.is_file():
-                    content = fp.read_text(encoding="utf-8", errors="ignore")
-                    retry_ctx.insert(0, {"path": sp, "content": _extract_relevant_excerpt(content, retry_terms, max_chars=65000)})
+        raw = call_cloud_coding_llm(sys_p, usr_p)
+        res = apply_structured_patch(raw, repo_root=root, dry_run=dry_run)
 
-        print(f"[info] Retrying patch generation after skipped_edits on {skipped_paths}...", file=sys.stderr)
-        sys_p2, usr_p2 = build_engineer_prompt(
-            mode=mode, payload=retry_payload, learnings=learnings, repo_context=retry_ctx
-        )
-        raw2 = call_cloud_coding_llm(sys_p2, usr_p2)
-        result = apply_structured_patch(raw2, repo_root=root, dry_run=dry_run)
-        result["retried_after_skip"] = True
+        if not dry_run and not res.get("applied") and res.get("skipped_edits"):
+            skipped = res["skipped_edits"]
+            skipped_paths: List[str] = []
+            preview_blob = ""
+            for item in skipped:
+                p = str(item.get("path") or "").strip().replace("\\", "/")
+                denied, _ = is_path_denied(p)
+                if p and not denied and p not in skipped_paths:
+                    skipped_paths.append(p)
+                preview_blob += " " + str(item.get("target_preview") or "")
+
+            retry_payload = dict(cur_payload)
+            retry_payload["previous_skipped_edits"] = skipped
+            retry_payload["description"] = (
+                f"{cur_payload.get('description', '')}\n\n"
+                "IMPORTANT PATCH RETRY: Your previous edit had `target_snippet_not_found`. "
+                "Copy `target` character-for-character from the EXACT repository file contents below."
+            ).strip()
+            if preview_blob.strip():
+                retry_payload["summary"] = preview_blob.strip()[:400]
+
+            retry_ctx = collect_repo_context(
+                mode=mode,
+                payload=retry_payload,
+                repo_root=root,
+                max_chars_per_file=65000,
+            )
+            have_paths = {c["path"] for c in retry_ctx}
+            retry_terms = _extract_payload_terms(retry_payload)
+            for sp in skipped_paths:
+                if sp not in have_paths:
+                    fp = (root / sp).resolve()
+                    if fp.is_relative_to(root) and fp.is_file():
+                        content = fp.read_text(encoding="utf-8", errors="ignore")
+                        retry_ctx.insert(0, {"path": sp, "content": _extract_relevant_excerpt(content, retry_terms, max_chars=65000)})
+
+            print(f"[info] Retrying patch generation after skipped_edits on {skipped_paths}...", file=sys.stderr)
+            sys_p2, usr_p2 = build_engineer_prompt(
+                mode=mode, payload=retry_payload, learnings=learnings, repo_context=retry_ctx
+            )
+            raw2 = call_cloud_coding_llm(sys_p2, usr_p2)
+            res = apply_structured_patch(raw2, repo_root=root, dry_run=dry_run)
+            res["retried_after_skip"] = True
+        return res
+
+    result = _run_worker_with_skip_retry(work_payload, repo_context)
+
+    if use_3_stage and result.get("applied"):
+        diff_txt = _compute_snapshot_diff(pre_snapshot, result.get("files_written") or [], root)
+        verdict = _run_rationality_critic(mode=mode, payload=payload, spec=spec, diff_text=diff_txt)
+        result["orchestrator_used"] = bool(spec)
+        result["critic_approved"] = bool(verdict.get("approved"))
+        if not verdict.get("approved") and verdict.get("defects"):
+            defects = verdict["defects"]
+            print(f"[Critic] Rejected initial patch ({len(defects)} defect(s)); restoring snapshot and rewriting...", file=sys.stderr)
+            _restore_snapshot(pre_snapshot, root)
+            rewrite_payload = dict(work_payload)
+            rewrite_payload["critic_defects_to_fix"] = defects
+            rewrite_payload["description"] = (
+                f"{payload.get('description', '')}\n\n"
+                "MANDATORY CRITIC REWRITE: Your previous implementation was rejected for these defects:\n- "
+                + "\n- ".join(defects)
+            ).strip()
+            result = _run_worker_with_skip_retry(rewrite_payload, repo_context)
+            result["orchestrator_used"] = bool(spec)
+            result["rewritten_after_critic"] = True
+            result["critic_defects"] = defects
 
     return result
 
@@ -1058,6 +1359,7 @@ def main() -> int:
     parser.add_argument("--learnings", default="[]", help="JSON AgentLearningMemory array")
     parser.add_argument("--output-meta", default="", help="Optional path to write result JSON metadata")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--orchestrate", action="store_true", help="Enable 3-stage Orchestrator -> Coder -> Critic flow")
     args = parser.parse_args()
 
     result = run_autonomous_engineer_cli(
@@ -1065,6 +1367,7 @@ def main() -> int:
         payload_json=args.payload,
         learnings_json=args.learnings,
         dry_run=args.dry_run,
+        orchestrate=args.orchestrate,
     )
     if args.output_meta:
         Path(args.output_meta).write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")

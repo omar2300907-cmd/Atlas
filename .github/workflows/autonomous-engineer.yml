@@ -39,6 +39,10 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      AZURE_AI_FOUNDRY_KEY: ${{ secrets.AZURE_AI_FOUNDRY_KEY }}
+      AZURE_AI_FOUNDRY_ENDPOINT: ${{ secrets.AZURE_AI_FOUNDRY_ENDPOINT }}
       ATLAS_BASE_URL: ${{ vars.ATLAS_LIVE_URL || 'https://atlasecon.tech' }}
       ATLAS_AUTOMATION_SECRET: ${{ secrets.ATLAS_AUTOMATION_SECRET }}
     steps:
@@ -118,11 +122,13 @@ jobs:
               bench = run_competitor_benchmark(fetch_remote=True, behavior_summary=behavior)
               payload["proposal"] = (bench.get("proposals") or [{}])[0]
 
+          req_appr = "true" if bool(payload.get("require_approval")) else "false"
           open("/tmp/task_payload.json", "w", encoding="utf-8").write(json.dumps(payload))
           open("/tmp/task_learnings.json", "w", encoding="utf-8").write(json.dumps(learnings))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as gh_out:
               gh_out.write(f"mode={mode}\n")
               gh_out.write(f"release_id={safe_rid}\n")
+              gh_out.write(f"require_approval={req_appr}\n")
           PY
 
       - name: Create autonomous feature branch & run Autonomous Engineer
@@ -137,6 +143,7 @@ jobs:
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
           python -m src.agents.autonomous_engineer \
             --mode "$RUN_MODE" \
+            --orchestrate \
             --payload "$(cat /tmp/task_payload.json)" \
             --learnings "$(cat /tmp/task_learnings.json)" \
             --output-meta /tmp/engineer_meta.json
@@ -365,9 +372,9 @@ jobs:
               gh_out.write(f"summary={safe_summary}\n")
           PY
 
-      - name: Merge PR ONLY on Clean CodeRabbit Approval
+      - name: Merge PR ONLY on Clean CodeRabbit Approval (unless require_approval holds PR for Admin)
         id: merge
-        if: ${{ steps.cr.outputs.status == 'passed' || steps.cr.outputs.status == 'fixed_after_review' }}
+        if: ${{ steps.ctx.outputs.require_approval != 'true' && (steps.cr.outputs.status == 'passed' || steps.cr.outputs.status == 'fixed_after_review') }}
         env:
           PR_NUM: ${{ steps.pr.outputs.pr_number }}
         run: |

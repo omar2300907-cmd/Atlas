@@ -70,12 +70,34 @@
   @media (max-width: 980px) { .globe-bottom-dock { max-width: calc(100% - 44px); } }
 
   .globe-timeline-bar {
-    background: rgba(10, 15, 24, 0.84); backdrop-filter: blur(22px) saturate(170%);
-    -webkit-backdrop-filter: blur(22px) saturate(170%);
-    border: 1px solid rgba(255,255,255,0.18); border-radius: 18px;
-    padding: 10px 16px; color: #F8FAFC;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 16px 40px rgba(0,0,0,0.5);
-    display: flex; flex-direction: column; gap: 8px; min-width: 440px; max-width: 640px;
+    background: rgba(7, 9, 14, 0.88); backdrop-filter: blur(22px) saturate(140%);
+    -webkit-backdrop-filter: blur(22px) saturate(140%);
+    border: 1px solid rgba(255,255,255,0.14); border-radius: 18px;
+    padding: 10px 16px; color: #F4F4F6;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 42px rgba(0,0,0,0.55);
+    display: flex; flex-direction: column; gap: 8px; min-width: 440px; max-width: 660px;
+    transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .globe-timeline-bar.collapsed {
+    display: none;
+  }
+  .timeline-close-btn {
+    width: 30px; height: 30px; padding: 0; flex-shrink: 0;
+    border-radius: 999px; font-size: 1.05rem; line-height: 1;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #F4F4F6;
+  }
+  .timeline-close-btn:hover {
+    background: rgba(255,255,255,0.16); border-color: rgba(255,255,255,0.34);
+  }
+  .timeline-reopen-pill {
+    background: rgba(7, 9, 14, 0.88); backdrop-filter: blur(18px);
+    border: 1px solid rgba(255,255,255,0.18); border-radius: 999px;
+    padding: 6px 14px; color: #F4F4F6; font-size: 0.75rem; font-weight: 600;
+    cursor: pointer; transition: background 0.2s ease, border-color 0.2s ease;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 10px 24px rgba(0,0,0,0.45);
+  }
+  .timeline-reopen-pill:hover {
+    background: rgba(244,244,246,0.14); border-color: rgba(244,244,246,0.42);
   }
   @media (max-width: 720px) {
     .globe-viewport { height: calc(100dvh - 54px); min-height: 0; }
@@ -96,15 +118,15 @@
     }
   }
   .timeline-slider {
-    width: 100%; accent-color: #38BDF8; cursor: pointer; height: 6px;
+    width: 100%; accent-color: #E4E2DC; cursor: pointer; height: 5px;
   }
   .year-chip {
-    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14);
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
     color: #CBD5E1; border-radius: 999px; padding: 3px 9px; font-size: 0.7rem; font-weight: 600;
     cursor: pointer; transition: 0.18s ease;
   }
   .year-chip:hover, .year-chip.active {
-    background: rgba(56,189,248,0.24); border-color: #38BDF8; color: #FFFFFF;
+    background: rgba(244,244,246,0.92); border-color: #F4F4F6; color: #0B0D12;
   }
 
   .globe-legend-bar {
@@ -331,33 +353,37 @@
 
   <!-- Bottom Floating 2000–2026 Time Slider + Color Legend -->
   <div class="globe-bottom-dock" id="globe-bottom-dock">
-    <div class="globe-timeline-bar">
+    <div class="globe-timeline-bar" id="globe-timeline-bar">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-        <div style="display:flex;align-items:center;gap:8px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn-glass-on-dark btn-sm" id="btn-play-years" onclick="G_PAGE.togglePlayYears()" style="padding:5px 12px;font-size:0.74rem;">Play 2000–26</button>
           <div>
-            <span style="font-family:var(--font-display);font-size:1.05rem;font-weight:700;color:#FFFFFF;" id="tl-year-display">2026</span>
+            <span style="font-family:var(--font-display);font-size:1.05rem;font-weight:700;color:#F4F4F6;" id="tl-year-display">2026</span>
             <span class="pill pill-blue" id="tl-mode-badge" style="margin-inline-start:6px;font-size:0.68rem;">LIVE VIEW</span>
           </div>
         </div>
-        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
           <button type="button" class="year-chip" onclick="G_PAGE.setYear(2001)">2001</button>
           <button type="button" class="year-chip" onclick="G_PAGE.setYear(2008)">2008</button>
           <button type="button" class="year-chip" onclick="G_PAGE.setYear(2013)">2013</button>
           <button type="button" class="year-chip" onclick="G_PAGE.setYear(2019)">2019</button>
           <button type="button" class="year-chip" onclick="G_PAGE.setYear(2022)">2022</button>
           <button type="button" class="year-chip active" onclick="G_PAGE.setYear(2026)">2026 Live</button>
+          <button type="button" class="btn-glass-on-dark timeline-close-btn" id="btn-close-timeline" onclick="G_PAGE.toggleTimeline(false)" title="Close Timeline">×</button>
         </div>
       </div>
       <input type="range" id="globe-year-slider" class="timeline-slider" min="2000" max="2026" value="2026" oninput="G_PAGE.setYear(this.value)" />
     </div>
 
-    <div class="globe-legend-bar">
-      <span><i class="dot-swatch" style="background:#10B981;"></i>Low (&lt;25%)</span>
-      <span><i class="dot-swatch" style="background:#F59E0B;"></i>Moderate</span>
-      <span><i class="dot-swatch" style="background:#F97316;"></i>Elevated</span>
-      <span><i class="dot-swatch" style="background:#EF4444;"></i>High</span>
-      <span><i class="dot-swatch" style="background:#B91C1C;"></i>Critical (80%+)</span>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <button type="button" class="timeline-reopen-pill" id="btn-show-timeline" onclick="G_PAGE.toggleTimeline(true)" style="display:none;">Show Timeline</button>
+      <div class="globe-legend-bar">
+        <span><i class="dot-swatch" style="background:#10B981;"></i>Low (&lt;25%)</span>
+        <span><i class="dot-swatch" style="background:#F59E0B;"></i>Moderate</span>
+        <span><i class="dot-swatch" style="background:#F97316;"></i>Elevated</span>
+        <span><i class="dot-swatch" style="background:#EF4444;"></i>High</span>
+        <span><i class="dot-swatch" style="background:#B91C1C;"></i>Critical (80%+)</span>
+      </div>
     </div>
   </div>
 </div>
@@ -377,6 +403,7 @@ const G_PAGE = {
   displayYear: 2026,
   playTimer: null,
   drawerOpen: true,
+  timelineOpen: true,
 
   async init() {
     const loaderToken = window.ATLAS_LOADER ? window.ATLAS_LOADER.beginLongLoad(0, { minMs: 3400 }) : null;
@@ -467,6 +494,26 @@ const G_PAGE = {
       }
       this.setYear(this.displayYear + 1);
     }, 650);
+  },
+
+  toggleTimeline(forceState) {
+    const bar = document.getElementById("globe-timeline-bar");
+    const reopenBtn = document.getElementById("btn-show-timeline");
+    const closeBtn = document.getElementById("btn-close-timeline");
+    if (!bar) return;
+    this.timelineOpen = typeof forceState === "boolean" ? forceState : !this.timelineOpen;
+    bar.classList.toggle("collapsed", !this.timelineOpen);
+    if (!this.timelineOpen && this.playTimer) {
+      this.togglePlayYears();
+    }
+    const ar = ATLAS_CORE.lang === "ar";
+    if (reopenBtn) {
+      reopenBtn.style.display = this.timelineOpen ? "none" : "inline-flex";
+      reopenBtn.textContent = ar ? "إظهار الشريط الزمني" : "Show Timeline";
+    }
+    if (closeBtn) {
+      closeBtn.title = ar ? "إغلاق الشريط الزمني" : "Close Timeline";
+    }
   },
 
   toggleDrawer(forceState) {
@@ -738,6 +785,7 @@ const G_PAGE = {
 document.addEventListener("DOMContentLoaded", () => G_PAGE.init());
 window.addEventListener("atlas:lang", () => {
   G_PAGE.toggleDrawer(G_PAGE.drawerOpen);
+  G_PAGE.toggleTimeline(G_PAGE.timelineOpen);
   G_PAGE.setYear(G_PAGE.displayYear);
   if (G_PAGE.activeIso) G_PAGE.selectCountry(G_PAGE.activeIso, false);
 });

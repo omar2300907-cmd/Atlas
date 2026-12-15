@@ -13,6 +13,82 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+ATLAS_STYLE_DNA: Dict[str, Any] = {
+    "essence": "Warm Stone. Deep Obsidian. Quiet Mercury.",
+    "aesthetic": "Sculptural Monochrome Editorial",
+    "light_surfaces": "#F3F2EE to #E4E2DC (warm archival stone / alabaster — never sterile #FFFFFF)",
+    "dark_surfaces": "#030406 to #0B0D12 (deep obsidian / black galaxy with rgba(255,255,255,0.06) smoked glass)",
+    "ink": "#141518 warm charcoal on light; #F4F4F6 crisp alabaster on dark",
+    "restraint": "Zero neon accents, zero rainbow gradients, zero colorful SaaS badges, zero literal drips on ordinary cards or buttons. Event-driven weighty motion only.",
+}
+
+COMPONENT_STYLE_CATALOG: List[Dict[str, str]] = [
+    {
+        "component_key": "overview_kpis",
+        "name": "Overview Dashboard KPI Cards & Header",
+        "target_page": "/app/",
+        "template_path": "apps/web/templates/web/overview.html",
+        "grounded_api": "/api/indexes/live",
+        "default_goal": "Refine Overview KPI tiles into calm Warm Stone archival surfaces with crisp charcoal typography, silver hairlines, and clean single-row pill filters (no colorful SaaS badges or drips).",
+    },
+    {
+        "component_key": "indexes_carats",
+        "name": "Market Indexes Gold Carat & Commodity Cards",
+        "target_page": "/indexes/",
+        "template_path": "apps/web/templates/web/indexes.html",
+        "grounded_api": "/api/indexes/live",
+        "default_goal": "Elevate 24K/21K/18K gold and commodity cards into Sculptural Monochrome Editorial surfaces with 24h momentum micro-indicators and crisp tabular numerals.",
+    },
+    {
+        "component_key": "analytics_midas",
+        "name": "Country Analytics Charts & MIDAS GDP Panel",
+        "target_page": "/analytics/",
+        "template_path": "apps/web/templates/web/analytics.html",
+        "grounded_api": "/api/forecast/multi-horizon/EGY",
+        "default_goal": "Add restrained monochrome horizontal contribution bars for MIDAS Real-Time GDP proxies and clean editorial chart headers with generous whitespace.",
+    },
+    {
+        "component_key": "news_reels",
+        "name": "News & Bill Impact Cards",
+        "target_page": "/news/",
+        "template_path": "apps/web/templates/web/news.html",
+        "grounded_api": "/api/trust/track-record",
+        "default_goal": "Refine news cards into archival stone editorial sheets with understated monochrome source credibility pills and single-row timestamp metadata.",
+    },
+    {
+        "component_key": "wallet_ask_ai",
+        "name": "Ask ATLAS AI Chat & Prompt Surface",
+        "target_page": "/wallet/ask/",
+        "template_path": "apps/web/templates/web/wallet_ask.html",
+        "grounded_api": "/api/ask-atlas/chat",
+        "default_goal": "Refine the Ask ATLAS AI composer and message cards into calm Warm Stone + Deep Obsidian contrast with quiet brushed-silver borders and crisp citation pills.",
+    },
+    {
+        "component_key": "trust_audits",
+        "name": "Track Record Audits & Horizon Filter Bar",
+        "target_page": "/trust/",
+        "template_path": "apps/web/templates/web/trust.html",
+        "grounded_api": "/api/trust/track-record",
+        "default_goal": "Add clean single-row obsidian/alabaster pill filters (Hourly / Daily / Monthly / Annual) and editorial tabular alignment for News-vs-Reality audits.",
+    },
+    {
+        "component_key": "globe_controls",
+        "name": "3D World Globe Top Controls & Country Drawer",
+        "target_page": "/globe/",
+        "template_path": "apps/web/templates/web/globe.html",
+        "grounded_api": "/api/globe/risk-data",
+        "default_goal": "Refine 3D Globe obsidian glass controls with brushed-silver hairlines, calm alabaster typography, and strict mobile-first 375px reachability.",
+    },
+    {
+        "component_key": "pricing_tiers",
+        "name": "Plans & Pricing Editorial Tier Cards",
+        "target_page": "/pricing/",
+        "template_path": "apps/web/templates/web/pricing.html",
+        "grounded_api": "/api/billing/plans",
+        "default_goal": "Style pricing tiers in Warm Stone paper contrasted with one Deep Obsidian focal tier — zero neon gradients or generic SaaS clutter.",
+    },
+]
+
 BENCHMARK_PORTALS: List[Dict[str, str]] = [
     {
         "name": "TradingEconomics",
@@ -43,9 +119,9 @@ VERIFIED_UI_OPPORTUNITIES: List[Dict[str, Any]] = [
         "target_page": "/indexes/",
         "grounded_api": "/api/indexes/live",
         "feature_flag_key": "ui_indexes_volatility_badge",
-        "title": "Add 24h volatility & hourly forecast range pill to Market Indexes carat cards",
+        "title": "Add monochrome 24h momentum & hourly range micro-indicator to Market Indexes carat cards",
         "competitor_reference": "GoldPrice / TradingEconomics",
-        "rationale": "Leading gold and commodity portals surface 24h momentum and near-term expected price ranges directly inside each carat card so mobile users immediately see buy-or-wait context without scrolling.",
+        "rationale": "Surfaces 24h momentum and near-term expected price ranges directly inside each warm-stone carat card using quiet monochrome typography and brushed-silver hairlines so mobile users see buy-or-wait context immediately.",
         "priority": 3,
     },
     {
@@ -54,9 +130,9 @@ VERIFIED_UI_OPPORTUNITIES: List[Dict[str, Any]] = [
         "target_page": "/analytics/",
         "grounded_api": "/api/forecast/multi-horizon/EGY",
         "feature_flag_key": "ui_analytics_midas_proxy_bars",
-        "title": "Add visual horizontal contribution bars for MIDAS Real-Time GDP proxies",
+        "title": "Add restrained monochrome horizontal contribution bars for MIDAS Real-Time GDP proxies",
         "competitor_reference": "FRED / IMF DataMapper",
-        "rationale": "Users comparing official GDP against high-frequency Copper, Brent Oil, S&P 500, and News signals grasp direction faster with color-coded positive/negative contribution bars.",
+        "rationale": "Users comparing official GDP against high-frequency Copper, Brent Oil, S&P 500, and News signals grasp direction faster with clean charcoal/silver proportional bars in editorial warm-stone panels.",
         "priority": 3,
     },
     {
@@ -65,9 +141,9 @@ VERIFIED_UI_OPPORTUNITIES: List[Dict[str, Any]] = [
         "target_page": "/trust/",
         "grounded_api": "/api/trust/track-record",
         "feature_flag_key": "ui_trust_horizon_filter",
-        "title": "Add interactive horizon filter pills (Hourly / Daily / Monthly / Annual) on Track Record audits",
+        "title": "Add single-row obsidian/alabaster horizon filter pills (Hourly / Daily / Monthly / Annual) on Track Record audits",
         "competitor_reference": "TradingEconomics Consensus Ledger",
-        "rationale": "Letting citizens and institutional evaluators filter automated News-vs-Reality audits by horizon builds trust and reduces bounce rates on /trust/.",
+        "rationale": "Letting citizens and institutional evaluators filter automated News-vs-Reality audits with calm monochrome pill controls builds authority and reduces bounce rates on /trust/.",
         "priority": 4,
     },
     {
@@ -76,9 +152,9 @@ VERIFIED_UI_OPPORTUNITIES: List[Dict[str, Any]] = [
         "target_page": "/news/",
         "grounded_api": "/api/trust/track-record",
         "feature_flag_key": "ui_news_empirical_trust_pill",
-        "title": "Display empirical News-vs-Reality source accuracy badge alongside headlines",
+        "title": "Display understated monochrome source accuracy pill alongside headlines",
         "competitor_reference": "Institutional Wire Verification",
-        "rationale": "Surfacing each publisher's calibrated empirical accuracy weight turns ATLAS's Truth Auditor into a visible user-facing advantage no competing news feed offers.",
+        "rationale": "Surfacing each publisher's calibrated empirical accuracy weight in quiet editorial typography turns ATLAS's Truth Auditor into a calm, authoritative trust signal.",
         "priority": 4,
     },
 ]
@@ -128,6 +204,8 @@ def run_competitor_benchmark(
     ranked.sort(key=lambda x: x["impact_score"], reverse=True)
     return {
         "benchmarked_at": datetime.now(timezone.utc).isoformat(),
+        "style_dna": ATLAS_STYLE_DNA,
+        "component_catalog": COMPONENT_STYLE_CATALOG,
         "portals": portals_checked,
         "top_dropoff_pages": sorted(
             [{"page_key": k, "drop_off_rate_pct": v} for k, v in dropoff_map.items()],

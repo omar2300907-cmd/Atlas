@@ -115,6 +115,15 @@
           <button type="button" class="btn-glass btn-sm" onclick="ADM.load()">Refresh</button>
         </div>
       </div>
+      <div id="adm-style-studio-bar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:11px 13px;border:1px solid var(--hairline);border-radius:12px;background:#F3F2EE;margin-bottom:14px;">
+        <div style="flex:1 1 200px;min-width:180px;">
+          <div style="font-size:0.68rem;letter-spacing:0.08em;text-transform:uppercase;color:#141518;font-weight:700;" id="style-studio-lbl">Component-by-Component Style Upgrade · Warm Stone · Deep Obsidian · Quiet Mercury</div>
+          <div class="muted" style="font-size:0.75rem;" id="style-studio-sub">Pick one component to refine with ATLAS Style DNA; its PR pauses right below for Approve or No / Cancel.</div>
+        </div>
+        <select id="adm-style-comp" style="min-width:210px;max-width:270px;padding:6px 10px;font-size:0.8rem;"></select>
+        <input id="adm-style-note" placeholder="Optional mood or tweak note..." style="min-width:180px;flex:1 1 180px;padding:6px 10px;font-size:0.8rem;" />
+        <button type="button" class="btn-glass-dark btn-sm" id="adm-style-run-btn" onclick="ADM.dispatchStyleUpgrade()">Generate Component Upgrade</button>
+      </div>
       <div id="adm-approvals-list"></div>
     </div>
 
@@ -521,7 +530,7 @@ const ADM = {
   async load() {
     this.mountDeepBtn();
     try {
-      const [d, ag, orgRes, dsRes, bugsRes, relRes, flagsRes, learnRes, resRes, mrrRes] = await Promise.all([
+      const [d, ag, orgRes, dsRes, bugsRes, relRes, flagsRes, learnRes, resRes, mrrRes, styleRes] = await Promise.all([
         ATLAS_CORE.api("/admin/overview"),
         ATLAS_CORE.api("/admin/agents/status"),
         ATLAS_CORE.api("/admin/organizations"),
@@ -532,6 +541,7 @@ const ADM = {
         ATLAS_CORE.api("/admin/learnings?limit=25").catch(() => ({ learnings: [] })),
         ATLAS_CORE.api("/admin/research-experiments").catch(() => ({ experiments: [], counts: {} })),
         ATLAS_CORE.api("/admin/billing/mrr").catch(() => null),
+        ATLAS_CORE.api("/admin/style-components").catch(() => ({ components: [] })),
       ]);
       this.agentData = ag;
       this.dsData = dsRes;
@@ -541,6 +551,8 @@ const ADM = {
       this.learningsData = learnRes;
       this.researchData = resRes;
       this.mrrData = mrrRes;
+      this.styleComponents = styleRes?.components || [];
+      this.renderStyleComponents();
       this.renderOrgs(orgRes?.organizations || []);
       document.getElementById("adm-guard").style.display = "none";
       document.getElementById("adm-body").style.display = "block";
@@ -836,6 +848,38 @@ const ADM = {
       await this.load();
     } catch (e) {
       ATLAS_CORE.toast(e?.message || (ar ? "تعذر اعتماد ونشر هذا التحديث." : "Could not approve and deploy this release."));
+    }
+  },
+  renderStyleComponents() {
+    const sel = document.getElementById("adm-style-comp");
+    if (!sel) return;
+    const comps = this.styleComponents || [];
+    if (!comps.length) return;
+    const prev = sel.value;
+    const esc = this.esc;
+    sel.innerHTML = comps.map((c) => `<option value="${esc(c.component_key)}">${esc(c.name)} (${esc(c.target_page)})</option>`).join("");
+    if (prev && comps.some((c) => c.component_key === prev)) sel.value = prev;
+  },
+  async dispatchStyleUpgrade() {
+    const ar = ATLAS_CORE.lang === "ar";
+    const sel = document.getElementById("adm-style-comp");
+    const noteEl = document.getElementById("adm-style-note");
+    const btn = document.getElementById("adm-style-run-btn");
+    const key = sel?.value || "";
+    if (!key) return;
+    if (btn) btn.disabled = true;
+    try {
+      const r = await ATLAS_CORE.api("/admin/style-upgrade", {
+        method: "POST",
+        body: JSON.stringify({ component_key: key, custom_note: (noteEl?.value || "").trim() }),
+      });
+      ATLAS_CORE.toast(r.message || (ar ? "تم إرسال ترقية التصميم لهذا المكوّن." : "Component style upgrade dispatched."));
+      if (noteEl) noteEl.value = "";
+      await this.load();
+    } catch (e) {
+      ATLAS_CORE.toast(e?.message || (ar ? "تعذر بدء ترقية المكوّن." : "Could not dispatch component upgrade."));
+    } finally {
+      if (btn) btn.disabled = false;
     }
   },
   async cancelRelease(releaseId) {

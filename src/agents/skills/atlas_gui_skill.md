@@ -1,26 +1,40 @@
 # ATLAS GUI & UX Design Skill (`atlas_gui_skill.md`)
 
-## 1. Visual Design System & Brand Identity
-- **Aesthetic Language:** Neo-Brutalist Editorial Cyclorama paired with Liquid Glass surfaces (`apps/web/static/web/css/studio.css`).
-- **Color Palette:**
-  - Warm Editorial Canvas: `#ECEAE4` / `#D5D1CA`
-  - Pure Studio Cards: `#FFFFFF` with subtle `1px solid var(--hairline)` borders and `14px-18px` radius
-  - Obsidian Contrast Accents: `#0D1117` / `#0E1116`
-  - Semantic Signals: Ocean `#0095D9` (neutral/accent), Emerald `#138A63` (positive/accurate), Amber `#D97706` (watch/recalibrated), Crimson `#DC2626` (critical/high stress)
-- **Typography:** `Space Grotesk` for display headings, `Inter` for English body, `Cairo` for Arabic RTL body.
-- **Icons Only (STRICT ZERO-EMOJI POLICY):** Never render Unicode emojis anywhere in HTML templates, CSS content, JavaScript strings, tooltips, buttons, or alerts. Use clean inline monochrome SVG paths (`stroke="currentColor"`) or text pills.
+## 1. Design Taste & Mood — ATLAS Style DNA
+**Core Essence (5 Words):** *Warm Stone. Deep Obsidian. Quiet Mercury.*
+
+Follow a **Sculptural Monochrome Editorial** aesthetic. The mood is calm, tactile, authoritative, and restful on the eyes — never generic "AI SaaS."
+
+- **Palette (Strict Monochrome + Warm Neutral):**
+  - **Light Surfaces:** Warm archival stone / alabaster (`#F3F2EE` to `#E4E2DC`), never harsh sterile `#FFFFFF` page backgrounds. Elevated panels use warm alabaster (`#FAF9F6` / `#F3F2EE`) with subtle `1px solid` warm-stone or silver hairlines (`var(--hairline)`).
+  - **Dark Surfaces:** Deep obsidian / black galaxy (`#030406` to `#0B0D12`) with subtle silver starlight or smoked glass (`rgba(255, 255, 255, 0.06)`).
+  - **Typography Ink:** Warm charcoal (`#141518`) on light surfaces, crisp alabaster (`#F4F4F6`) on obsidian dark surfaces, muted slate/stone (`#64748B` / `#94A3B8`) for secondary labels.
+  - **Restraint Rule:** ZERO neon accents, ZERO rainbow gradients, and ZERO colorful generic SaaS badges. Only use understated muted semantic indicators where economic risk severity strictly requires distinction (never flashy neon glow).
+- **Materiality & Depth:**
+  - Contrast matte paper stillness with dense, studio-lit obsidian, brushed silver hairlines (`rgba(255, 255, 255, 0.14)`), and crisp white rim highlights.
+  - Reserve sculptural "liquid chrome / molten mercury" accents strictly as rare hero focal points — **NEVER repeat literal drips across ordinary cards, lists, inputs, or buttons.** Liquid fluidity is a quiet signature mood, not an effect slapped onto every element.
+- **Layout & Editorial Restraint:**
+  - Typography: `Space Grotesk` for display headings, `Inter` for English body, `Cairo` for Arabic RTL body.
+  - Generous breathing room, single-row pill controls, clear visual hierarchy, and real visual micro-indicators instead of cramped boxes full of explanatory paragraphs.
+- **Performance & Motion:**
+  - Keep motion weighty, subtle, and strictly event-driven (hover/focus/pointer transitions, `0.18s–0.28s cubic-bezier(0.22, 1, 0.36, 1)`).
+  - NEVER add heavy continuous background animation loops, bouncing elements, or noisy GPU shaders.
+- **Icons Only (STRICT ZERO-EMOJI POLICY):**
+  - NEVER render Unicode emojis anywhere in HTML templates, CSS content, JavaScript strings, tooltips, buttons, or alerts. Use clean inline monochrome SVG paths (`stroke="currentColor"`) or minimal typographic pills.
 
 ## 2. Mobile-First & Responsive Guardrails (375px to 1440px)
 - Every top bar, card header, button cluster, and pill row MUST use `flex-wrap: wrap` so elements never clip, overlap, or cause horizontal overflow on 375px iPhone/Android viewports.
 - Never let sticky or fixed headers overlap body content or interactive controls; ensure adequate top offset and safe `z-index` layering.
-- Side drawers and modals MUST always expose a clear, reachable close control (`aria-label="Close"`).
+- Collapsible drawers, bars, and modals MUST expose BOTH a clear close button targeting ONLY that exact component AND a reachable reopen control. Never wire a close button to a different component's handler.
 - Tables MUST sit inside `.table-wrap` with horizontal scroll safety on narrow screens.
 
 ## 3. Bilingual English (LTR) & Arabic (RTL) Requirements
+- NEVER use Jinja syntax like `{{ _('...') }}` inside Django templates — ATLAS uses Django templates (`apps/web/templates/web/*.html`) with `ATLAS_CORE.lang === "ar"` runtime localization in JS.
 - Use CSS logical properties (`margin-inline-start`, `margin-inline-end`, `border-inline-start`, `padding-inline`) instead of hardcoded `left`/`right` margins wherever directional alignment matters.
 - Subscribe to `window.addEventListener("atlas:lang", ...)` whenever adding visible copy so switching between English and Arabic updates seamlessly without page reload.
 
-## 4. Grounded Data Integrity & Feature Flags
+## 4. Grounded Data Integrity, Component Scope & Feature Flags
+- Apply style and UX upgrades **one component at a time** — keep every PR tightly scoped to the requested component without rewriting unrelated sections of the page.
 - NEVER fabricate mock prices, placeholder macro figures, or fake charts. Every UI metric, badge, or visualization MUST bind strictly to existing verified ATLAS REST endpoints (`/api/forecast/multi-horizon/{iso}`, `/api/trust/track-record`, `/api/indexes/live`, `/api/globe/risk-data`, `/api/nowcast/history/{iso}`, etc.).
 - Escape all API-sourced strings rendered via `innerHTML` with an HTML escaper (`esc()`) to prevent XSS.
-- Wrap major autonomous UI additions in a `FeatureFlag` check so Platform Admin can disable any release instantaneously without waiting for redeploy.
+- Wrap major autonomous UI additions in a `FeatureFlag` key so Platform Admin can disable any release instantaneously without waiting for redeploy.
