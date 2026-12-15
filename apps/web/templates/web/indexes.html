@@ -293,6 +293,8 @@
 
 {% block extra_scripts %}
 <script>
+const esc = (str) => String(str).replace(/[&<>"]/g, (m) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[m]));
+
 const IDX = {
   iso: "EGY",
   data: null,
@@ -518,11 +520,11 @@ const IDX = {
       return `
       <article class="atlas-kpi-card" style="cursor:pointer;" onclick="IDX.selectChart('${e.key === "natgas" ? "brent" : e.key}')">
         <div class="kpi-head">
-          <span class="kpi-title">${ar ? e.name_ar : e.name_en}</span>
-          <span class="kpi-badge">${chgTxt}</span>
+          <span class="kpi-title">${esc(ar ? e.name_ar : e.name_en)}</span>
+          <span class="kpi-badge">${esc(chgTxt)}</span>
         </div>
-        <div class="kpi-num kpi-num--compact" style="font-variant-numeric:tabular-nums;">${e.price.toLocaleString()} <small style="font-size:12px;font-weight:500;">${ar ? e.unit_ar : e.unit}</small></div>
-        <div class="kpi-foot">${ar ? e.note_ar : e.note_en}</div>
+        <div class="kpi-num kpi-num--compact" style="font-variant-numeric:tabular-nums;">${e.price.toLocaleString()} <small style="font-size:12px;font-weight:500;">${esc(ar ? e.unit_ar : e.unit)}</small></div>
+        <div class="kpi-foot">${esc(ar ? e.note_ar : e.note_en)}</div>
       </article>`;
     }).join("");
 
@@ -540,28 +542,28 @@ const IDX = {
 
     document.getElementById("idx-gold-tbody").innerHTML = (gs.carats || []).map((c) => `
       <tr class="${c.is_fair_value ? "idx-fair-row" : ""}">
-        <td><strong>${ar ? c.label_ar : c.label_en}</strong></td>
+        <td><strong>${esc(ar ? c.label_ar : c.label_en)}</strong></td>
         <td style="font-variant-numeric:tabular-nums;">${Number(c.buy).toLocaleString()}</td>
         <td style="font-variant-numeric:tabular-nums;">${Number(c.sell).toLocaleString()}</td>
       </tr>`).join("");
 
     document.getElementById("idx-silver-list").innerHTML = (gs.silver_grams || []).map((s) => `
       <div class="idx-staple-pill">
-        <span>${ar ? s.label_ar : s.label_en}</span>
-        <strong>${Number(s.buy).toLocaleString()} / ${Number(s.sell).toLocaleString()} ${curLbl}</strong>
+        <span>${esc(ar ? s.label_ar : s.label_en)}</span>
+        <strong>${Number(s.buy).toLocaleString()} / ${Number(s.sell).toLocaleString()} ${esc(curLbl)}</strong>
       </div>`).join("");
 
     // 3. Currencies Table + Converter
     document.getElementById("idx-usd-hero").innerHTML = `
       <div>
-        <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#0369A1;">${d.fx_pair}</div>
-        <div style="font-family:var(--font-display);font-size:1.45rem;font-weight:700;color:#0F172A;">${d.fx_rate} ${curLbl}</div>
+        <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#0369A1;">${esc(d.fx_pair)}</div>
+        <div style="font-family:var(--font-display);font-size:1.45rem;font-weight:700;color:#0F172A;">${d.fx_rate} ${esc(curLbl)}</div>
       </div>
       <div>${this.chgHtml(d.fx_change_24h_pct)}</div>`;
 
     document.getElementById("idx-fx-tbody").innerHTML = (d.currencies || []).map((c) => `
       <tr>
-        <td><strong>${c.code}</strong> <span class="muted" style="font-size:0.76rem;">${ar ? c.name_ar : c.name_en}</span></td>
+        <td><strong>${esc(c.code)}</strong> <span class="muted" style="font-size:0.76rem;">${esc(ar ? c.name_ar : c.name_en)}</span></td>
         <td style="font-variant-numeric:tabular-nums;">${Number(c.buy).toLocaleString()}</td>
         <td style="font-variant-numeric:tabular-nums;">${Number(c.sell).toLocaleString()}</td>
       </tr>`).join("");
@@ -578,10 +580,10 @@ const IDX = {
     document.getElementById("idx-staples-grid").innerHTML = (d.staples || []).map((s) => `
       <div class="idx-staple-pill">
         <div style="min-width:0;">
-          <div style="font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${ar ? s.name_ar : s.name_en}</div>
-          <div class="muted" style="font-size:0.7rem;">${s.unit}</div>
+          <div style="font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(ar ? s.name_ar : s.name_en)}</div>
+          <div class="muted" style="font-size:0.7rem;">${esc(s.unit)}</div>
         </div>
-        <strong style="white-space:nowrap;">${Number(s.price).toLocaleString()} ${curLbl}</strong>
+        <strong style="white-space:nowrap;">${Number(s.price).toLocaleString()} ${esc(curLbl)}</strong>
       </div>`).join("");
 
     this.renderChart();
