@@ -1784,10 +1784,13 @@ def admin_dispatch_style_upgrade(request, payload: StyleUpgradeIn):
         "page_path": comp["target_page"],
         "title": rel.title,
         "description": (
+            f"PRESENTATION-ONLY UI UPGRADE (DO NOT CHANGE BACKEND OR FUNCTIONALITY):\n"
             f"Apply ATLAS Style DNA ({ATLAS_STYLE_DNA['essence']} — {ATLAS_STYLE_DNA['aesthetic']}) "
-            f"STRICTLY to ONE component: {comp['name']} on {comp['target_page']}.\n"
+            f"STRICTLY to the visual presentation of ONE component: {comp['name']} on {comp['target_page']}.\n"
             f"Goal: {comp['default_goal']}\n"
             f"Style Restraint: {ATLAS_STYLE_DNA['restraint']}\n"
+            "STRICT RULES: Only edit visual presentation (CSS, layout, spacing, typography, monochrome surfaces) inside the frontend template. "
+            "NEVER modify any backend Python file (`apps/api/*`, `src/*`), NEVER alter API calls, JS function names, event handlers, or DOM element IDs — keep 100% of existing functionality identical.\n"
             + (f"Admin Note: {note}" if note else "")
         ),
         "changed_files": [comp["template_path"]],
@@ -1798,6 +1801,7 @@ def admin_dispatch_style_upgrade(request, payload: StyleUpgradeIn):
             "title": rel.title,
             "feature_flag_key": f"style_{comp['component_key']}",
         },
+        "ui_only": True,
         "require_approval": True,
     }
     dispatched = dispatch_github_workflow("atlas-competitor-gui", dispatch_payload)

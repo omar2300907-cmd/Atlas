@@ -33,7 +33,11 @@ Follow a **Sculptural Monochrome Editorial** aesthetic. The mood is calm, tactil
 - Use CSS logical properties (`margin-inline-start`, `margin-inline-end`, `border-inline-start`, `padding-inline`) instead of hardcoded `left`/`right` margins wherever directional alignment matters.
 - Subscribe to `window.addEventListener("atlas:lang", ...)` whenever adding visible copy so switching between English and Arabic updates seamlessly without page reload.
 
-## 4. Grounded Data Integrity, Component Scope & Feature Flags
+## 4. Grounded Data Integrity, Presentation-Only Style Scope & Feature Flags
+- **Presentation-Only Rule for Style Upgrades (`ui_only: true`):**
+  - Change **ONLY the visual presentation** (CSS, surfaces, Warm Stone / Deep Obsidian / Quiet Mercury palette, typography, spacing, borders, layout polish) of the single requested component.
+  - **NEVER modify any backend Python file** (`apps/api/*.py`, `src/**/*.py`, routers, services, schemas, or models).
+  - **PRESERVE 100% of existing functionality:** NEVER remove, rename, or alter existing DOM `id="..."` hooks, `onclick`/`oninput`/`onchange` handlers, JS method names, API endpoint URLs, request payloads, or data bindings.
 - Apply style and UX upgrades **one component at a time** — keep every PR tightly scoped to the requested component without rewriting unrelated sections of the page.
 - NEVER fabricate mock prices, placeholder macro figures, or fake charts. Every UI metric, badge, or visualization MUST bind strictly to existing verified ATLAS REST endpoints (`/api/forecast/multi-horizon/{iso}`, `/api/trust/track-record`, `/api/indexes/live`, `/api/globe/risk-data`, `/api/nowcast/history/{iso}`, etc.).
 - Escape all API-sourced strings rendered via `innerHTML` with an HTML escaper (`esc()`) to prevent XSS.

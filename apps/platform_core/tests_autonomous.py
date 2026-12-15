@@ -1783,6 +1783,30 @@ class AutonomousPlatformCoreTests(TestCase):
             mock_style.assert_called_once()
             self.assertEqual(mock_style.call_args[0][0], "atlas-competitor-gui")
             self.assertTrue(mock_style.call_args[0][1]["require_approval"])
+            self.assertTrue(mock_style.call_args[0][1]["ui_only"])
+            self.assertIn("PRESENTATION-ONLY", mock_style.call_args[0][1]["description"])
+
+        # 4b. Presentation-only (`ui_only=True`) hard guard: excludes backend .py from context AND blocks backend edits in apply_structured_patch
+        from src.agents.autonomous_engineer import apply_structured_patch, collect_repo_context
+        ui_ctx = collect_repo_context(
+            mode="competitor-gui",
+            payload={"page_path": "/indexes/", "title": "Style indexes carat cards", "ui_only": True},
+            repo_root=base,
+        )
+        non_test_paths = [x["path"] for x in ui_ctx if x["path"] != "apps/platform_core/tests_autonomous.py"]
+        self.assertTrue(all(p.startswith("apps/web/") for p in non_test_paths), f"Backend file leaked into ui_only context: {non_test_paths}")
+        blocked_be_plan = json.dumps({
+            "summary": "Sneaky backend edit",
+            "edits": [{
+                "path": "apps/api/routers_household.py",
+                "action": "replace",
+                "target": "x",
+                "replacement": "y",
+            }],
+        })
+        blocked_res = apply_structured_patch(blocked_be_plan, repo_root=base, ui_only=True)
+        self.assertFalse(blocked_res["applied"])
+        self.assertIn("ui_only", blocked_res["reason"])
 
         # 5. Component #1 live polish: 3D Globe timeline bar closes ONLY timeline (NOT stats drawer) & exposes reopen pill
         globe_html = (base / "apps" / "web" / "templates" / "web" / "globe.html").read_text(encoding="utf-8")

@@ -118,9 +118,11 @@ jobs:
               except Exception as exc:
                   print(f"[warn] Could not fetch behavior/learnings from live ATLAS: {exc}")
 
-          if mode == "competitor-gui" and not payload.get("proposal"):
-              bench = run_competitor_benchmark(fetch_remote=True, behavior_summary=behavior)
-              payload["proposal"] = (bench.get("proposals") or [{}])[0]
+          if mode == "competitor-gui":
+              payload.setdefault("ui_only", True)
+              if not payload.get("proposal"):
+                  bench = run_competitor_benchmark(fetch_remote=True, behavior_summary=behavior)
+                  payload["proposal"] = (bench.get("proposals") or [{}])[0]
 
           req_appr = "true" if bool(payload.get("require_approval")) else "false"
           open("/tmp/task_payload.json", "w", encoding="utf-8").write(json.dumps(payload))

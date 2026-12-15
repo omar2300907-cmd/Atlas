@@ -554,6 +554,13 @@ def collect_repo_context(
 
     terms = _extract_payload_terms(payload)
     frontend_exts = (".html", ".js", ".css")
+    ui_only = bool(payload.get("ui_only"))
+    if ui_only:
+        candidates = [c for c in candidates if c.endswith(frontend_exts)]
+        if not candidates:
+            for rel in ("apps/web/templates/web/base_app.html", "apps/web/templates/web/landing.html"):
+                _queue(rel)
+            candidates = [c for c in candidates if c.endswith(frontend_exts)]
 
     # Pass 1: Extract frontend excerpts first so API routes can be traced into backend routers
     initial_selected = candidates[:max_files]
@@ -568,20 +575,24 @@ def collect_repo_context(
                 excerpt_map[rel] = excerpt
                 frontend_items.append({"path": rel, "content": excerpt})
 
-    traced_terms, traced_backends = _trace_frontend_api_routes(frontend_items, terms)
-    for bpath in traced_backends:
-        _queue(bpath)
+    traced_terms: List[Tuple[str, float]] = []
+    traced_backends: List[str] = []
+    if not ui_only:
+        traced_terms, traced_backends = _trace_frontend_api_routes(frontend_items, terms)
+        for bpath in traced_backends:
+            _queue(bpath)
 
     # Ensure traced backend routers fit inside the final selected file list
     final_selected = list(candidates[:max_files])
-    for bpath in traced_backends:
-        denied_b, _ = is_path_denied(bpath)
-        if not denied_b and bpath not in final_selected:
-            if len(final_selected) < max_files:
-                final_selected.append(bpath)
-            else:
-                # Replace the last non-traced slot so the exact backend router is always visible
-                final_selected[-1] = bpath
+    if not ui_only:
+        for bpath in traced_backends:
+            denied_b, _ = is_path_denied(bpath)
+            if not denied_b and bpath not in final_selected:
+                if len(final_selected) < max_files:
+                    final_selected.append(bpath)
+                else:
+                    # Replace the last non-traced slot so the exact backend router is always visible
+                    final_selected[-1] = bpath
 
     # Pass 2: Extract backend Python/config excerpts boosted by traced frontend API routes
     backend_terms: List[Tuple[str, float]] = list(terms)
@@ -679,14 +690,16 @@ def build_engineer_prompt(
             "indent test methods inside `AutonomousPlatformCoreTests` with 4 spaces; zero Unicode emojis."
         ),
         "competitor-gui": (
-            "COMPETITOR-BENCHMARKED FULL-STACK GUI UPGRADE CONTRACT (ATLAS STYLE DNA):\n"
+            "COMPETITOR-BENCHMARKED PRESENTATION-ONLY GUI UPGRADE CONTRACT (ATLAS STYLE DNA):\n"
             "1. Follow `atlas_gui_skill.md` strictly — Warm Stone (#F3F2EE-#E4E2DC), Deep Obsidian (#030406-#0B0D12), Quiet Mercury: "
             "zero emojis, zero neon accents/rainbow gradients/colorful SaaS badges, zero literal drips on ordinary cards or buttons, "
             "responsive 375px flex-wrap, bilingual EN/AR using `ATLAS_CORE.lang` (NEVER Jinja `{{ _('...') }}`), RTL logical CSS.\n"
-            "2. Apply the upgrade strictly to the SINGLE target component requested in the payload — do not rewrite unrelated sections.\n"
-            "3. Bind strictly to verified ATLAS APIs (or add a clean read-only helper endpoint in an allowed `apps/api/routers_*.py` "
-            "backed by real DB/warehouse data); never invent fake placeholder metrics.\n"
-            "4. Supply a unique snake_case `feature_flag_key` so Admin can toggle this UI improvement instantly."
+            "2. PRESENTATION-ONLY & ZERO BACKEND CHANGES: When `ui_only` is true (Component Style Upgrade), ONLY modify visual "
+            "presentation (HTML/CSS/layout/typography/surfaces) in `apps/web/` templates or stylesheets. NEVER edit ANY backend "
+            "Python file (`apps/api/*.py`, `src/**/*.py`), NEVER alter existing API endpoints, request payloads, JS function names, "
+            "`onclick`/`oninput`/`onchange` handlers, or DOM element `id` attributes wired to JS — keep 100% of functionality identical.\n"
+            "3. Apply the upgrade strictly to the SINGLE target component requested in the payload — do not rewrite unrelated sections.\n"
+            "4. Never invent fake placeholder metrics; bind strictly to existing verified ATLAS APIs and supply a unique snake_case `feature_flag_key`."
         ),
         "growth": (
             "GROWTH & CONVERSION UPGRADE CONTRACT:\n"
@@ -1024,17 +1037,33 @@ def apply_structured_patch(
     response_json_str: str,
     repo_root: Path,
     dry_run: bool = False,
+    ui_only: bool = False,
 ) -> Dict[str, Any]:
     """
     Parses structured LLM edits and validates ALL touched paths and added lines
     against `safety_policy.py` BEFORE writing any file to disk.
+    When `ui_only=True`, deterministically blocks any backend file edit outside
+    `apps/web/` (and `apps/platform_core/tests_autonomous.py` for regression tests).
     """
     plan = _extract_json_object(response_json_str)
     edits = plan.get("edits") or []
     if not isinstance(edits, list) or not edits:
         return {"applied": False, "reason": "No edits returned by model.", "plan": plan}
 
-    touched_paths = [str(e.get("path") or "").strip() for e in edits]
+    touched_paths = [str(e.get("path") or "").strip().replace("\\", "/") for e in edits]
+    if ui_only:
+        backend_violations = [
+            f"UI-only presentation guard blocked non-UI backend file: {p}"
+            for p in touched_paths
+            if p and not (p.startswith("apps/web/") or p == "apps/platform_core/tests_autonomous.py")
+        ]
+        if backend_violations:
+            return {
+                "applied": False,
+                "reason": "Blocked by ui_only presentation guard (backend files cannot be modified)",
+                "violations": backend_violations,
+                "plan": plan,
+            }
     synthetic_diff_lines: List[str] = []
     for e in edits:
         rep = str(e.get("replacement") or "")
@@ -1170,6 +1199,14 @@ def _run_orchestrator_plan(
     so the Coder Worker cannot take lazy shortcuts (like closing the wrong panel!).
     """
     gui_skill = _load_skill("atlas_gui_skill.md")
+    ui_only = bool(payload.get("ui_only"))
+    ui_only_clause = (
+        "\n5. STRICT PRESENTATION-ONLY MODE (`ui_only=true`): NEVER touch any backend Python file (`apps/api/*`, `src/*`). "
+        "ONLY change visual presentation (CSS, layout, typography, spacing, Warm Stone / Deep Obsidian / Quiet Mercury styling). "
+        "Keep 100% of existing functionality, DOM `id`s, JS handlers, and API calls identical."
+        if ui_only
+        else ""
+    )
     sys_p = (
         "You are the ATLAS Principal Architect & Orchestrator. You do NOT write file diffs; "
         "you produce a crystal-clear, rational engineering specification for the Coder Worker.\n\n"
@@ -1182,6 +1219,7 @@ def _run_orchestrator_plan(
         "4. Return ONLY valid JSON with keys: "
         '{"exact_user_intent": "...", "target_elements_or_endpoints": ["..."], '
         '"forbidden_shortcuts": ["..."], "style_guardrails": ["..."], "acceptance_checks": ["..."]}'
+        f"{ui_only_clause}"
     )
     ctx_blocks = [f"--- FILE: {item['path']} ---\n{item['content']}" for item in repo_context[:4]]
     usr_p = (
@@ -1216,8 +1254,19 @@ def _run_rationality_critic(
     hard_defects: List[str] = []
     if re.search(r"^\+.*\{\{\s*_\(", diff_text, re.MULTILINE):
         hard_defects.append("Invalid Jinja syntax `{{ _('...') }}` added in Django template; use plain English default + JS `ATLAS_CORE.lang === 'ar'` localization.")
+    if payload.get("ui_only"):
+        for m in re.findall(r"^\+\+\+\s+b/(.+)$", diff_text, re.MULTILINE):
+            touched = m.strip()
+            if touched and not (touched.startswith("apps/web/") or touched == "apps/platform_core/tests_autonomous.py"):
+                hard_defects.append(f"UI-only presentation mode forbids modifying backend file `{touched}`.")
 
     gui_skill = _load_skill("atlas_gui_skill.md")
+    ui_only_critic = (
+        "5. STRICT PRESENTATION-ONLY MODE (`ui_only=true`): REJECT if ANY backend `.py` file was edited OR if existing DOM `id`s, "
+        "JS functions, `onclick`/`oninput`/`onchange` event handlers, or API endpoints/logic were removed or altered — ONLY visual presentation may change.\n"
+        if payload.get("ui_only")
+        else ""
+    )
     sys_p = (
         "You are the ATLAS Skeptical Rationality & Design Critic.\n"
         "Audit the proposed git diff ruthlessly against the user's request, the Architect's Spec, and ATLAS Style DNA.\n"
@@ -1227,6 +1276,7 @@ def _run_rationality_critic(
         "2. A close/hide button lacks a way to reopen/restore that component.\n"
         "3. Frontend JS calls a backend `/api/...` route that was not verified/implemented.\n"
         "4. Uses Jinja `{{ _('...') }}`, Unicode emojis, neon colors/rainbow gradients, or literal drips on ordinary cards/buttons.\n"
+        f"{ui_only_critic}"
         'Return ONLY valid JSON: {"approved": true|false, "defects": ["concise actionable fix instruction"]}'
     )
     usr_p = (
@@ -1268,6 +1318,7 @@ def run_autonomous_engineer_cli(
         if spec:
             work_payload["orchestrator_spec"] = spec
 
+    ui_only = bool(payload.get("ui_only"))
     pre_snapshot = _snapshot_context_files(repo_context, root) if use_3_stage else {}
 
     def _run_worker_with_skip_retry(cur_payload: Dict[str, Any], cur_ctx: List[Dict[str, str]]) -> Dict[str, Any]:
@@ -1275,7 +1326,7 @@ def run_autonomous_engineer_cli(
             mode=mode, payload=cur_payload, learnings=learnings, repo_context=cur_ctx
         )
         raw = call_cloud_coding_llm(sys_p, usr_p)
-        res = apply_structured_patch(raw, repo_root=root, dry_run=dry_run)
+        res = apply_structured_patch(raw, repo_root=root, dry_run=dry_run, ui_only=ui_only)
 
         if not dry_run and not res.get("applied") and res.get("skipped_edits"):
             skipped = res["skipped_edits"]
@@ -1318,7 +1369,7 @@ def run_autonomous_engineer_cli(
                 mode=mode, payload=retry_payload, learnings=learnings, repo_context=retry_ctx
             )
             raw2 = call_cloud_coding_llm(sys_p2, usr_p2)
-            res = apply_structured_patch(raw2, repo_root=root, dry_run=dry_run)
+            res = apply_structured_patch(raw2, repo_root=root, dry_run=dry_run, ui_only=ui_only)
             res["retried_after_skip"] = True
         return res
 
