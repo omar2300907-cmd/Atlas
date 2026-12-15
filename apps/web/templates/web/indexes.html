@@ -15,11 +15,10 @@
     .idx-grid-3 { grid-template-columns: 1fr; }
   }
   .idx-card {
-    background: #FFFFFF;
-    border: 1px solid var(--hairline);
-    border-radius: 18px;
+    background: #F3F2EE;
+    border: 1px solid #E4E2DC;
+    border-radius: 20px;
     padding: 20px;
-    box-shadow: var(--shadow-card);
   }
   .idx-head {
     display: flex;
@@ -28,29 +27,28 @@
     gap: 10px;
     margin-bottom: 14px;
     padding-bottom: 12px;
-    border-bottom: 1px solid var(--hairline);
+    border-bottom: 1px solid #E4E2DC;
   }
   .idx-icon-badge {
     width: 38px; height: 38px; border-radius: 12px;
     display: grid; place-items: center; flex-shrink: 0;
+    border: 1px solid #D1D5DB; color: #374151;
   }
-  .idx-icon-gold { background: #FEF3C7; color: #B45309; }
-  .idx-icon-fx { background: #E0F2FE; color: #0369A1; }
-  .idx-icon-oil { background: #1E293B; color: #F8FAFC; }
-  .idx-icon-staples { background: #ECFDF5; color: #047857; }
   .idx-spot-row {
     display: flex; justify-content: space-between; align-items: center;
-    padding: 9px 12px; border-radius: 11px; background: #F8FAFC;
-    border: 1px solid var(--hairline); margin-bottom: 8px;
+    padding: 9px 12px; border-radius: 11px; background: #FAF9F6;
+    border: 1px solid #E4E2DC; margin-bottom: 8px;
     font-size: 0.86rem;
   }
   .idx-fair-row td {
-    background: #FFFBEB !important;
+    background: #E4E2DC !important;
     font-weight: 700;
-    color: #92400E;
+    color: #141518;
   }
-  .idx-chg-up { color: #0F7A56; font-weight: 700; font-size: 0.78rem; }
-  .idx-chg-dn { color: #B92B2B; font-weight: 700; font-size: 0.78rem; }
+  .idx-momentum-pill {
+    padding: 2px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 600;
+    background: #E4E2DC; color: #141518;
+  }
   .idx-chart-btns {
     display: flex; gap: 6px; flex-wrap: wrap;
   }
@@ -65,12 +63,12 @@
   .idx-staple-pill {
     display: flex; justify-content: space-between; align-items: center; gap: 8px;
     padding: 9px 11px; border-radius: 10px;
-    background: #FAF9F6; border: 1px solid var(--hairline);
+    background: #FAF9F6; border: 1px solid #E4E2DC;
     font-size: 0.82rem;
   }
   .idx-calc-box {
     margin-top: 14px; padding: 14px; border-radius: 14px;
-    background: #FAF8F2; border: 1px solid #E7DFC6;
+    background: #FAF9F6; border: 1px solid #E4E2DC;
   }
   .idx-energy-grid {
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
@@ -295,6 +293,8 @@
 
 {% block extra_scripts %}
 <script>
+const esc = (str) => String(str).replace(/[&<>"]/g, (m) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[m]));
+
 const IDX = {
   iso: "EGY",
   data: null,
@@ -328,8 +328,7 @@ const IDX = {
 
   chgHtml(v) {
     const n = Number(v || 0);
-    const cls = n >= 0 ? "idx-chg-up" : "idx-chg-dn";
-    return `<span class="${cls}">${n >= 0 ? "+" : ""}${n.toFixed(2)}%</span>`;
+    return `<span class="idx-momentum-pill">${n >= 0 ? "+" : ""}${n.toFixed(2)}%</span>`;
   },
 
   filterCat(cat, btn) {
@@ -521,11 +520,11 @@ const IDX = {
       return `
       <article class="atlas-kpi-card" style="cursor:pointer;" onclick="IDX.selectChart('${e.key === "natgas" ? "brent" : e.key}')">
         <div class="kpi-head">
-          <span class="kpi-title">${ar ? e.name_ar : e.name_en}</span>
-          <span class="kpi-badge${Math.abs(chg) >= 1.5 ? " kpi-badge--bright" : ""}">${chgTxt}</span>
+          <span class="kpi-title">${esc(ar ? e.name_ar : e.name_en)}</span>
+          <span class="kpi-badge">${esc(chgTxt)}</span>
         </div>
-        <div class="kpi-num kpi-num--compact">${e.price.toLocaleString()} <small style="font-size:12px;font-weight:500;">${ar ? e.unit_ar : e.unit}</small></div>
-        <div class="kpi-foot">${ar ? e.note_ar : e.note_en}</div>
+        <div class="kpi-num kpi-num--compact" style="font-variant-numeric:tabular-nums;">${e.price.toLocaleString()} <small style="font-size:12px;font-weight:500;">${esc(ar ? e.unit_ar : e.unit)}</small></div>
+        <div class="kpi-foot">${esc(ar ? e.note_ar : e.note_en)}</div>
       </article>`;
     }).join("");
 
@@ -543,30 +542,30 @@ const IDX = {
 
     document.getElementById("idx-gold-tbody").innerHTML = (gs.carats || []).map((c) => `
       <tr class="${c.is_fair_value ? "idx-fair-row" : ""}">
-        <td><strong>${ar ? c.label_ar : c.label_en}</strong></td>
-        <td>${Number(c.buy).toLocaleString()}</td>
-        <td>${Number(c.sell).toLocaleString()}</td>
+        <td><strong>${esc(ar ? c.label_ar : c.label_en)}</strong></td>
+        <td style="font-variant-numeric:tabular-nums;">${Number(c.buy).toLocaleString()}</td>
+        <td style="font-variant-numeric:tabular-nums;">${Number(c.sell).toLocaleString()}</td>
       </tr>`).join("");
 
     document.getElementById("idx-silver-list").innerHTML = (gs.silver_grams || []).map((s) => `
       <div class="idx-staple-pill">
-        <span>${ar ? s.label_ar : s.label_en}</span>
-        <strong>${Number(s.buy).toLocaleString()} / ${Number(s.sell).toLocaleString()} ${curLbl}</strong>
+        <span>${esc(ar ? s.label_ar : s.label_en)}</span>
+        <strong>${Number(s.buy).toLocaleString()} / ${Number(s.sell).toLocaleString()} ${esc(curLbl)}</strong>
       </div>`).join("");
 
     // 3. Currencies Table + Converter
     document.getElementById("idx-usd-hero").innerHTML = `
       <div>
-        <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#0369A1;">${d.fx_pair}</div>
-        <div style="font-family:var(--font-display);font-size:1.45rem;font-weight:700;color:#0F172A;">${d.fx_rate} ${curLbl}</div>
+        <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#0369A1;">${esc(d.fx_pair)}</div>
+        <div style="font-family:var(--font-display);font-size:1.45rem;font-weight:700;color:#0F172A;">${d.fx_rate} ${esc(curLbl)}</div>
       </div>
       <div>${this.chgHtml(d.fx_change_24h_pct)}</div>`;
 
     document.getElementById("idx-fx-tbody").innerHTML = (d.currencies || []).map((c) => `
       <tr>
-        <td><strong>${c.code}</strong> <span class="muted" style="font-size:0.76rem;">${ar ? c.name_ar : c.name_en}</span></td>
-        <td>${Number(c.buy).toLocaleString()}</td>
-        <td>${Number(c.sell).toLocaleString()}</td>
+        <td><strong>${esc(c.code)}</strong> <span class="muted" style="font-size:0.76rem;">${esc(ar ? c.name_ar : c.name_en)}</span></td>
+        <td style="font-variant-numeric:tabular-nums;">${Number(c.buy).toLocaleString()}</td>
+        <td style="font-variant-numeric:tabular-nums;">${Number(c.sell).toLocaleString()}</td>
       </tr>`).join("");
 
     const convSel = document.getElementById("idx-conv-cur");
@@ -581,10 +580,10 @@ const IDX = {
     document.getElementById("idx-staples-grid").innerHTML = (d.staples || []).map((s) => `
       <div class="idx-staple-pill">
         <div style="min-width:0;">
-          <div style="font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${ar ? s.name_ar : s.name_en}</div>
-          <div class="muted" style="font-size:0.7rem;">${s.unit}</div>
+          <div style="font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(ar ? s.name_ar : s.name_en)}</div>
+          <div class="muted" style="font-size:0.7rem;">${esc(s.unit)}</div>
         </div>
-        <strong style="white-space:nowrap;">${Number(s.price).toLocaleString()} ${curLbl}</strong>
+        <strong style="white-space:nowrap;">${Number(s.price).toLocaleString()} ${esc(curLbl)}</strong>
       </div>`).join("");
 
     this.renderChart();
