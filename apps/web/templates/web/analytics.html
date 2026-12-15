@@ -56,11 +56,11 @@
       <div class="grid-2" style="gap:12px;">
         <div style="padding:12px 14px;border-radius:12px;background:#F3F2EE;border:1px solid var(--hairline);">
           <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--ink);margin-bottom:4px;">What People Face Today</div>
-          <div id="an-facing-para" style="font-size:0.83rem;line-height:1.58;color:var(--ink-muted);"></div>
+          <div id="an-facing-para" style="font-size:0.83rem;line-height:1.58;color:var(--ink-secondary);"></div>
         </div>
         <div style="padding:12px 14px;border-radius:12px;background:#F3F2EE;border:1px solid var(--hairline);">
           <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--ink);margin-bottom:4px;">What Should Be Done</div>
-          <div id="an-action-para" style="font-size:0.83rem;line-height:1.58;color:var(--ink-muted);"></div>
+          <div id="an-action-para" style="font-size:0.83rem;line-height:1.58;color:var(--ink-secondary);"></div>
         </div>
       </div>
     </div>
@@ -311,12 +311,13 @@ const AN = {
       proxEl.innerHTML = (m.proxies_used || []).map((px) => {
         const s = px.gdp_impact_pp >= 0 ? "+" : "";
         const w = Math.min(100, Math.abs(px.gdp_impact_pp) * 40);
-        return `<div style="display:flex;align-items:center;gap:8px;font-size:0.71rem;">
-          <div style="width:120px;text-align:end;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${px.proxy}</div>
+        const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return `<div style="display:flex;align-items:center;gap:8px;font-size:0.71rem;width:100%;">
+          <div style="width:120px;text-align:end;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(px.proxy)}</div>
           <div style="flex:1;height:4px;background:#E4E2DC;border-radius:2px;position:relative;">
-            <div style="position:absolute;${px.gdp_impact_pp >= 0 ? "left:50%" : "right:50%"};width:${w}%;height:4px;background:${px.gdp_impact_pp >= 0 ? "#030406" : "#64748B"};"></div>
+            <div style="position:absolute;inset-inline-start:50%;width:${w}%;height:4px;background:${px.gdp_impact_pp >= 0 ? "#030406" : "#64748B"};"></div>
           </div>
-          <div style="width:40px;text-align:start;">${s}${px.gdp_impact_pp}</div>
+          <div style="width:40px;text-align:start;">${esc(s + px.gdp_impact_pp)}</div>
         </div>`;
       }).join("");
     }
