@@ -161,7 +161,7 @@
       <button class="btn-glass-on-dark btn-sm" onclick="G_PAGE.globe && G_PAGE.globe.setSkin('marble')">Blue Marble</button>
       <button class="btn-glass-on-dark btn-sm" onclick="G_PAGE.globe && G_PAGE.globe.setSkin('dark')">Obsidian</button>
       <span class="neon-glass-btn neon-blue neon-sm" id="wrap-toggle-drawer">
-        <button type="button" id="btn-toggle-drawer" onclick="G_PAGE.toggleDrawer()">Hide Stats</button>
+        <button type="button" id="btn-toggle-drawer" onclick="G_PAGE.toggleDrawer()">{{ _('Hide Stats') }}</button>
       </span>
     </div>
   </div>
@@ -178,7 +178,7 @@
       </div>
       <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
         <span id="gd-badge" class="pill pill-red">--%</span>
-        <button type="button" class="btn-glass-on-dark drawer-close-btn" id="btn-close-drawer" onclick="G_PAGE.toggleDrawer(false)" title="Close Country Stats" aria-label="Close Country Stats">×</button>
+        <button type="button" class="btn-glass-on-dark drawer-close-btn" id="btn-close-drawer" onclick="G_PAGE.toggleDrawer(false)" title="{{ _('Close Country Stats') }}" aria-label="{{ _('Close Country Stats') }}">×</button>
       </div>
     </div>
 
@@ -333,13 +333,16 @@
   <div class="globe-bottom-dock" id="globe-bottom-dock">
     <div class="globe-timeline-bar">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-        <div style="display:flex;align-items:center;gap:8px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;width:100%;flex-wrap:wrap;gap:8px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn-glass-on-dark btn-sm" id="btn-play-years" onclick="G_PAGE.togglePlayYears()" style="padding:5px 12px;font-size:0.74rem;">Play 2000–26</button>
           <div>
             <span style="font-family:var(--font-display);font-size:1.05rem;font-weight:700;color:#FFFFFF;" id="tl-year-display">2026</span>
             <span class="pill pill-blue" id="tl-mode-badge" style="margin-inline-start:6px;font-size:0.68rem;">LIVE VIEW</span>
           </div>
         </div>
+        <button type="button" class="btn-glass-on-dark drawer-close-btn" onclick="G_PAGE.toggleDrawer(false)" title="Hide Stats Drawer" aria-label="Hide Stats Drawer">×</button>
+      </div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;">
           <button type="button" class="year-chip" onclick="G_PAGE.setYear(2001)">2001</button>
           <button type="button" class="year-chip" onclick="G_PAGE.setYear(2008)">2008</button>
