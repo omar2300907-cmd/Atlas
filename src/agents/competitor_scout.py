@@ -71,11 +71,11 @@ COMPONENT_STYLE_CATALOG: List[Dict[str, str]] = [
     },
     {
         "component_key": "wallet_ask_ai",
-        "name": "Ask ATLAS AI Chat & Prompt Surface",
+        "name": "Ask ATLAS AI Cosmic Galaxy Studio",
         "target_page": "/wallet/ask/",
         "template_path": "apps/web/templates/web/wallet_ask.html",
         "grounded_api": "/api/ask-atlas/chat",
-        "default_goal": "Refine the Ask ATLAS AI composer and message cards into calm Warm Stone + Deep Obsidian contrast with quiet brushed-silver borders and crisp citation pills.",
+        "default_goal": "Maintain the Cosmic Blue & Black Galaxy Studio (with Pure B&W toggle, authentic ATLAS SVG emblem, docked Wallet Dictionary rail, and minimal circular arrow submit button inside the floating composer — never redundant Ask AI button text).",
     },
     {
         "component_key": "trust_audits",

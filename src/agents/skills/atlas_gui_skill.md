@@ -59,6 +59,9 @@ Every Chart.js or SVG data visualization across ATLAS (Overview, Country Analyti
   - Global `ATLAS_CORE.chartNeonGlowPlugin` automatically adds subtle neon luminance (`shadowBlur`) without animation loops.
 - **Mandatory Signature Ask AI Button on Every Chart:**
   - EVERY chart MUST include ATLAS's signature sparkling `.ai-btn-wrapper` / `<button class="ai-btn ai-btn-sm" data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل">` (never a plain grey button!) paired with a `.chart-ai-box` drawer wired to `ATLAS_CORE.explainAnyChart(...)` so users can ask ATLAS AI (`gemini-3.6-flash`) to explain any chart in English or Arabic.
+- **Ask ATLAS AI Chat Studio (`/wallet/ask/`) Rule:**
+  - Preserve the **Cosmic Blue & Black Galaxy Studio** (`.studio-shell`, Cosmic Blue / Pure B&W mode toggle, static resize-drawn `#studioStars` canvas, authentic `#atlas-logo-blue` / `#atlas-logo-bw` emblem, docked Dictionary rail).
+  - Inside the chat prompt composer (`.composer-box`), keep a **minimal circular arrow submit button (`.send-arrow-btn`)** with an SVG arrow icon — NEVER put a redundant `"Ask AI"` text button next to an input whose placeholder already says `"Ask ATLAS AI..."`.
 
 ## 2. Mobile-First & Responsive Guardrails (375px to 1440px)
 - Every top bar, card header, button cluster, and pill row MUST use `flex-wrap: wrap` so elements never clip, overlap, or cause horizontal overflow on 375px iPhone/Android viewports.

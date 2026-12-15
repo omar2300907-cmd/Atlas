@@ -1,112 +1,836 @@
 {% extends "web/base_app.html" %}
-{% block title %}ATLAS — Ask ATLAS AI Concierge{% endblock %}
+{% block title %}ATLAS — Ask ATLAS AI Studio{% endblock %}
 {% block extra_head %}
 <style>
-  .grounded-bar {
-    position: relative; transform: translateZ(20px);
-    display: flex; gap: 8px; flex-wrap: wrap;
+  .ask-page-wrap {
+    padding: 16px 20px 22px;
+    max-width: 1460px;
+    margin: 0 auto;
   }
-  .g-chip {
-    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18);
-    border-radius: 999px; padding: 5px 12px; font-size: 0.76rem; color: #E5E7EB;
+
+  /* =======================================================
+     THEME VARIABLES: Cosmic Blue+Black Mix vs Pure B&W
+     ======================================================= */
+  .studio-shell {
+    --nebula-1: rgba(5, 149, 212, 0.14);
+    --nebula-2: rgba(13, 51, 93, 0.24);
+    --nebula-3: rgba(56, 189, 248, 0.07);
+    --accent-glow: rgba(56, 189, 248, 0.45);
+    --accent-border: rgba(56, 189, 248, 0.36);
+    --accent-dot: #38bdf8;
+    --pedestal-bg: radial-gradient(circle at 35% 25%, rgba(5, 149, 212, 0.18), rgba(6, 10, 18, 0.94));
+    --send-bg: linear-gradient(180deg, #ffffff 0%, #dceefa 100%);
+    --send-shadow: 0 0 22px rgba(5, 149, 212, 0.28);
+
+    position: relative;
+    height: calc(100vh - 102px);
+    min-height: 610px;
+    border-radius: 24px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-top-color: rgba(255, 255, 255, 0.28);
+    box-shadow: 0 32px 64px -16px rgba(0, 0, 0, 0.45);
+    color: #f4f6fa;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 64% 52% at 38% 46%, var(--nebula-1) 0%, transparent 66%),
+      radial-gradient(ellipse 58% 50% at 70% 24%, var(--nebula-2) 0%, transparent 68%),
+      radial-gradient(ellipse 46% 40% at 22% 82%, var(--nebula-3) 0%, transparent 65%),
+      linear-gradient(180deg, #04060b 0%, #020305 100%);
   }
-  .chat-stream {
-    height: 390px; overflow-y: auto; background: #F7F7F4; border: 1px solid var(--hairline);
-    border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+
+  /* Pure Black & White Mode Override */
+  .studio-shell.is-bw {
+    --nebula-1: rgba(255, 255, 255, 0.06);
+    --nebula-2: rgba(180, 186, 198, 0.04);
+    --nebula-3: rgba(255, 255, 255, 0.025);
+    --accent-glow: rgba(255, 255, 255, 0.22);
+    --accent-border: rgba(255, 255, 255, 0.32);
+    --accent-dot: #ffffff;
+    --pedestal-bg: radial-gradient(circle at 35% 25%, rgba(255, 255, 255, 0.12), rgba(8, 10, 14, 0.94));
+    --send-bg: linear-gradient(180deg, #ffffff 0%, #dedfe4 100%);
+    --send-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
   }
-  .bubble { max-width: 84%; padding: 11px 15px; border-radius: 16px; font-size: 0.88rem; white-space: pre-line; line-height: 1.55; }
-  .bubble.user { align-self: flex-end; background: #0D1117; color: #F8FAFC; }
-  .bubble.bot { align-self: flex-start; background: #FFFFFF; border: 1px solid var(--hairline); color: var(--ink); }
-  .bubble-src { font-size: 0.7rem; color: var(--ink-muted); margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--hairline); }
+
+  #studioStars {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ==================== TOP COMMAND BAR ==================== */
+  .studio-bar {
+    position: relative;
+    z-index: 2;
+    min-height: 60px;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(3, 5, 10, 0.74);
+    backdrop-filter: blur(10px);
+    flex-shrink: 0;
+  }
+
+  .brand-lockup {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .logo-top {
+    filter: drop-shadow(0 0 8px var(--accent-glow));
+    flex-shrink: 0;
+  }
+
+  .brand-name {
+    font-weight: 750;
+    font-size: 14.5px;
+    letter-spacing: 0.04em;
+    color: #ffffff;
+  }
+
+  .brand-tag {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #aeb8c7;
+    white-space: nowrap;
+  }
+
+  /* Live Data Grounding Strip */
+  .live-grounding {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .ground-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    color: #cbd5e1;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .pulse-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-dot);
+    box-shadow: 0 0 10px var(--accent-dot);
+    flex-shrink: 0;
+  }
+
+  .bar-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+
+  .ghost-btn {
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #e6ecf5;
+    font-size: 12px;
+    font-weight: 550;
+    padding: 6px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  }
+
+  .ghost-btn:hover {
+    background: rgba(255, 255, 255, 0.11);
+    border-color: var(--accent-border);
+  }
+
+  .ghost-btn.is-active {
+    background: #f4f6fa;
+    color: #05070c;
+    border-color: #ffffff;
+  }
+
+  /* ==================== MAIN WORKSPACE BODY ==================== */
+  .studio-body {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 336px;
+  }
+
+  .studio-body.is-dict-closed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chat-stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 18px 26px 20px;
+  }
+
+  /* Subtle Black & White Ghosted Logo in the Galaxy Background */
+  .bg-watermark {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 320px;
+    height: 420px;
+    opacity: 0.045;
+    pointer-events: none;
+  }
+
+  .chat-scroll {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 0 18px;
+  }
+
+  .chat-scroll::-webkit-scrollbar,
+  .dict-list::-webkit-scrollbar { width: 5px; }
+  .chat-scroll::-webkit-scrollbar-thumb,
+  .dict-list::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+  }
+
+  /* Centered Empty State */
+  .empty-hero {
+    margin: auto;
+    width: 100%;
+    max-width: 680px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .empty-hero.is-hidden { display: none; }
+
+  .logo-pedestal {
+    width: 84px;
+    height: 90px;
+    border-radius: 24px;
+    display: grid;
+    place-items: center;
+    background: var(--pedestal-bg);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-top-color: var(--accent-border);
+    box-shadow:
+      0 20px 44px rgba(0, 0, 0, 0.65),
+      0 0 32px var(--nebula-1);
+    margin-bottom: 4px;
+  }
+
+  .hero-logo-svg {
+    filter: drop-shadow(0 0 14px var(--accent-glow));
+  }
+
+  .empty-hero h1 {
+    margin: 0;
+    font-size: clamp(22px, 2.8vw, 31px);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: #ffffff;
+  }
+
+  .empty-hero p {
+    margin: 0;
+    max-width: 54ch;
+    font-size: 13.5px;
+    line-height: 1.56;
+    color: #9ba5b4;
+  }
+
+  .starter-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+    margin-top: 8px;
+  }
+
+  .starter-card {
+    text-align: start;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-top-color: rgba(255, 255, 255, 0.16);
+    color: #f4f6fa;
+    cursor: pointer;
+    transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+  }
+
+  .starter-card:hover {
+    background: rgba(255, 255, 255, 0.075);
+    border-color: var(--accent-border);
+    transform: translateY(-2px);
+  }
+
+  .starter-card strong {
+    display: block;
+    font-size: 13px;
+    font-weight: 620;
+    color: #ffffff;
+    margin-bottom: 4px;
+  }
+
+  .starter-card span {
+    display: block;
+    font-size: 11.5px;
+    color: #8c96a6;
+  }
+
+  /* Conversation Thread */
+  .thread {
+    width: 100%;
+    max-width: 740px;
+    display: none;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .thread.has-items { display: flex; }
+
+  .msg {
+    padding: 13px 16px;
+    border-radius: 16px;
+    font-size: 13.5px;
+    line-height: 1.6;
+    max-width: 86%;
+    white-space: pre-line;
+  }
+
+  .msg--user {
+    align-self: flex-end;
+    background: #f4f6fa;
+    color: #05070c;
+    border-end-end-radius: 4px;
+    font-weight: 500;
+  }
+
+  .msg--ai {
+    align-self: flex-start;
+    background: rgba(255, 255, 255, 0.048);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-top-color: rgba(255, 255, 255, 0.2);
+    color: #eceff5;
+    border-end-start-radius: 4px;
+  }
+
+  .msg--thinking {
+    color: #9ba5b4;
+    font-style: italic;
+  }
+
+  .bubble-src {
+    font-size: 11px;
+    color: #8b95a5;
+    margin-top: 9px;
+    padding-top: 7px;
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+  }
+
   .bubble-fb {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
   }
+
   .fb-btn {
-    display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px;
-    border-radius: 999px; border: 1px solid var(--hairline); background: #F7F7F4;
-    color: var(--ink-muted); font-size: 0.7rem; cursor: pointer; transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: #b8c2d2;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s ease;
   }
-  .fb-btn:hover:not(:disabled) { border-color: #0D1117; color: #0D1117; background: #EFECE6; }
-  .fb-btn:disabled { opacity: 0.65; cursor: default; }
+
+  .fb-btn:hover:not(:disabled) {
+    border-color: var(--accent-border);
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .fb-btn:disabled { opacity: 0.6; cursor: default; }
   .fb-btn svg { width: 12px; height: 12px; flex-shrink: 0; }
-  .fb-corr-row { display: none; width: 100%; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+
+  .fb-corr-row { display: none; width: 100%; gap: 6px; margin-top: 5px; flex-wrap: wrap; }
   .fb-corr-row.open { display: flex; }
-  .fb-corr-row input { flex: 1; min-width: 160px; font-size: 0.76rem; padding: 5px 9px; }
-  .fb-note { font-size: 0.7rem; color: #0F766E; font-weight: 500; }
+  .fb-corr-row input {
+    flex: 1;
+    min-width: 160px;
+    font-size: 12px;
+    padding: 6px 10px;
+    background: rgba(5, 8, 14, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    border-radius: 10px;
+  }
+  .fb-note { font-size: 11px; color: var(--accent-dot); font-weight: 600; }
+
+  /* Bottom Floating Composer */
+  .composer-dock {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    max-width: 740px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .context-switches {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 0 6px;
+    font-size: 11.5px;
+    color: #8b95a5;
+  }
+
+  .switch-group {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .ctx-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: #aeb8c7;
+    font-size: 11px;
+    font-weight: 550;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .ctx-chip.is-on {
+    background: rgba(255, 255, 255, 0.11);
+    border-color: var(--accent-border);
+    color: #ffffff;
+  }
+
+  .ctx-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.35);
+    flex-shrink: 0;
+  }
+
+  .ctx-chip.is-on .ctx-dot {
+    background: var(--accent-dot);
+    box-shadow: 0 0 8px var(--accent-dot);
+  }
+
+  .composer-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 7px 7px 18px;
+    border-radius: 999px;
+    background: rgba(10, 14, 22, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-top-color: rgba(255, 255, 255, 0.28);
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.6);
+  }
+
+  .composer-box:focus-within {
+    border-color: var(--accent-border);
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.6), 0 0 24px var(--nebula-1);
+  }
+
+  .composer-box input {
+    flex: 1;
+    width: auto;
+    border: none;
+    background: transparent;
+    color: #ffffff;
+    font-size: 14px;
+    padding: 6px 4px;
+    outline: none;
+    box-shadow: none;
+  }
+
+  .composer-box input:focus {
+    border: none;
+    box-shadow: none;
+  }
+
+  .composer-box input::placeholder { color: #7b8494; }
+
+  /* Clean Circular Arrow Submit Button (No redundant 'Ask AI' text) */
+  .send-arrow-btn {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    border: none;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--send-bg);
+    color: #05070c;
+    cursor: pointer;
+    box-shadow: var(--send-shadow);
+    transition: transform 0.14s ease, opacity 0.16s ease;
+  }
+
+  .send-arrow-btn:hover:not(:disabled) {
+    transform: translateY(-1px) scale(1.04);
+  }
+
+  .send-arrow-btn:disabled {
+    opacity: 0.65;
+    cursor: wait;
+  }
+
+  .send-arrow-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  @keyframes atlasSpin {
+    to { transform: rotate(360deg); }
+  }
+
+  .send-arrow-btn.is-busy svg {
+    animation: atlasSpin 0.9s linear infinite;
+  }
+
+  /* ==================== RIGHT: DOCKED DICTIONARY RAIL ==================== */
+  .dict-rail {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 18px;
+    border-inline-start: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(5, 7, 12, 0.8);
+  }
+
+  .dict-rail.is-closed { display: none; }
+
+  .dict-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  .dict-head h2 {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 650;
+    color: #ffffff;
+  }
+
+  .dict-close-mobile {
+    display: none;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #e6ecf5;
+    border-radius: 8px;
+    padding: 3px 9px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .dict-sub {
+    margin: 0 0 12px;
+    font-size: 12px;
+    color: #8b95a5;
+  }
+
+  .dict-filter {
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.045);
+    color: #ffffff;
+    font-size: 12.5px;
+    outline: none;
+    margin-bottom: 12px;
+  }
+
+  .dict-filter:focus {
+    border-color: var(--accent-border);
+    box-shadow: none;
+  }
+
+  .dict-filter::placeholder { color: #747d8d; }
+
+  .dict-list {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding-inline-end: 4px;
+  }
+
+  .term-btn {
+    width: 100%;
+    text-align: start;
+    padding: 13px 14px;
+    border-radius: 13px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    color: #f4f6fa;
+    cursor: pointer;
+    transition: background 0.16s ease, border-color 0.16s ease;
+  }
+
+  .term-btn:hover {
+    background: rgba(255, 255, 255, 0.075);
+    border-color: var(--accent-border);
+  }
+
+  .term-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 5px;
+  }
+
+  .term-top strong {
+    font-size: 12.5px;
+    font-weight: 620;
+    color: #ffffff;
+  }
+
+  .term-arrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    color: var(--accent-dot);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    white-space: nowrap;
+  }
+
+  .term-btn:hover .term-arrow { opacity: 1; }
+
+  .term-btn p {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.48;
+    color: #8c96a6;
+  }
+
+  @media (max-width: 1020px) {
+    .live-grounding { display: none; }
+  }
+
+  @media (max-width: 900px) {
+    .ask-page-wrap { padding: 10px 10px 76px; }
+    .studio-shell { height: calc(100dvh - 142px); min-height: 520px; border-radius: 18px; }
+    .studio-bar { padding: 10px 14px; }
+    .studio-body { grid-template-columns: minmax(0, 1fr); }
+    .chat-stage { padding: 14px 14px 16px; }
+    .starter-grid { grid-template-columns: 1fr; }
+    .dict-rail {
+      position: absolute;
+      inset: 0;
+      z-index: 12;
+      background: rgba(5, 7, 12, 0.96);
+      border-inline-start: none;
+    }
+    .dict-close-mobile { display: inline-flex; }
+  }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="page-wrap">
-  <!-- Monochrome Black Galaxy & Liquid Chrome Concierge Card -->
-  <div class="atlas-3d-stage">
-    <section class="atlas-3d-card">
-      <header class="card-head">
-        <div class="head-copy">
-          <span class="kicker">
-            <span class="kicker-dot"></span>
-            ATLAS Personal Assistant
-          </span>
-          <h1>Ask ATLAS AI &amp; Everyday Dictionary</h1>
-          <p class="subtitle">
-            Ask anything in Arabic or English about your budget, gold prices, exchange rates, or global news. ATLAS AI uses your real numbers and live market data so it never makes up figures.
-          </p>
-        </div>
-        <span class="metric-tag metric-tag--bright" id="ask-llm-pill">ATLAS AI Ready</span>
-      </header>
-      <div class="grounded-bar" id="ask-grounded-bar">
-        <span class="g-chip">Official Economic Data (2000–2026)</span>
-        <span class="g-chip">Live Exchange Rates, Gold &amp; Oil</span>
-        <span class="g-chip">Personalized to Your Monthly Budget</span>
-      </div>
-    </section>
-  </div>
+<!-- Two Authentic ATLAS Emblem Variants: Luminous Cosmic Blue & Pure Black-and-White -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="brandNavy" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#195694" />
+      <stop offset="100%" stop-color="#0d335d" />
+    </linearGradient>
+    <linearGradient id="brandNeonBlue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4cc9ff" />
+      <stop offset="55%" stop-color="#0595d4" />
+      <stop offset="100%" stop-color="#0369a1" />
+    </linearGradient>
+    <linearGradient id="bwSilver" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9ca3af" />
+      <stop offset="100%" stop-color="#4b5563" />
+    </linearGradient>
+    <linearGradient id="bwWhite" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#d1d5db" />
+    </linearGradient>
 
-  <div class="ask-main-grid">
-    <div class="studio-card">
-      <div class="studio-card-head">
-        <h3 class="studio-card-title">Conversational Economic Assistant</h3>
-        <button class="btn-glass btn-sm" onclick="ASK.clearChat()">New Chat</button>
-      </div>
-      <div class="chat-stream" id="ask-box">
-        <div class="bubble bot">Hello! I am ATLAS AI. Say hi, ask why a headline affects your bills, ask whether to buy an item now or wait, or ask how to protect your monthly disposable budget.</div>
-      </div>
-      <div style="display:flex;gap:10px;margin-top:12px;align-items:center;">
-        <input id="ask-in" placeholder="Ask anything in Arabic or English..." onkeydown="if(event.key==='Enter')ASK.send()" />
-        <span class="ai-btn-wrapper" data-no-i18n="1">
-          <button type="button" class="ai-btn" id="ask-send-btn" onclick="ASK.send()"
-            data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التفكير" data-no-i18n="1">
-            <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path>
-            </svg>
-            <span class="txt-wrapper">
-              <span class="txt-sizer">Thinking</span>
-              <span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span>
-              <span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span>
-            </span>
-          </button>
-        </span>
-      </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
-        <button class="btn-glass btn-sm" onclick="ASK.quick('Why is 21K gold rising right now and how much should I allocate?')">Why is Gold rising?</button>
-        <button class="btn-glass btn-sm" onclick="ASK.quick('Top GDP growth countries in 2026')">Top 2026 GDP Growth</button>
-        <button class="btn-glass btn-sm" onclick="ASK.quick('أشتري لابتوب دلوقتي ولا أستنى؟')">Buy Laptop Now?</button>
-        <button class="btn-glass btn-sm" onclick="ASK.quick('How can my family save 2000 EGP this month safely?')">Save 2000 EGP Tips</button>
-        <button class="btn-glass btn-sm" onclick="ASK.quick('Explain Foreign Reserves simply')">Foreign Reserves</button>
-      </div>
-    </div>
+    <symbol id="atlas-logo-blue" viewBox="0 0 141 186">
+      <path fill="url(#brandNavy)" fill-rule="evenodd" d="M 75.8 150.2 L 75.2 151.8 L 79.5 154.5 L 85.8 160.0 L 94.2 170.2 L 99.5 181.2 L 99.8 183.5 L 101.0 184.2 L 108.5 184.2 L 109.0 183.0 L 106.2 176.5 L 104.5 174.0 L 96.0 154.5 L 93.8 151.0 L 85.2 145.0 Z M 70.5 70.5 L 66.2 77.8 L 65.5 81.0 L 61.2 88.5 L 60.2 92.2 L 55.5 101.0 L 48.2 118.0 L 46.2 120.5 L 44.8 120.2 L 36.0 114.5 L 34.2 114.0 L 22.0 102.8 L 13.8 91.2 L 9.5 81.8 L 9.5 80.5 L 8.8 80.0 L 7.5 73.2 L 6.8 73.2 L 7.0 104.0 L 22.8 132.8 L 24.0 137.2 L 7.0 170.5 L 6.2 173.2 L 3.5 177.5 L 3.0 180.2 L 5.2 183.5 L 7.5 184.2 L 30.8 184.2 L 38.8 166.5 L 42.8 159.2 L 44.5 154.0 L 46.8 151.2 L 46.5 150.0 L 51.8 138.5 L 52.8 137.8 L 55.0 138.8 L 65.2 132.0 L 65.0 131.2 L 59.0 127.8 L 58.0 125.8 L 67.5 104.5 L 70.2 100.2 L 70.5 76.2 L 70.0 73.5 L 71.2 71.8 Z M 28.5 123.2 L 41.0 131.0 L 41.2 132.2 L 27.8 161.5 L 24.8 166.5 L 25.5 160.5 L 26.5 159.0 L 29.0 148.8 L 30.5 145.2 L 30.8 142.2 L 31.5 141.5 L 31.5 139.8 L 33.2 135.2 L 32.5 131.8 L 28.0 124.0 Z M 65.2 3.0 L 52.5 5.8 L 45.8 8.2 L 36.0 14.0 L 25.2 24.5 L 18.8 34.2 L 15.0 44.0 L 14.0 50.2 L 13.2 50.8 L 13.2 70.5 L 19.0 87.0 L 26.0 97.2 L 31.5 103.0 L 37.2 107.8 L 43.8 111.5 L 45.5 110.8 L 45.8 109.2 L 47.5 107.0 L 47.5 105.5 L 38.0 99.2 L 35.2 96.0 L 44.2 90.0 L 50.2 99.8 L 53.5 94.0 L 51.0 87.2 L 57.0 84.8 L 58.5 83.2 L 60.5 78.8 L 60.2 78.0 L 57.5 78.0 L 48.8 80.8 L 47.5 79.2 L 47.5 77.5 L 46.5 75.5 L 45.0 64.8 L 45.8 64.0 L 67.0 64.0 L 69.8 59.2 L 70.5 59.0 L 70.0 50.8 L 70.0 7.0 L 70.5 3.2 Z M 20.0 64.8 L 20.8 64.0 L 38.2 64.2 L 40.5 77.8 L 41.2 78.2 L 41.8 83.8 L 30.5 90.8 L 28.5 88.8 L 22.8 77.2 Z M 48.2 41.0 L 49.8 40.5 L 59.0 43.5 L 65.5 43.5 L 67.0 45.2 L 67.0 56.2 L 64.2 57.5 L 45.8 57.0 L 45.0 56.2 L 45.8 49.5 L 46.5 48.8 L 46.5 45.2 Z M 30.8 30.0 L 42.0 37.8 L 39.2 49.0 L 38.8 56.2 L 36.8 57.2 L 20.8 57.0 L 20.0 56.2 L 20.5 52.5 L 24.0 40.0 L 29.5 31.0 Z M 55.0 13.5 L 50.5 19.8 L 44.2 31.0 L 35.8 25.5 L 35.5 24.2 L 44.0 17.5 L 53.2 13.0 Z M 66.5 12.0 L 67.0 12.8 L 66.8 37.2 L 65.8 38.2 L 64.5 38.2 L 63.8 37.5 L 59.2 37.2 L 51.8 34.5 L 51.0 33.0 L 54.8 25.2 L 59.8 18.5 Z" />
+      <path fill="url(#brandNeonBlue)" fill-rule="evenodd" d="M 133.8 73.5 L 131.0 82.5 L 127.0 91.5 L 119.0 102.5 L 112.8 108.8 L 100.2 117.8 L 81.5 127.8 L 66.0 137.0 L 56.5 143.5 L 45.2 153.0 L 43.0 159.2 L 31.0 184.0 L 40.5 184.0 L 43.8 175.5 L 50.0 165.8 L 61.8 154.2 L 77.5 143.5 L 102.2 129.8 L 112.0 123.2 L 112.8 124.2 L 107.8 132.8 L 107.5 135.0 L 115.2 161.0 L 116.0 165.5 L 113.8 163.0 L 101.2 136.0 L 97.2 137.5 L 90.8 141.8 L 92.0 146.2 L 94.0 149.5 L 93.8 150.8 L 96.2 154.5 L 104.8 174.0 L 106.5 176.5 L 109.2 183.0 L 108.8 184.2 L 133.5 184.2 L 136.2 183.0 L 137.8 180.2 L 137.5 178.0 L 116.8 137.0 L 119.2 130.5 L 133.8 104.0 Z M 71.2 72.0 L 70.2 73.5 L 70.8 76.2 L 70.2 99.8 L 74.0 106.5 L 81.2 122.2 L 90.8 118.0 L 92.0 116.8 L 92.0 115.8 L 74.8 78.2 Z M 70.2 3.0 L 70.8 3.2 L 70.2 7.0 L 70.5 58.2 L 73.8 64.0 L 94.5 64.0 L 95.8 65.2 L 94.2 75.5 L 92.2 80.5 L 91.2 80.8 L 82.0 77.8 L 80.5 77.8 L 80.5 79.0 L 83.5 84.5 L 90.0 87.2 L 87.2 93.8 L 90.2 99.5 L 91.5 99.0 L 96.2 90.2 L 97.2 90.2 L 105.2 95.8 L 105.2 96.8 L 102.5 99.2 L 93.2 105.5 L 94.8 109.8 L 96.8 111.8 L 103.5 107.8 L 112.0 100.2 L 117.5 93.8 L 122.2 86.0 L 125.8 77.0 L 127.5 69.8 L 128.2 59.2 L 127.2 49.8 L 122.5 35.5 L 118.8 29.0 L 111.5 19.8 L 105.0 14.2 L 95.5 8.5 L 88.2 5.8 L 77.2 3.2 Z M 119.8 64.0 L 120.8 65.8 L 117.0 80.0 L 111.8 89.2 L 109.8 90.8 L 99.0 83.2 L 101.0 75.2 L 102.0 65.0 L 103.0 64.0 Z M 92.8 41.2 L 95.2 51.0 L 95.8 55.5 L 95.2 56.8 L 74.5 57.0 L 74.0 56.5 L 73.8 45.2 L 74.2 44.5 L 86.2 42.5 L 91.2 40.5 Z M 109.5 30.2 L 111.2 31.0 L 117.0 41.0 L 120.8 55.5 L 119.8 57.0 L 102.8 57.0 L 102.0 56.2 L 101.8 50.2 L 99.0 37.8 Z M 86.0 13.2 L 87.0 13.0 L 90.5 14.2 L 99.5 19.2 L 105.2 24.2 L 105.0 25.5 L 100.2 29.0 L 96.5 30.8 L 90.2 19.5 L 86.5 15.0 Z M 74.2 12.2 L 76.0 13.0 L 80.5 17.8 L 85.5 24.5 L 90.0 33.2 L 89.0 34.5 L 79.0 37.5 L 74.8 37.8 L 74.0 37.0 L 73.8 13.5 Z" />
+    </symbol>
 
-    <div class="studio-card">
-      <div class="studio-card-head">
-        <div>
-          <h3 class="studio-card-title">Plain-Language Wallet Dictionary</h3>
-          <p class="muted" style="margin:2px 0 0;font-size:0.78rem;">Economic jargon translated into everyday household impact.</p>
+    <symbol id="atlas-logo-bw" viewBox="0 0 141 186">
+      <path fill="url(#bwSilver)" fill-rule="evenodd" d="M 75.8 150.2 L 75.2 151.8 L 79.5 154.5 L 85.8 160.0 L 94.2 170.2 L 99.5 181.2 L 99.8 183.5 L 101.0 184.2 L 108.5 184.2 L 109.0 183.0 L 106.2 176.5 L 104.5 174.0 L 96.0 154.5 L 93.8 151.0 L 85.2 145.0 Z M 70.5 70.5 L 66.2 77.8 L 65.5 81.0 L 61.2 88.5 L 60.2 92.2 L 55.5 101.0 L 48.2 118.0 L 46.2 120.5 L 44.8 120.2 L 36.0 114.5 L 34.2 114.0 L 22.0 102.8 L 13.8 91.2 L 9.5 81.8 L 9.5 80.5 L 8.8 80.0 L 7.5 73.2 L 6.8 73.2 L 7.0 104.0 L 22.8 132.8 L 24.0 137.2 L 7.0 170.5 L 6.2 173.2 L 3.5 177.5 L 3.0 180.2 L 5.2 183.5 L 7.5 184.2 L 30.8 184.2 L 38.8 166.5 L 42.8 159.2 L 44.5 154.0 L 46.8 151.2 L 46.5 150.0 L 51.8 138.5 L 52.8 137.8 L 55.0 138.8 L 65.2 132.0 L 65.0 131.2 L 59.0 127.8 L 58.0 125.8 L 67.5 104.5 L 70.2 100.2 L 70.5 76.2 L 70.0 73.5 L 71.2 71.8 Z M 28.5 123.2 L 41.0 131.0 L 41.2 132.2 L 27.8 161.5 L 24.8 166.5 L 25.5 160.5 L 26.5 159.0 L 29.0 148.8 L 30.5 145.2 L 30.8 142.2 L 31.5 141.5 L 31.5 139.8 L 33.2 135.2 L 32.5 131.8 L 28.0 124.0 Z M 65.2 3.0 L 52.5 5.8 L 45.8 8.2 L 36.0 14.0 L 25.2 24.5 L 18.8 34.2 L 15.0 44.0 L 14.0 50.2 L 13.2 50.8 L 13.2 70.5 L 19.0 87.0 L 26.0 97.2 L 31.5 103.0 L 37.2 107.8 L 43.8 111.5 L 45.5 110.8 L 45.8 109.2 L 47.5 107.0 L 47.5 105.5 L 38.0 99.2 L 35.2 96.0 L 44.2 90.0 L 50.2 99.8 L 53.5 94.0 L 51.0 87.2 L 57.0 84.8 L 58.5 83.2 L 60.5 78.8 L 60.2 78.0 L 57.5 78.0 L 48.8 80.8 L 47.5 79.2 L 47.5 77.5 L 46.5 75.5 L 45.0 64.8 L 45.8 64.0 L 67.0 64.0 L 69.8 59.2 L 70.5 59.0 L 70.0 50.8 L 70.0 7.0 L 70.5 3.2 Z M 20.0 64.8 L 20.8 64.0 L 38.2 64.2 L 40.5 77.8 L 41.2 78.2 L 41.8 83.8 L 30.5 90.8 L 28.5 88.8 L 22.8 77.2 Z M 48.2 41.0 L 49.8 40.5 L 59.0 43.5 L 65.5 43.5 L 67.0 45.2 L 67.0 56.2 L 64.2 57.5 L 45.8 57.0 L 45.0 56.2 L 45.8 49.5 L 46.5 48.8 L 46.5 45.2 Z M 30.8 30.0 L 42.0 37.8 L 39.2 49.0 L 38.8 56.2 L 36.8 57.2 L 20.8 57.0 L 20.0 56.2 L 20.5 52.5 L 24.0 40.0 L 29.5 31.0 Z M 55.0 13.5 L 50.5 19.8 L 44.2 31.0 L 35.8 25.5 L 35.5 24.2 L 44.0 17.5 L 53.2 13.0 Z M 66.5 12.0 L 67.0 12.8 L 66.8 37.2 L 65.8 38.2 L 64.5 38.2 L 63.8 37.5 L 59.2 37.2 L 51.8 34.5 L 51.0 33.0 L 54.8 25.2 L 59.8 18.5 Z" />
+      <path fill="url(#bwWhite)" fill-rule="evenodd" d="M 133.8 73.5 L 131.0 82.5 L 127.0 91.5 L 119.0 102.5 L 112.8 108.8 L 100.2 117.8 L 81.5 127.8 L 66.0 137.0 L 56.5 143.5 L 45.2 153.0 L 43.0 159.2 L 31.0 184.0 L 40.5 184.0 L 43.8 175.5 L 50.0 165.8 L 61.8 154.2 L 77.5 143.5 L 102.2 129.8 L 112.0 123.2 L 112.8 124.2 L 107.8 132.8 L 107.5 135.0 L 115.2 161.0 L 116.0 165.5 L 113.8 163.0 L 101.2 136.0 L 97.2 137.5 L 90.8 141.8 L 92.0 146.2 L 94.0 149.5 L 93.8 150.8 L 96.2 154.5 L 104.8 174.0 L 106.5 176.5 L 109.2 183.0 L 108.8 184.2 L 133.5 184.2 L 136.2 183.0 L 137.8 180.2 L 137.5 178.0 L 116.8 137.0 L 119.2 130.5 L 133.8 104.0 Z M 71.2 72.0 L 70.2 73.5 L 70.8 76.2 L 70.2 99.8 L 74.0 106.5 L 81.2 122.2 L 90.8 118.0 L 92.0 116.8 L 92.0 115.8 L 74.8 78.2 Z M 70.2 3.0 L 70.8 3.2 L 70.2 7.0 L 70.5 58.2 L 73.8 64.0 L 94.5 64.0 L 95.8 65.2 L 94.2 75.5 L 92.2 80.5 L 91.2 80.8 L 82.0 77.8 L 80.5 77.8 L 80.5 79.0 L 83.5 84.5 L 90.0 87.2 L 87.2 93.8 L 90.2 99.5 L 91.5 99.0 L 96.2 90.2 L 97.2 90.2 L 105.2 95.8 L 105.2 96.8 L 102.5 99.2 L 93.2 105.5 L 94.8 109.8 L 96.8 111.8 L 103.5 107.8 L 112.0 100.2 L 117.5 93.8 L 122.2 86.0 L 125.8 77.0 L 127.5 69.8 L 128.2 59.2 L 127.2 49.8 L 122.5 35.5 L 118.8 29.0 L 111.5 19.8 L 105.0 14.2 L 95.5 8.5 L 88.2 5.8 L 77.2 3.2 Z M 119.8 64.0 L 120.8 65.8 L 117.0 80.0 L 111.8 89.2 L 109.8 90.8 L 99.0 83.2 L 101.0 75.2 L 102.0 65.0 L 103.0 64.0 Z M 92.8 41.2 L 95.2 51.0 L 95.8 55.5 L 95.2 56.8 L 74.5 57.0 L 74.0 56.5 L 73.8 45.2 L 74.2 44.5 L 86.2 42.5 L 91.2 40.5 Z M 109.5 30.2 L 111.2 31.0 L 117.0 41.0 L 120.8 55.5 L 119.8 57.0 L 102.8 57.0 L 102.0 56.2 L 101.8 50.2 L 99.0 37.8 Z M 86.0 13.2 L 87.0 13.0 L 90.5 14.2 L 99.5 19.2 L 105.2 24.2 L 105.0 25.5 L 100.2 29.0 L 96.5 30.8 L 90.2 19.5 L 86.5 15.0 Z M 74.2 12.2 L 76.0 13.0 L 80.5 17.8 L 85.5 24.5 L 90.0 33.2 L 89.0 34.5 L 79.0 37.5 L 74.8 37.8 L 74.0 37.0 L 73.8 13.5 Z" />
+    </symbol>
+  </defs>
+</svg>
+
+<div class="ask-page-wrap">
+  <section class="studio-shell" id="studioShell">
+    <canvas id="studioStars"></canvas>
+
+    <!-- TOP COMMAND BAR -->
+    <header class="studio-bar">
+      <div class="brand-lockup">
+        <svg class="logo-top" width="24" height="32" aria-hidden="true"><use id="topLogoUse" href="#atlas-logo-blue" /></svg>
+        <span class="brand-name">ATLAS AI</span>
+        <span class="brand-tag" id="ask-llm-pill">2000–2026</span>
+      </div>
+
+      <div class="live-grounding" id="ask-grounded-bar">
+        <span class="ground-pill"><span class="pulse-dot"></span><span id="gp-live">Live Data Active</span></span>
+        <span class="ground-pill" id="gp-cpi">CPI 13.3%</span>
+        <span class="ground-pill" id="gp-fx">FX &amp; Gold Linked</span>
+        <span class="ground-pill" id="gp-budget">Monthly Budget Ready</span>
+      </div>
+
+      <div class="bar-actions">
+        <button class="ghost-btn is-active" id="modeCosmicBtn" type="button" onclick="ASK.setTheme('cosmic')">Cosmic Blue</button>
+        <button class="ghost-btn" id="modeBwBtn" type="button" onclick="ASK.setTheme('bw')">Pure B&amp;W</button>
+        <button class="ghost-btn is-active" id="toggleDictBtn" type="button" onclick="ASK.toggleDict()">Dictionary</button>
+        <button class="ghost-btn" id="newChatBtn" type="button" onclick="ASK.clearChat()">New Chat</button>
+      </div>
+    </header>
+
+    <!-- FULL-HEIGHT WORKSPACE -->
+    <div class="studio-body" id="studioBody">
+      <div class="chat-stage">
+        <!-- Monochrome B&W Watermark Embedded Quietly in the Galaxy Background -->
+        <svg class="bg-watermark" aria-hidden="true"><use href="#atlas-logo-bw" /></svg>
+
+        <div class="chat-scroll" id="chatScroll">
+          <div class="empty-hero" id="emptyHero">
+            <div class="logo-pedestal">
+              <svg class="hero-logo-svg" width="46" height="60" aria-hidden="true"><use id="heroLogoUse" href="#atlas-logo-blue" /></svg>
+            </div>
+            <h1 id="ask-hero-title">What should we protect today?</h1>
+            <p id="ask-hero-sub">
+              Ask anything in Arabic or English. Grounded in official 2000–2026 macro history, live gold &amp; FX rates, and your monthly household obligations.
+            </p>
+
+            <div class="starter-grid" id="ask-starter-grid">
+              <button class="starter-card" type="button" onclick="ASK.quick('Compare my personal grocery inflation against the official 2026 CPI rate.')">
+                <strong>Why do bills feel 2.5x higher?</strong>
+                <span>Compare household basket vs. headline CPI</span>
+              </button>
+              <button class="starter-card" type="button" onclick="ASK.quick('Should I buy 21K gold now or wait given today\'s live rate and my monthly budget?')">
+                <strong>Buy gold now or wait?</strong>
+                <span>Live gold &amp; FX timing against your runway</span>
+              </button>
+              <button class="starter-card" type="button" onclick="ASK.quick('How many months is my survival runway if prices jump +25%?')">
+                <strong>Stress-test my savings runway</strong>
+                <span>100% Cash vs. 50/25/25 Wealth Guard</span>
+              </button>
+              <button class="starter-card" type="button" onclick="ASK.quick('اشرح لي تأثير الاحتياطي النقدي الأجنبي على أسعار السلع الأساسية ببساطة.')">
+                <strong>اسأل بالعربية (Ask in Arabic)</strong>
+                <span>تأثير الاحتياطي النقدي على ميزانية البيت</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="thread" id="ask-box"></div>
+        </div>
+
+        <div class="composer-dock">
+          <div class="context-switches">
+            <div class="switch-group">
+              <button class="ctx-chip is-on" id="ctx-macro" type="button" onclick="this.classList.toggle('is-on')">
+                <span class="ctx-dot"></span><span>Official Macro (2000–2026)</span>
+              </button>
+              <button class="ctx-chip is-on" id="ctx-markets" type="button" onclick="this.classList.toggle('is-on')">
+                <span class="ctx-dot"></span><span>Live FX, Gold &amp; Oil</span>
+              </button>
+              <button class="ctx-chip" id="ctx-budget" type="button" onclick="this.classList.toggle('is-on')">
+                <span class="ctx-dot"></span><span>Attach My Budget</span>
+              </button>
+            </div>
+            <span id="ask-zero-fab">Zero fabricated figures</span>
+          </div>
+
+          <form class="composer-box" id="chatForm" onsubmit="event.preventDefault(); ASK.send();">
+            <input id="ask-in" type="text" placeholder="Ask ATLAS AI in Arabic or English..." autocomplete="off" />
+            <button class="send-arrow-btn" id="ask-send-btn" type="submit" aria-label="Send message">
+              <svg id="ask-send-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 19V5" />
+                <path d="M5 12l7-7 7 7" />
+              </svg>
+            </button>
+          </form>
         </div>
       </div>
-      <input id="dict-q" placeholder="Filter economic terms..." oninput="ASK.loadDict()" style="margin-bottom:12px;" />
-      <div id="dict-out" style="display:flex;flex-direction:column;gap:10px;max-height:420px;overflow-y:auto;"></div>
+
+      <!-- DOCKED RIGHT DICTIONARY RAIL -->
+      <aside class="dict-rail" id="dictRail">
+        <div class="dict-head">
+          <h2 id="dict-title">Wallet Dictionary</h2>
+          <button type="button" class="dict-close-mobile" onclick="ASK.toggleDict()">Close</button>
+        </div>
+        <p class="dict-sub" id="dict-sub">Click any concept to send it straight to ATLAS AI.</p>
+
+        <input class="dict-filter" id="dict-q" type="search" placeholder="Filter economic terms..." oninput="ASK.loadDict()" />
+
+        <div class="dict-list" id="dict-out"></div>
+      </aside>
     </div>
-  </div>
+  </section>
 </div>
 {% endblock %}
 
@@ -115,6 +839,14 @@
 const ASK = {
   history: [],
   turns: {},
+  cosmicBlue: true,
+  stars: Array.from({ length: 165 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    r: 0.35 + Math.random() * 1.25,
+    a: 0.2 + Math.random() * 0.68,
+    isBlue: Math.random() < 0.24,
+  })),
   escHtml(s) {
     return String(s || "")
       .replace(/&/g, "&amp;")
@@ -123,27 +855,151 @@ const ASK = {
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
   },
+  drawStars() {
+    const shell = document.getElementById("studioShell");
+    const canvas = document.getElementById("studioStars");
+    if (!shell || !canvas) return;
+    const ctx = canvas.getContext("2d");
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = shell.clientWidth || window.innerWidth;
+    const h = shell.clientHeight || window.innerHeight;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    for (const s of this.stars) {
+      const sx = s.x * w;
+      const sy = s.y * h;
+      const useBlue = this.cosmicBlue && s.isBlue;
+      ctx.globalAlpha = s.a;
+      ctx.fillStyle = useBlue ? "#7dd3fc" : "#ffffff";
+      ctx.beginPath();
+      ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+      ctx.fill();
+      if (s.r > 1.2) {
+        ctx.globalAlpha = s.a * 0.22;
+        ctx.fillStyle = useBlue ? "#38bdf8" : "#ffffff";
+        ctx.beginPath();
+        ctx.arc(sx, sy, s.r * 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  },
+  setTheme(mode) {
+    const isBw = mode === "bw";
+    this.cosmicBlue = !isBw;
+    try { localStorage.setItem("atlas_ask_theme", isBw ? "bw" : "cosmic"); } catch (e) {}
+    const shell = document.getElementById("studioShell");
+    if (shell) shell.classList.toggle("is-bw", isBw);
+    document.getElementById("modeCosmicBtn")?.classList.toggle("is-active", !isBw);
+    document.getElementById("modeBwBtn")?.classList.toggle("is-active", isBw);
+    const sym = isBw ? "#atlas-logo-bw" : "#atlas-logo-blue";
+    document.getElementById("topLogoUse")?.setAttribute("href", sym);
+    document.getElementById("heroLogoUse")?.setAttribute("href", sym);
+    this.drawStars();
+  },
+  toggleDict() {
+    const rail = document.getElementById("dictRail");
+    const body = document.getElementById("studioBody");
+    const btn = document.getElementById("toggleDictBtn");
+    if (!rail || !body) return;
+    const closed = rail.classList.toggle("is-closed");
+    body.classList.toggle("is-dict-closed", closed);
+    if (btn) btn.classList.toggle("is-active", !closed);
+  },
+  setBusy(busy) {
+    const btn = document.getElementById("ask-send-btn");
+    const ic = document.getElementById("ask-send-ic");
+    if (!btn) return;
+    btn.disabled = !!busy;
+    btn.classList.toggle("is-busy", !!busy);
+    if (ic) {
+      ic.innerHTML = busy
+        ? '<path d="M21 12a9 9 0 1 1-6.219-8.56" />'
+        : '<path d="M12 19V5" /><path d="M5 12l7-7 7 7" />';
+    }
+  },
+  applyLangCopy() {
+    const ar = ATLAS_CORE.lang === "ar";
+    const inp = document.getElementById("ask-in");
+    if (inp) inp.placeholder = ar ? "اسأل ذكاء أطلس بالعربية أو الإنجليزية..." : "Ask ATLAS AI in Arabic or English...";
+    const title = document.getElementById("ask-hero-title");
+    if (title) title.textContent = ar ? "ما الذي نريد حمايته اليوم؟" : "What should we protect today?";
+    const sub = document.getElementById("ask-hero-sub");
+    if (sub) {
+      sub.textContent = ar
+        ? "اسأل أي سؤال بالعربية أو الإنجليزية. مدعوم ببيانات الاقتصاد الرسمي ٢٠٠٠–٢٠٢٦، أسعار الذهب والعملات لحظياً، والتزامات أسرتك الشهرية."
+        : "Ask anything in Arabic or English. Grounded in official 2000–2026 macro history, live gold & FX rates, and your monthly household obligations.";
+    }
+    const dt = document.getElementById("dict-title");
+    if (dt) dt.textContent = ar ? "قاموس المحفظة المبسط" : "Wallet Dictionary";
+    const ds = document.getElementById("dict-sub");
+    if (ds) ds.textContent = ar ? "اضغط على أي مصطلح لإرساله مباشرة إلى ذكاء أطلس." : "Click any concept to send it straight to ATLAS AI.";
+    const dq = document.getElementById("dict-q");
+    if (dq) dq.placeholder = ar ? "ابحث في المصطلحات الاقتصادية..." : "Filter economic terms...";
+    const zf = document.getElementById("ask-zero-fab");
+    if (zf) zf.textContent = ar ? "صفر أرقام مُختلقة" : "Zero fabricated figures";
+  },
   async init() {
     await ATLAS_CORE.bootShared();
+    let saved = "cosmic";
+    try { saved = localStorage.getItem("atlas_ask_theme") || "cosmic"; } catch (e) {}
+    this.setTheme(saved);
+    if (window.innerWidth <= 900) {
+      const rail = document.getElementById("dictRail");
+      const body = document.getElementById("studioBody");
+      const btn = document.getElementById("toggleDictBtn");
+      if (rail) rail.classList.add("is-closed");
+      if (body) body.classList.add("is-dict-closed");
+      if (btn) btn.classList.remove("is-active");
+    }
+    this.applyLangCopy();
     this.loadDict();
+    window.addEventListener("resize", () => this.drawStars());
+
+    const iso = ATLAS_CORE.session?.profile?.country_iso3 || "EGY";
     try {
-      const st = await ATLAS_CORE.api("/ai/status");
+      const [st, hist] = await Promise.all([
+        ATLAS_CORE.api("/ai/status").catch(() => null),
+        ATLAS_CORE.api(`/nowcast/history/${iso}`).catch(() => null),
+      ]);
       const pill = document.getElementById("ask-llm-pill");
-      if (st && st.provider === "gemini") {
-        pill.textContent = ATLAS_CORE.lang === "ar" ? "ذكاء أطلس · جيميني المباشر + قاعدة البيانات" : "ATLAS AI · Gemini Live + DB RAG";
-      } else {
-        pill.textContent = ATLAS_CORE.lang === "ar" ? "ذكاء أطلس جاهز" : "ATLAS AI Ready";
+      if (pill && st && st.provider === "gemini") {
+        pill.textContent = st.model || "Gemini Live";
+      }
+      if (hist && hist.current_cpi_pct != null) {
+        const cpiEl = document.getElementById("gp-cpi");
+        if (cpiEl) cpiEl.textContent = `${iso} CPI ${Number(hist.current_cpi_pct).toFixed(1)}%`;
+      }
+      const liveFx = document.getElementById("lb-fx")?.textContent;
+      const liveGold = document.getElementById("lb-gold")?.textContent;
+      const fxEl = document.getElementById("gp-fx");
+      if (fxEl && (liveFx || liveGold)) {
+        fxEl.textContent = [liveFx, liveGold].filter(Boolean).join(" · ");
       }
     } catch (e) {}
+
     const askParam = new URLSearchParams(location.search).get("ask");
     if (askParam) this.quick(askParam);
   },
   clearChat() {
     this.history = [];
     this.turns = {};
-    document.getElementById("ask-box").innerHTML = `<div class="bubble bot">${ATLAS_CORE.lang === "ar" ? "أهلاً بك! أنا مساعد أطلس الذكي. اسألني أي سؤال عن ميزانيتك أو الذهب أو الدولار أو الأخبار." : "Hello! I am ATLAS AI. Ask me anything about your budget, gold, FX, or global news."}</div>`;
+    const box = document.getElementById("ask-box");
+    const hero = document.getElementById("emptyHero");
+    if (box) {
+      box.innerHTML = "";
+      box.classList.remove("has-items");
+    }
+    if (hero) hero.classList.remove("is-hidden");
   },
-  quick(q) { document.getElementById("ask-in").value = q; this.send(); },
+  quick(q) {
+    const inp = document.getElementById("ask-in");
+    if (inp) inp.value = q;
+    this.send();
+  },
   async sendFeedback(turnId, rating, correction = "") {
     const turn = this.turns[turnId];
     if (!turn || turn.sent) return;
@@ -194,22 +1050,34 @@ const ASK = {
   },
   async send() {
     const inp = document.getElementById("ask-in");
-    const btn = document.getElementById("ask-send-btn");
-    const q = inp.value.trim();
+    const q = inp ? inp.value.trim() : "";
     if (!q) return;
+
+    const hero = document.getElementById("emptyHero");
     const box = document.getElementById("ask-box");
-    box.innerHTML += `<div class="bubble user">${this.escHtml(q)}</div>`;
+    const scrollEl = document.getElementById("chatScroll");
+    if (hero) hero.classList.add("is-hidden");
+    if (box) box.classList.add("has-items");
+
+    box.insertAdjacentHTML("beforeend", `<div class="msg msg--user">${this.escHtml(q)}</div>`);
     inp.value = "";
+
     const turnId = String(Date.now());
     const wid = "ask-w-" + turnId;
-    box.innerHTML += `<div class="bubble bot muted" id="${wid}">${ATLAS_CORE.lang === "ar" ? "جاري التفكير بالذكاء الاصطناعي..." : "ATLAS AI is thinking..."}</div>`;
-    box.scrollTop = box.scrollHeight;
-    ATLAS_CORE.setAiBtnLoading(btn, true);
+    box.insertAdjacentHTML("beforeend", `<div class="msg msg--ai msg--thinking" id="${wid}">${ATLAS_CORE.lang === "ar" ? "جاري التحليل باستخدام ذكاء أطلس..." : "ATLAS AI is thinking..."}</div>`);
+    if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
+
+    const attachBudget = document.getElementById("ctx-budget")?.classList.contains("is-on");
+    const finalQ = attachBudget && !/budget|salary|ميزاني/i.test(q)
+      ? `${q} (Include how this impacts my monthly household budget)`
+      : q;
+
+    this.setBusy(true);
     try {
       const r = await ATLAS_CORE.api("/ask-atlas/chat", {
         method: "POST",
         body: JSON.stringify({
-          question: q,
+          question: finalQ,
           country_iso3: ATLAS_CORE.session?.profile?.country_iso3 || "EGY",
           lang: ATLAS_CORE.lang,
           history: this.history.slice(-6),
@@ -238,24 +1106,51 @@ const ASK = {
           <span class="fb-note" id="fb-status-${turnId}"></span>
           <div class="fb-corr-row" id="fb-corr-${turnId}">
             <input id="fb-inp-${turnId}" placeholder="${phCorr}" onkeydown="if(event.key==='Enter')ASK.submitCorrection('${turnId}')" />
-            <button type="button" class="btn-glass btn-sm" data-fb-turn="${turnId}" onclick="ASK.submitCorrection('${turnId}')">${lblSave}</button>
+            <button type="button" class="ghost-btn" data-fb-turn="${turnId}" onclick="ASK.submitCorrection('${turnId}')">${lblSave}</button>
           </div>
         </div>`;
-      document.getElementById(wid).outerHTML = `<div class="bubble bot">${this.escHtml(ans)}<div class="bubble-src">${srcLine}</div>${fbHtml}</div>`;
+      document.getElementById(wid).outerHTML = `<div class="msg msg--ai">${this.escHtml(ans)}<div class="bubble-src">${srcLine}</div>${fbHtml}</div>`;
       this.history.push({ role: "user", content: q }, { role: "assistant", content: ans });
-      box.scrollTop = box.scrollHeight;
+      if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
     } catch (e) {
-      document.getElementById(wid).outerHTML = `<div class="bubble bot">Could not reach ATLAS AI right now. Please retry.</div>`;
+      document.getElementById(wid).outerHTML = `<div class="msg msg--ai">Could not reach ATLAS AI right now. Please retry.</div>`;
     } finally {
-      ATLAS_CORE.setAiBtnLoading(btn, false);
+      this.setBusy(false);
     }
   },
   async loadDict() {
-    const d = await ATLAS_CORE.api(`/ask-atlas/dictionary?q=${encodeURIComponent(document.getElementById("dict-q").value || "")}`);
-    document.getElementById("dict-out").innerHTML = (d.terms || []).map((t) => `<div style="padding:12px;border:1px solid var(--hairline);border-radius:12px;"><strong>${ATLAS_CORE.lang === "ar" ? t.term_ar : t.term_en}</strong><div class="muted" style="margin-top:4px;font-size:0.83rem;">${ATLAS_CORE.lang === "ar" ? t.simple_ar : t.simple_en}</div></div>`).join("");
+    const q = document.getElementById("dict-q")?.value || "";
+    const ar = ATLAS_CORE.lang === "ar";
+    try {
+      const d = await ATLAS_CORE.api(`/ask-atlas/dictionary?q=${encodeURIComponent(q)}`);
+      const terms = d.terms || [];
+      document.getElementById("dict-out").innerHTML = terms.map((t) => {
+        const title = ar ? t.term_ar : t.term_en;
+        const desc = ar ? t.simple_ar : t.simple_en;
+        const promptQ = ar
+          ? `اشرح لي "${t.term_ar}" بلغة بسيطة وكيف يؤثر على ميزانية أسرتي.`
+          : `Explain ${t.term_en} in plain language for my household budget.`;
+        return `<button class="term-btn" type="button" data-q="${this.escHtml(promptQ)}" onclick="ASK.pickTerm(this)">
+          <div class="term-top">
+            <strong>${this.escHtml(title)}</strong>
+            <span class="term-arrow">${ar ? "اسأل" : "Ask"} <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 17L17 7"/><path d="M7 7h10v10"/></svg></span>
+          </div>
+          <p>${this.escHtml(desc)}</p>
+        </button>`;
+      }).join("") || `<p class="dict-sub">${ar ? "لا توجد مصطلحات مطابقة." : "No matching terms found."}</p>`;
+    } catch (e) {}
+  },
+  pickTerm(btn) {
+    const q = btn?.getAttribute("data-q");
+    if (!q) return;
+    if (window.innerWidth <= 900) this.toggleDict();
+    this.quick(q);
   },
 };
 document.addEventListener("DOMContentLoaded", () => ASK.init());
-window.addEventListener("atlas:lang", () => ASK.loadDict().catch(() => {}));
+window.addEventListener("atlas:lang", () => {
+  ASK.applyLangCopy();
+  ASK.loadDict().catch(() => {});
+});
 </script>
 {% endblock %}

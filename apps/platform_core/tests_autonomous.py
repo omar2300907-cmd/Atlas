@@ -1927,6 +1927,26 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertIn("explainAnyChart", gui_skill)
         self.assertEqual(ATLAS_STYLE_DNA["chart_shell_pattern"]["shell_class"], "atlas-chart-shell")
 
+        # 5. Ask ATLAS AI Cosmic Blue & Black Galaxy Studio + Circular Arrow Composer Submit
+        ask_html = (base / "apps" / "web" / "templates" / "web" / "wallet_ask.html").read_text(encoding="utf-8")
+        for token in (
+            "studio-shell",
+            "studioStars",
+            "atlas-logo-blue",
+            "atlas-logo-bw",
+            "modeCosmicBtn",
+            "modeBwBtn",
+            "dictRail",
+            "send-arrow-btn",
+            "/ask-atlas/chat",
+            "/ask-atlas/feedback",
+            "/ask-atlas/dictionary",
+        ):
+            self.assertIn(token, ask_html, f"wallet_ask.html missing {token}")
+        self.assertNotIn(">Ask AI<", ask_html)
+        self.assertIsNone(emoji_rx.search(ask_html), "wallet_ask.html contains emoji")
+
+
 
 
 
