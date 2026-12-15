@@ -5,68 +5,79 @@
   .idx-grid-3 {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 24px;
+    gap: 18px;
     align-items: start;
   }
-  @media (max-width: 1180px) { .idx-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 820px) { .idx-grid-3 { grid-template-columns: 1fr; } }
+  @media (max-width: 1180px) {
+    .idx-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 820px) {
+    .idx-grid-3 { grid-template-columns: 1fr; }
+  }
   .idx-card {
-    background: #FAF9F6;
-    border: 1px solid rgba(0,0,0,0.08);
-    border-radius: 16px;
-    padding: 24px;
+    background: #FFFFFF;
+    border: 1px solid var(--hairline);
+    border-radius: 18px;
+    padding: 20px;
+    box-shadow: var(--shadow-card);
   }
   .idx-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 20px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid rgba(0,0,0,0.08);
+    gap: 10px;
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--hairline);
   }
   .idx-icon-badge {
-    width: 40px; height: 40px; border-radius: 12px;
+    width: 38px; height: 38px; border-radius: 12px;
     display: grid; place-items: center; flex-shrink: 0;
-    background: #0B0D12; color: #F3F2EE;
   }
+  .idx-icon-gold { background: #FEF3C7; color: #B45309; }
+  .idx-icon-fx { background: #E0F2FE; color: #0369A1; }
+  .idx-icon-oil { background: #1E293B; color: #F8FAFC; }
+  .idx-icon-staples { background: #ECFDF5; color: #047857; }
   .idx-spot-row {
     display: flex; justify-content: space-between; align-items: center;
-    padding: 12px 16px; border-radius: 12px; background: #FFFFFF;
-    border: 1px solid rgba(0,0,0,0.06); margin-bottom: 8px;
-    font-size: 0.88rem; font-variant-numeric: tabular-nums;
+    padding: 9px 12px; border-radius: 11px; background: #F8FAFC;
+    border: 1px solid var(--hairline); margin-bottom: 8px;
+    font-size: 0.86rem;
   }
   .idx-fair-row td {
-    background: rgba(0,0,0,0.03) !important;
-    font-weight: 600;
-    color: #141518;
+    background: #FFFBEB !important;
+    font-weight: 700;
+    color: #92400E;
   }
-  .idx-chg-up { color: #065F46; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .idx-chg-dn { color: #991B1B; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .idx-chart-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .idx-chg-up { color: #0F7A56; font-weight: 700; font-size: 0.78rem; }
+  .idx-chg-dn { color: #B92B2B; font-weight: 700; font-size: 0.78rem; }
+  .idx-chart-btns {
+    display: flex; gap: 6px; flex-wrap: wrap;
+  }
   .idx-staple-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
+    gap: 8px;
   }
-  @media (max-width: 520px) { .idx-staple-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 520px) {
+    .idx-staple-grid { grid-template-columns: 1fr; }
+  }
   .idx-staple-pill {
-    display: flex; justify-content: space-between; align-items: center; gap: 12px;
-    padding: 12px 16px; border-radius: 12px;
-    background: #FFFFFF; border: 1px solid rgba(0,0,0,0.06);
-    font-size: 0.85rem; font-variant-numeric: tabular-nums;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 9px 11px; border-radius: 10px;
+    background: #FAF9F6; border: 1px solid var(--hairline);
+    font-size: 0.82rem;
   }
   .idx-calc-box {
-    margin-top: 20px; padding: 20px; border-radius: 16px;
-    background: #F3F2EE; border: 1px solid rgba(0,0,0,0.05);
+    margin-top: 14px; padding: 14px; border-radius: 14px;
+    background: #FAF8F2; border: 1px solid #E7DFC6;
   }
   .idx-energy-grid {
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px;
-    margin-bottom: 24px;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
+    margin-bottom: 20px;
   }
   @media (max-width: 1080px) { .idx-energy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 560px) { .idx-energy-grid { grid-template-columns: 1fr; } }
-  .studio-table td, .studio-table th { font-variant-numeric: tabular-nums; }
 </style>
 {% endblock %}
 
@@ -206,7 +217,7 @@
       </div>
 
       <!-- Featured USD Headline Card -->
-      <div id="idx-usd-hero" style="padding:16px;border-radius:12px;background:#FFFFFF;border:1px solid rgba(0,0,0,0.08);margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:10px;"></div>
+      <div id="idx-usd-hero" style="padding:12px 14px;border-radius:12px;background:#F0F9FF;border:1px solid #BAE6FD;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;"></div>
 
       <div class="table-wrap">
         <table class="studio-table">
@@ -222,7 +233,7 @@
       </div>
 
       <!-- Quick Currency Converter -->
-      <div style="margin-top:16px;padding:16px;border-radius:12px;background:#F3F2EE;border:1px solid rgba(0,0,0,0.05);">
+      <div style="margin-top:14px;padding:12px;border-radius:12px;background:#F8FAFC;border:1px solid var(--hairline);">
         <div style="font-size:0.76rem;font-weight:700;color:var(--ink-secondary);margin-bottom:8px;" id="idx-conv-head">Quick Currency Converter</div>
         <div style="display:flex;gap:8px;align-items:center;">
           <input id="idx-conv-amt" type="number" value="100" min="1" style="flex:1;" oninput="IDX.runConv()" />
