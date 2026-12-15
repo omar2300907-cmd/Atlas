@@ -1044,6 +1044,325 @@ body.is-fullscreen-page .workspace {
   .atlas-kpi-grid { grid-template-columns: 1fr; }
 }
 
+/* ATLAS Canonical Obsidian Starlight Chart Shell + Neon Series Surface */
+.atlas-chart-shell {
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+  padding: 26px 28px 24px;
+  border-radius: 24px;
+  color: #f4f4f6;
+  background:
+    radial-gradient(ellipse 75% 55% at 15% 10%, rgba(255, 255, 255, 0.055), transparent 60%),
+    radial-gradient(ellipse 65% 50% at 88% 85%, rgba(255, 255, 255, 0.04), transparent 60%),
+    linear-gradient(175deg, #0a0c10 0%, #040507 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 32px 64px -16px rgba(0, 0, 0, 0.42);
+}
+
+.atlas-chart-shell.is-compact {
+  padding: 20px 22px 18px;
+  border-radius: 20px;
+  box-shadow: 0 22px 44px -16px rgba(0, 0, 0, 0.38);
+}
+
+.atlas-chart-shell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.4;
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, #ffffff, transparent),
+    radial-gradient(1px 1px at 44% 12%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1.2px 1.2px at 84% 16%, #ffffff, transparent),
+    radial-gradient(1px 1px at 92% 48%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1px 1px at 26% 74%, rgba(255, 255, 255, 0.5), transparent);
+}
+
+.atlas-chart-shell > * {
+  position: relative;
+  z-index: 1;
+}
+
+.atlas-chart-shell .chart-header,
+.atlas-chart-shell .studio-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.atlas-chart-shell .chart-kicker {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #9ea4b0;
+  margin-bottom: 5px;
+}
+
+.atlas-chart-shell .chart-title,
+.atlas-chart-shell .studio-card-title,
+.atlas-chart-shell h2,
+.atlas-chart-shell h3,
+.atlas-chart-shell strong {
+  color: #ffffff;
+}
+
+.atlas-chart-shell .chart-sub,
+.atlas-chart-shell .muted {
+  color: rgba(226, 230, 238, 0.66);
+  font-size: 12.5px;
+}
+
+.atlas-chart-shell .chart-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.atlas-chart-shell .pill {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e4e6eb;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.atlas-chart-shell .btn-glass {
+  background: rgba(255, 255, 255, 0.07);
+  color: #e4e6eb;
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+}
+
+.atlas-chart-shell .btn-glass:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.atlas-chart-shell .btn-glass-dark {
+  background: #f4f4f6;
+  color: #08090c;
+  border-color: #ffffff;
+}
+
+.atlas-chart-shell .btn-glass-dark::before,
+.atlas-chart-shell .btn-glass-dark::after {
+  display: none;
+}
+
+.atlas-chart-shell .prop-tabs {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.atlas-chart-shell .prop-tab {
+  color: #b8bec9;
+}
+
+.atlas-chart-shell .prop-tab.active {
+  background: #f4f4f6;
+  color: #08090c;
+}
+
+.atlas-chart-shell .layer-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.atlas-chart-shell .toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.06);
+  color: #b8bec9;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.atlas-chart-shell .toggle-pill.is-on {
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.atlas-chart-shell .swatch-hatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 122, 26, 0.75);
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 122, 26, 0.55) 0 2px,
+    transparent 2px 4px
+  );
+}
+
+.atlas-chart-shell .swatch-cone {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  border: 1px dashed rgba(34, 255, 136, 0.85);
+  background: rgba(34, 255, 136, 0.16);
+}
+
+.atlas-chart-shell .insight-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) auto;
+  gap: 16px;
+  align-items: center;
+  margin-top: 16px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.038);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-top-color: rgba(255, 255, 255, 0.22);
+}
+
+.atlas-chart-shell .insight-kicker {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #ffffff;
+  margin-bottom: 5px;
+}
+
+.atlas-chart-shell .insight-copy {
+  margin: 0;
+  font-size: 12.8px;
+  line-height: 1.56;
+  color: rgba(226, 230, 238, 0.78);
+}
+
+.atlas-chart-shell .micro-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.atlas-chart-shell .fact-chip {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.atlas-chart-shell .fact-val {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 2px;
+}
+
+.atlas-chart-shell .fact-lbl {
+  display: block;
+  font-size: 11px;
+  color: #9ea4b0;
+}
+
+.atlas-chart-shell .chart-ai-box {
+  display: none;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-top-color: rgba(56, 189, 248, 0.52);
+}
+
+.atlas-chart-shell .chart-ai-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.atlas-chart-shell .chart-ai-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #38bdf8;
+}
+
+.atlas-chart-shell .chart-ai-close {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  color: #e2e8f0;
+  font-size: 15px;
+  cursor: pointer;
+  line-height: 1;
+  padding: 2px 8px;
+}
+
+.atlas-chart-shell .chart-ai-close:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.atlas-chart-shell .chart-ai-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.64;
+  color: #f1f5f9;
+}
+
+.atlas-chart-shell .chart-foot-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.atlas-chart-shell table.studio-table th {
+  background: rgba(255, 255, 255, 0.05);
+  color: #9ea4b0;
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+.atlas-chart-shell table.studio-table td {
+  color: #e4e6eb;
+  border-bottom-color: rgba(255, 255, 255, 0.07);
+}
+
+.atlas-chart-shell .ov-legend-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  margin-inline-end: 8px;
+  vertical-align: middle;
+}
+
+@media (max-width: 820px) {
+  .atlas-chart-shell { padding: 18px 16px 16px; border-radius: 20px; }
+  .atlas-chart-shell .insight-panel { grid-template-columns: 1fr; }
+  .atlas-chart-shell .micro-facts { grid-template-columns: 1fr; }
+}
+
 /* Tables */
 .table-wrap { overflow-x: auto; }
 table.studio-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }

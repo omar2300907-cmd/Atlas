@@ -117,11 +117,12 @@
   </div>
 
   <!-- Interactive Live Asset Trend Chart (Gold / Brent Oil / WTI Oil / USD FX / Wheat) -->
-  <div class="studio-card" id="idx-sec-chart" style="margin-bottom:20px;">
-    <div class="studio-card-head">
+  <section class="atlas-chart-shell" id="idx-sec-chart" style="margin-bottom:20px;">
+    <div class="chart-header">
       <div>
-        <h3 class="studio-card-title" id="idx-chart-title">Live Commodity &amp; Market Benchmark Chart</h3>
-        <div class="muted" id="idx-chart-sub">Switch between Gold, Brent Crude Oil, WTI Crude, Exchange Rate, and Wheat futures</div>
+        <span class="chart-kicker">Live Market Benchmarks</span>
+        <h3 class="chart-title studio-card-title" id="idx-chart-title" style="margin:0 0 4px;">Live Commodity &amp; Market Benchmark Chart</h3>
+        <div class="chart-sub" id="idx-chart-sub">Switch between Gold, Brent Crude Oil, WTI Crude, Exchange Rate, and Wheat futures</div>
       </div>
       <div class="idx-chart-btns" id="idx-chart-btns">
         <button type="button" class="btn-glass-dark btn-sm" data-asset="gold_21k_local" onclick="IDX.selectChart('gold_21k_local', this)">21K Gold (Local)</button>
@@ -132,8 +133,31 @@
         <button type="button" class="btn-glass btn-sm" data-asset="wheat" onclick="IDX.selectChart('wheat', this)">Wheat Futures</button>
       </div>
     </div>
-    <div style="height:240px;"><canvas id="idx-trend-chart"></canvas></div>
-  </div>
+    <div style="height:255px;"><canvas id="idx-trend-chart"></canvas></div>
+    <div class="chart-foot-bar">
+      <span class="muted" id="idx-chart-foot-note">Click any asset pill above to inspect its recent trend and ask ATLAS AI what it signals.</span>
+      <span class="ai-btn-wrapper" data-no-i18n="1">
+        <button type="button" class="ai-btn ai-btn-sm" id="idx-chart-ai-btn" onclick="IDX.explainChart()"
+          data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل" data-no-i18n="1">
+          <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path>
+          </svg>
+          <span class="txt-wrapper">
+            <span class="txt-sizer">Thinking</span>
+            <span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span>
+            <span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span>
+          </span>
+        </button>
+      </span>
+    </div>
+    <div class="chart-ai-box" id="idx-chart-ai-box">
+      <div class="chart-ai-head">
+        <span class="chart-ai-label">ATLAS AI · Market Benchmark Guide</span>
+        <button type="button" class="chart-ai-close" onclick="document.getElementById('idx-chart-ai-box').style.display='none'" aria-label="Close explanation">&times;</button>
+      </div>
+      <p class="chart-ai-text"></p>
+    </div>
+  </section>
 
   <!-- Oil, Energy & Global Benchmarks Strip -->
   <div id="idx-sec-energy">
@@ -384,18 +408,23 @@ const IDX = {
     const cur = this.data.currency;
     const charts = this.data.charts || {};
     const series = charts[this.activeAsset] || [];
+    const N = ATLAS_CORE.CHART_NEON;
     const metaMap = {
-      gold_21k_local: { en: `21K Gold per Gram (${cur})`, ar: `الذهب عيار ٢١ للجرام (${cur})`, color: "#D97706" },
-      gold_usd: { en: "Global Gold Spot (USD / oz)", ar: "أونصة الذهب العالمية (دولار)", color: "#B45309" },
-      brent: { en: "Brent Crude Oil (USD / bbl)", ar: "خام برنت العالمي (دولار/برميل)", color: "#0D1117" },
-      wti: { en: "WTI Crude Oil (USD / bbl)", ar: "خام غرب تكساس (دولار/برميل)", color: "#334155" },
-      fx: { en: `Exchange Rate (${charts.fx_symbol || "FX"})`, ar: `سعر الصرف (${charts.fx_symbol || "FX"})`, color: "#0095D9" },
-      wheat: { en: "Chicago Wheat Futures (USc / bu)", ar: "عقود القمح العالمية (سنت/بوشل)", color: "#059669" },
+      gold_21k_local: { en: `21K Gold per Gram (${cur})`, ar: `الذهب عيار ٢١ للجرام (${cur})`, color: N.orange, fill: N.orangeFill },
+      gold_usd: { en: "Global Gold Spot (USD / oz)", ar: "أونصة الذهب العالمية (دولار)", color: N.amber, fill: N.amberFill },
+      brent: { en: "Brent Crude Oil (USD / bbl)", ar: "خام برنت العالمي (دولار/برميل)", color: N.orange, fill: N.orangeFill },
+      wti: { en: "WTI Crude Oil (USD / bbl)", ar: "خام غرب تكساس (دولار/برميل)", color: N.blue, fill: N.blueFill },
+      fx: { en: `Exchange Rate (${charts.fx_symbol || "FX"})`, ar: `سعر الصرف (${charts.fx_symbol || "FX"})`, color: N.blue, fill: N.blueFill },
+      wheat: { en: "Chicago Wheat Futures (USc / bu)", ar: "عقود القمح العالمية (سنت/بوشل)", color: N.green, fill: N.greenFill },
     };
     const meta = metaMap[this.activeAsset] || metaMap.gold_21k_local;
     document.getElementById("idx-chart-title").textContent = ar ? meta.ar : meta.en;
 
     const ctx = document.getElementById("idx-trend-chart").getContext("2d");
+    const grad = ctx.createLinearGradient(0, 0, 0, 250);
+    grad.addColorStop(0, meta.fill);
+    grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+
     if (this.chart) this.chart.destroy();
     this.chart = new Chart(ctx, {
       type: "line",
@@ -405,22 +434,45 @@ const IDX = {
           label: ar ? meta.ar : meta.en,
           data: series.map((p) => p.value),
           borderColor: meta.color,
-          backgroundColor: `${meta.color}1F`,
+          backgroundColor: grad,
           fill: true,
-          tension: 0.32,
-          borderWidth: 2.4,
-          pointRadius: series.length <= 15 ? 3.5 : 1.5,
+          tension: 0.34,
+          borderWidth: 2.6,
+          pointRadius: series.length <= 15 ? 4 : 2,
+          pointBackgroundColor: meta.color,
+          pointBorderColor: "#050608",
+          pointBorderWidth: 1.5,
         }],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
+        plugins: { legend: { display: false }, tooltip: ATLAS_CORE.chartDarkTooltip() },
         scales: {
-          x: { grid: { display: false }, ticks: { maxTicksLimit: 8, color: "#64748B" } },
-          y: { grid: { color: "rgba(15,20,25,0.06)" }, ticks: { color: "#64748B" } },
+          x: ATLAS_CORE.chartDarkScale({ grid: { display: false }, ticks: { maxTicksLimit: 8 } }),
+          y: ATLAS_CORE.chartDarkScale(),
         },
       },
+    });
+  },
+
+  async explainChart() {
+    if (!this.data) return;
+    const charts = this.data.charts || {};
+    const series = charts[this.activeAsset] || [];
+    const first = series.length ? series[0] : null;
+    const last = series.length ? series[series.length - 1] : null;
+    const vals = series.map((p) => Number(p.value)).filter((v) => !Number.isNaN(v));
+    const minV = vals.length ? Math.min(...vals) : null;
+    const maxV = vals.length ? Math.max(...vals) : null;
+    const title = document.getElementById("idx-chart-title")?.textContent || this.activeAsset;
+    await ATLAS_CORE.explainAnyChart({
+      btnId: "idx-chart-ai-btn",
+      boxId: "idx-chart-ai-box",
+      title,
+      titleAr: title,
+      countryIso3: this.country,
+      summaryData: `Asset=${title}, Country=${this.country}, Currency=${this.data.currency}, Start=${first ? `${first.value} (${first.date})` : "N/A"}, Latest=${last ? `${last.value} (${last.date})` : "N/A"}, Range=${minV != null ? `${minV} to ${maxV}` : "N/A"}.`,
     });
   },
 

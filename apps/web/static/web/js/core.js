@@ -892,9 +892,138 @@
       },
     },
 
+    CHART_NEON: {
+      blue: "#38BDF8",
+      blueFill: "rgba(56, 189, 248, 0.18)",
+      green: "#22FF88",
+      greenFill: "rgba(34, 255, 136, 0.16)",
+      orange: "#FF7A1A",
+      orangeFill: "rgba(255, 122, 26, 0.20)",
+      cyan: "#22D3EE",
+      cyanFill: "rgba(34, 211, 238, 0.16)",
+      amber: "#FFB020",
+      amberFill: "rgba(255, 176, 32, 0.18)",
+      lime: "#A3FF3D",
+      silver: "#9EA4B0",
+      grid: "rgba(255, 255, 255, 0.07)",
+      zeroGrid: "rgba(255, 255, 255, 0.22)",
+      tick: "#9EA4B0",
+      legend: "#E2E6EE",
+    },
+
+    chartNeonGlowPlugin: {
+      id: "atlasNeonGlow",
+      beforeDatasetDraw(chart, args) {
+        const meta = chart.getDatasetMeta(args.index);
+        const ds = chart.data.datasets[args.index];
+        if (!ds || !meta || meta.hidden) return;
+        const c = Array.isArray(ds.borderColor) ? ds.borderColor[0] : (ds.borderColor || (Array.isArray(ds.backgroundColor) ? ds.backgroundColor[0] : ds.backgroundColor));
+        if (!c || typeof c !== "string" || c.startsWith("rgba(255,255,255,0.0")) return;
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.shadowColor = c;
+        ctx.shadowBlur = meta.type === "line" ? 11 : 7;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+      },
+      afterDatasetDraw(chart) {
+        chart.ctx.restore();
+      },
+    },
+
+    chartDarkTooltip() {
+      return {
+        backgroundColor: "rgba(8, 10, 15, 0.95)",
+        titleColor: "#FFFFFF",
+        bodyColor: "#E2E6EE",
+        borderColor: "rgba(255, 255, 255, 0.22)",
+        borderWidth: 1,
+        padding: 11,
+        cornerRadius: 12,
+        displayColors: true,
+      };
+    },
+
+    chartDarkScale(extra = {}) {
+      const N = this.CHART_NEON;
+      return {
+        grid: {
+          color: (c) => (c.tick && c.tick.value === 0 ? N.zeroGrid : N.grid),
+          ...(extra.grid || {}),
+        },
+        ticks: {
+          color: N.tick,
+          font: { size: 11 },
+          ...(extra.ticks || {}),
+        },
+        ...(extra.title ? { title: { color: N.tick, ...extra.title } } : {}),
+        ...Object.fromEntries(Object.entries(extra).filter(([k]) => !["grid", "ticks", "title"].includes(k))),
+      };
+    },
+
+    async explainAnyChart(opts) {
+      const ar = this.lang === "ar";
+      const box = document.getElementById(opts.boxId);
+      if (!box) return;
+      const headEl = box.querySelector(".chart-ai-label");
+      const txtEl = box.querySelector(".chart-ai-text");
+      if (!txtEl) return;
+
+      box.style.display = "block";
+      if (headEl) {
+        headEl.textContent = ar
+          ? `أطلس الذكي · شرح الرسم (${opts.titleAr || opts.title || ""})`
+          : `ATLAS AI · Chart Guide (${opts.title || ""})`;
+      }
+      txtEl.textContent = ar
+        ? "جاري تحليل أرقام هذا الرسم البياني وتبسيطها لك..."
+        : "Analyzing the live numbers on this chart and explaining what they mean...";
+      if (opts.btnId) this.setAiBtnLoading(opts.btnId, true);
+
+      try {
+        let explanation = "";
+        if (opts.endpoint) {
+          const r = await this.api(opts.endpoint, {
+            method: "POST",
+            body: JSON.stringify({ lang: ar ? "ar" : "en" }),
+          });
+          explanation = r.explanation || "";
+        } else {
+          const iso = opts.countryIso3 || this.session?.profile?.country_iso3 || "EGY";
+          const summaryStr = typeof opts.summaryData === "function" ? opts.summaryData() : (opts.summaryData || "");
+          const prompt = ar
+            ? `اشرح باختصار وبأسلوب واضح ومباشر (٣ إلى ٤ جمل بدون رموز تعبيرية) ماذا يعني رسم "${opts.titleAr || opts.title}" للمستخدم بناءً على هذه الأرقام الحقيقية فقط: ${summaryStr}`
+            : `Explain clearly and concisely in 3 to 4 plain sentences (zero emojis) what the "${opts.title}" chart means and what key takeaway the viewer should act on, strictly grounded in these live figures: ${summaryStr}`;
+          const r = await this.api("/ask-atlas/chat", {
+            method: "POST",
+            body: JSON.stringify({
+              question: prompt,
+              country_iso3: iso,
+              lang: ar ? "ar" : "en",
+              history: [],
+            }),
+          });
+          explanation = r.answer || (ar ? r.answer_ar : r.answer_en) || "";
+        }
+        txtEl.textContent = explanation || (ar ? "تعذر توليد الشرح حالياً." : "Unable to generate a chart explanation right now.");
+      } catch (e) {
+        txtEl.textContent = ar
+          ? "تعذر الاتصال بالمساعد الذكي حالياً، حاول مرة أخرى."
+          : "Could not reach ATLAS AI right now. Please try again.";
+      } finally {
+        if (opts.btnId) this.setAiBtnLoading(opts.btnId, false);
+      }
+    },
+
     initKpiSpotlight() {
       if (this._kpiSpotlightBound) return;
       this._kpiSpotlightBound = true;
+      if (window.Chart && !this._neonPluginRegistered) {
+        try {
+          window.Chart.register(this.chartNeonGlowPlugin);
+          this._neonPluginRegistered = true;
+        } catch (e) {}
+      }
       document.addEventListener("pointermove", (e) => {
         const card = e.target && e.target.closest ? e.target.closest(".atlas-kpi-card, .metric-tile") : null;
         if (!card) return;
@@ -924,6 +1053,13 @@
       return this._bootPromise;
     },
   };
+
+  if (window.Chart && !CORE._neonPluginRegistered) {
+    try {
+      window.Chart.register(CORE.chartNeonGlowPlugin);
+      CORE._neonPluginRegistered = true;
+    } catch (e) {}
+  }
 
   window.ATLAS_CORE = CORE;
 })();

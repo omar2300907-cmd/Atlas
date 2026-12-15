@@ -159,46 +159,88 @@
       <!-- 4 Behavioral KPI Tiles -->
       <section class="atlas-kpi-grid" id="ds-kpis" style="margin-bottom:18px;"></section>
 
-      <!-- Row 1 Charts: Top Pages by Time/Visits + Role x Page Comparison -->
+      <!-- Row 1 Charts: Top Pages by Time/Visits + Role x Page Comparison (Obsidian Starlight + Neon + Ask AI) -->
       <div class="grid-2" style="gap:16px;margin-bottom:16px;">
-        <div style="border:1px solid var(--hairline);border-radius:14px;padding:16px;background:#FFFFFF;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <section class="atlas-chart-shell is-compact">
+          <div class="chart-header">
             <div>
-              <strong style="font-size:0.9rem;" id="ds-pages-title">Most Engaging Pages</strong>
-              <div class="muted" style="font-size:0.76rem;" id="ds-pages-sub">Active foreground time &amp; visit depth</div>
+              <span class="chart-kicker">Engagement Telemetry</span>
+              <strong style="font-size:0.95rem;display:block;" id="ds-pages-title">Most Engaging Pages</strong>
+              <div class="chart-sub" id="ds-pages-sub">Active foreground time &amp; visit depth</div>
             </div>
-            <div class="prop-tabs" style="margin-bottom:0;">
-              <button type="button" class="prop-tab active" id="dsm-dwell" onclick="ADM.setPageMetric('dwell')">Active Min</button>
-              <button type="button" class="prop-tab" id="dsm-avg" onclick="ADM.setPageMetric('avg')">Avg Sec</button>
-              <button type="button" class="prop-tab" id="dsm-visits" onclick="ADM.setPageMetric('visits')">Visits</button>
+            <div class="chart-actions">
+              <div class="prop-tabs" style="margin-bottom:0;">
+                <button type="button" class="prop-tab active" id="dsm-dwell" onclick="ADM.setPageMetric('dwell')">Active Min</button>
+                <button type="button" class="prop-tab" id="dsm-avg" onclick="ADM.setPageMetric('avg')">Avg Sec</button>
+                <button type="button" class="prop-tab" id="dsm-visits" onclick="ADM.setPageMetric('visits')">Visits</button>
+              </div>
+              <span class="ai-btn-wrapper" data-no-i18n="1">
+                <button type="button" class="ai-btn ai-btn-sm" id="ds-pages-ai-btn" onclick="ADM.explainDsChart('pages')"
+                  data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل" data-no-i18n="1">
+                  <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path></svg>
+                  <span class="txt-wrapper"><span class="txt-sizer">Thinking</span><span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span><span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span></span>
+                </button>
+              </span>
             </div>
           </div>
           <div style="height:250px;"><canvas id="ds-pages-chart"></canvas></div>
-        </div>
+          <div class="chart-ai-box" id="ds-pages-ai-box">
+            <div class="chart-ai-head"><span class="chart-ai-label">ATLAS AI</span><button type="button" class="chart-ai-close" onclick="document.getElementById('ds-pages-ai-box').style.display='none'" aria-label="Close">&times;</button></div>
+            <p class="chart-ai-text"></p>
+          </div>
+        </section>
 
-        <div style="border:1px solid var(--hairline);border-radius:14px;padding:16px;background:#FFFFFF;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+        <section class="atlas-chart-shell is-compact">
+          <div class="chart-header">
             <div>
-              <strong style="font-size:0.9rem;" id="ds-role-chart-title">Time Spent by Role Across Pages</strong>
-              <div class="muted" style="font-size:0.76rem;">Student vs. Teacher vs. Analyst vs. Citizen vs. Guest (active minutes)</div>
+              <span class="chart-kicker">Role Telemetry</span>
+              <strong style="font-size:0.95rem;display:block;" id="ds-role-chart-title">Time Spent by Role Across Pages</strong>
+              <div class="chart-sub">Student vs. Teacher vs. Analyst vs. Citizen vs. Guest (active minutes)</div>
+            </div>
+            <div class="chart-actions">
+              <span class="ai-btn-wrapper" data-no-i18n="1">
+                <button type="button" class="ai-btn ai-btn-sm" id="ds-role-ai-btn" onclick="ADM.explainDsChart('roles')"
+                  data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل" data-no-i18n="1">
+                  <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path></svg>
+                  <span class="txt-wrapper"><span class="txt-sizer">Thinking</span><span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span><span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span></span>
+                </button>
+              </span>
             </div>
           </div>
           <div style="height:250px;"><canvas id="ds-role-chart"></canvas></div>
-        </div>
+          <div class="chart-ai-box" id="ds-role-ai-box">
+            <div class="chart-ai-head"><span class="chart-ai-label">ATLAS AI</span><button type="button" class="chart-ai-close" onclick="document.getElementById('ds-role-ai-box').style.display='none'" aria-label="Close">&times;</button></div>
+            <p class="chart-ai-text"></p>
+          </div>
+        </section>
       </div>
 
       <!-- Row 2: 14-Day Trend + Role Summary Table -->
       <div class="grid-2" style="gap:16px;margin-bottom:16px;">
-        <div style="border:1px solid var(--hairline);border-radius:14px;padding:16px;background:#FFFFFF;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <section class="atlas-chart-shell is-compact">
+          <div class="chart-header">
             <div>
-              <strong style="font-size:0.9rem;">Daily Activity Trend &amp; Peak Rhythm</strong>
-              <div class="muted" style="font-size:0.76rem;" id="ds-meta-strip">Device, language &amp; most explored countries</div>
+              <span class="chart-kicker">Usage Rhythm</span>
+              <strong style="font-size:0.95rem;display:block;">Daily Activity Trend &amp; Peak Rhythm</strong>
+              <div class="chart-sub" id="ds-meta-strip">Device, language &amp; most explored countries</div>
+            </div>
+            <div class="chart-actions">
+              <span class="ai-btn-wrapper" data-no-i18n="1">
+                <button type="button" class="ai-btn ai-btn-sm" id="ds-trend-ai-btn" onclick="ADM.explainDsChart('trend')"
+                  data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل" data-no-i18n="1">
+                  <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path></svg>
+                  <span class="txt-wrapper"><span class="txt-sizer">Thinking</span><span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span><span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span></span>
+                </button>
+              </span>
             </div>
           </div>
           <div style="height:200px;"><canvas id="ds-trend-chart"></canvas></div>
           <div id="ds-countries-strip" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;"></div>
-        </div>
+          <div class="chart-ai-box" id="ds-trend-ai-box">
+            <div class="chart-ai-head"><span class="chart-ai-label">ATLAS AI</span><button type="button" class="chart-ai-close" onclick="document.getElementById('ds-trend-ai-box').style.display='none'" aria-label="Close">&times;</button></div>
+            <p class="chart-ai-text"></p>
+          </div>
+        </section>
 
         <div style="border:1px solid var(--hairline);border-radius:14px;padding:16px;background:#FFFFFF;">
           <strong style="font-size:0.9rem;display:block;margin-bottom:4px;">Role Engagement Breakdown</strong>
@@ -247,22 +289,36 @@
 
       <!-- Row 4: Markov Page Transition Flow & Drop-Off Rate + Closed-Loop Behavioral Anomalies -->
       <div class="grid-2" style="gap:16px;margin-top:16px;">
-        <div style="border:1px solid var(--hairline);border-radius:14px;padding:16px;background:#FFFFFF;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+        <section class="atlas-chart-shell is-compact">
+          <div class="chart-header">
             <div>
-              <strong style="font-size:0.9rem;">Page Transition Flow &amp; Drop-Off (Markov Matrix)</strong>
-              <div class="muted" style="font-size:0.76rem;">Where users navigate next &amp; which pages see the highest exit rates</div>
+              <span class="chart-kicker">Markov Navigation Flow</span>
+              <strong style="font-size:0.95rem;display:block;">Page Transition Flow &amp; Drop-Off (Markov Matrix)</strong>
+              <div class="chart-sub">Where users navigate next &amp; which pages see the highest exit rates</div>
             </div>
-            <span class="pill pill-neutral" id="ds-markov-pill">0 Transitions</span>
+            <div class="chart-actions">
+              <span class="pill" id="ds-markov-pill">0 Transitions</span>
+              <span class="ai-btn-wrapper" data-no-i18n="1">
+                <button type="button" class="ai-btn ai-btn-sm" id="ds-dropoff-ai-btn" onclick="ADM.explainDsChart('dropoff')"
+                  data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل" data-no-i18n="1">
+                  <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path></svg>
+                  <span class="txt-wrapper"><span class="txt-sizer">Thinking</span><span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span><span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span></span>
+                </button>
+              </span>
+            </div>
           </div>
-          <div style="height:175px;margin-bottom:12px;"><canvas id="ds-dropoff-chart"></canvas></div>
+          <div style="height:185px;margin-bottom:12px;"><canvas id="ds-dropoff-chart"></canvas></div>
+          <div class="chart-ai-box" id="ds-dropoff-ai-box" style="margin-bottom:12px;">
+            <div class="chart-ai-head"><span class="chart-ai-label">ATLAS AI</span><button type="button" class="chart-ai-close" onclick="document.getElementById('ds-dropoff-ai-box').style.display='none'" aria-label="Close">&times;</button></div>
+            <p class="chart-ai-text"></p>
+          </div>
           <div class="table-wrap" style="max-height:175px;overflow-y:auto;">
             <table class="studio-table">
               <thead><tr><th>Navigation Path (From → To)</th><th>Moves</th><th>Transition Prob.</th></tr></thead>
               <tbody id="ds-markov-table"></tbody>
             </table>
           </div>
-        </div>
+        </section>
 
         <div style="border:1px solid var(--hairline);border-radius:14px;padding:16px;background:#FFFFFF;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
@@ -1414,18 +1470,19 @@ const ADM = {
     if (this.dsCharts.pages) this.dsCharts.pages.destroy();
     const ctx = document.getElementById("ds-pages-chart")?.getContext("2d");
     if (!ctx) return;
+    const N = ATLAS_CORE.CHART_NEON;
     this.dsCharts.pages = new Chart(ctx, {
       type: "bar",
       data: {
         labels: labels.length ? labels : ["No data yet"],
-        datasets: [{ label: dsLbl, data: vals.length ? vals : [0], backgroundColor: "#1B6B85", borderRadius: 6, maxBarThickness: 22 }],
+        datasets: [{ label: dsLbl, data: vals.length ? vals : [0], backgroundColor: N.blue, borderColor: N.blue, borderWidth: 1, borderRadius: 6, maxBarThickness: 22 }],
       },
       options: {
         indexAxis: "y",
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: { x: { beginAtZero: true, grid: { color: "rgba(15,20,25,0.06)" } }, y: { grid: { display: false } } },
+        plugins: { legend: { display: false }, tooltip: ATLAS_CORE.chartDarkTooltip() },
+        scales: { x: ATLAS_CORE.chartDarkScale({ beginAtZero: true }), y: ATLAS_CORE.chartDarkScale({ grid: { display: false } }) },
       },
     });
   },
@@ -1435,14 +1492,15 @@ const ADM = {
     const ar = ATLAS_CORE.lang === "ar";
     const matrixPages = ds.role_matrix_pages || [];
     const roles = (ds.role_summary || []).slice(0, 6);
+    const N = ATLAS_CORE.CHART_NEON;
     const palette = {
-      student: "#0095D9",
-      teacher: "#138A63",
-      analyst: "#0D1117",
-      citizen: "#E4634A",
-      org_admin: "#D97706",
-      admin: "#6366F1",
-      guest: "#94A3B8",
+      student: N.blue,
+      teacher: N.green,
+      analyst: N.cyan,
+      citizen: N.orange,
+      org_admin: N.amber,
+      admin: N.lime,
+      guest: N.silver,
     };
     if (this.dsCharts.roles) this.dsCharts.roles.destroy();
     const ctx = document.getElementById("ds-role-chart")?.getContext("2d");
@@ -1455,18 +1513,21 @@ const ADM = {
           ? roles.map((r) => ({
               label: ar ? r.label_ar : r.label_en,
               data: matrixPages.map((p) => r.page_dwell_min?.[p.page_key] || 0),
-              backgroundColor: palette[r.role] || "#475569",
+              backgroundColor: palette[r.role] || N.blue,
               borderRadius: 4,
             }))
-          : [{ label: "Active Min", data: matrixPages.map(() => 0), backgroundColor: "#CBD5E1" }],
+          : [{ label: "Active Min", data: matrixPages.map(() => 0), backgroundColor: N.blue }],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 11 } } } },
+        plugins: {
+          legend: { position: "bottom", labels: { color: N.legend, boxWidth: 10, font: { size: 11 } } },
+          tooltip: ATLAS_CORE.chartDarkTooltip(),
+        },
         scales: {
-          x: { stacked: true, grid: { display: false } },
-          y: { stacked: true, beginAtZero: true, grid: { color: "rgba(15,20,25,0.06)" } },
+          x: ATLAS_CORE.chartDarkScale({ stacked: true, grid: { display: false } }),
+          y: ATLAS_CORE.chartDarkScale({ stacked: true, beginAtZero: true }),
         },
       },
     });
@@ -1475,25 +1536,67 @@ const ADM = {
     const ds = this.dsData;
     if (!ds) return;
     const trend = ds.daily_trend || [];
+    const N = ATLAS_CORE.CHART_NEON;
     if (this.dsCharts.trend) this.dsCharts.trend.destroy();
     const ctx = document.getElementById("ds-trend-chart")?.getContext("2d");
     if (!ctx) return;
+    const grad = ctx.createLinearGradient(0, 0, 0, 195);
+    grad.addColorStop(0, N.blueFill);
+    grad.addColorStop(1, "rgba(0,0,0,0)");
     this.dsCharts.trend = new Chart(ctx, {
       type: "line",
       data: {
         labels: trend.map((d) => d.label),
         datasets: [
-          { label: "Events", data: trend.map((d) => d.events), borderColor: "#0095D9", backgroundColor: "rgba(0,149,217,0.12)", fill: true, tension: 0.3, borderWidth: 2 },
-          { label: "Active Min", data: trend.map((d) => d.dwell_min), borderColor: "#E4634A", tension: 0.3, borderWidth: 2 },
+          { label: "Events", data: trend.map((d) => d.events), borderColor: N.blue, backgroundColor: grad, fill: true, tension: 0.34, borderWidth: 2.4, pointRadius: 3, pointBackgroundColor: N.blue },
+          { label: "Active Min", data: trend.map((d) => d.dwell_min), borderColor: N.orange, tension: 0.34, borderWidth: 2.4, pointRadius: 3, pointBackgroundColor: N.orange },
         ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 11 } } } },
-        scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: "rgba(15,20,25,0.06)" } } },
+        plugins: {
+          legend: { position: "bottom", labels: { color: N.legend, boxWidth: 10, font: { size: 11 } } },
+          tooltip: ATLAS_CORE.chartDarkTooltip(),
+        },
+        scales: { x: ATLAS_CORE.chartDarkScale({ grid: { display: false } }), y: ATLAS_CORE.chartDarkScale({ beginAtZero: true }) },
       },
     });
+  },
+  async explainDsChart(kind) {
+    const ds = this.dsData || {};
+    const cfg = {
+      pages: {
+        btnId: "ds-pages-ai-btn",
+        boxId: "ds-pages-ai-box",
+        title: "Most Engaging Pages",
+        titleAr: "أكثر الصفحات تفاعلاً",
+        summaryData: () => (ds.pages || []).slice(0, 6).map((r) => `${r.label_en}: ${r.total_dwell_min}min, ${r.visits} visits`).join("; "),
+      },
+      roles: {
+        btnId: "ds-role-ai-btn",
+        boxId: "ds-role-ai-box",
+        title: "Time Spent by Role Across Pages",
+        titleAr: "الوقت النشط حسب الدور الوظيفي",
+        summaryData: () => (ds.role_summary || []).slice(0, 6).map((r) => `${r.label_en}: ${r.unique_sessions} sessions, ${r.total_dwell_min}min, top=${r.top_page_en}`).join("; "),
+      },
+      trend: {
+        btnId: "ds-trend-ai-btn",
+        boxId: "ds-trend-ai-box",
+        title: "Daily Activity Trend & Peak Rhythm",
+        titleAr: "اتجاه النشاط اليومي وساعات الذروة",
+        summaryData: () => (ds.daily_trend || []).slice(-7).map((d) => `${d.label}: ${d.events} events / ${d.dwell_min}min`).join("; "),
+      },
+      dropoff: {
+        btnId: "ds-dropoff-ai-btn",
+        boxId: "ds-dropoff-ai-box",
+        title: "Markov Page Drop-Off & Exit Rates",
+        titleAr: "معدلات خروج المستخدمين حسب الصفحة",
+        summaryData: () => ((ds.markov_flow || {}).page_dropoff || []).slice(0, 6).map((r) => `${r.label_en}: ${r.drop_off_rate_pct}% exit (${r.tier})`).join("; "),
+      },
+    }[kind];
+    if (!cfg) return;
+    await ATLAS_CORE.explainAnyChart(cfg);
   },
   renderMarkovAndAnomalies() {
     const ds = this.dsData;
@@ -1502,6 +1605,7 @@ const ADM = {
     const mk = ds.markov_flow || {};
     const trans = mk.top_transitions || [];
     const drops = (mk.page_dropoff || []).slice(0, 7);
+    const N = ATLAS_CORE.CHART_NEON;
 
     const mp = document.getElementById("ds-markov-pill");
     if (mp) mp.textContent = `${mk.total_transitions || 0} ${ar ? "انتقال" : "Transitions"}`;
@@ -1517,8 +1621,12 @@ const ADM = {
             label: ar ? "معدل الخروج (%)" : "Drop-Off / Exit Rate (%)",
             data: drops.length ? drops.map((r) => r.drop_off_rate_pct) : [0],
             backgroundColor: drops.length
-              ? drops.map((r) => (r.tier === "high" ? "#C93B3B" : (r.tier === "moderate" ? "#D97706" : "#138A63")))
-              : ["#CBD5E1"],
+              ? drops.map((r) => (r.tier === "high" ? N.orange : (r.tier === "moderate" ? N.amber : N.green)))
+              : [N.blue],
+            borderColor: drops.length
+              ? drops.map((r) => (r.tier === "high" ? N.orange : (r.tier === "moderate" ? N.amber : N.green)))
+              : [N.blue],
+            borderWidth: 1,
             borderRadius: 6,
             maxBarThickness: 20,
           }],
@@ -1527,8 +1635,8 @@ const ADM = {
           indexAxis: "y",
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: { x: { beginAtZero: true, max: 100, grid: { color: "rgba(15,20,25,0.06)" } }, y: { grid: { display: false } } },
+          plugins: { legend: { display: false }, tooltip: ATLAS_CORE.chartDarkTooltip() },
+          scales: { x: ATLAS_CORE.chartDarkScale({ beginAtZero: true, max: 100 }), y: ATLAS_CORE.chartDarkScale({ grid: { display: false } }) },
         },
       });
     }

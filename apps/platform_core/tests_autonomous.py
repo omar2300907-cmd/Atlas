@@ -1899,7 +1899,34 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertEqual(ATLAS_STYLE_DNA["kpi_card_pattern"]["card_class"], "atlas-kpi-card")
         bench = run_competitor_benchmark(fetch_remote=False)
         self.assertIn("kpi_card_pattern", bench["style_dna"])
+        self.assertIn("chart_shell_pattern", bench["style_dna"])
         self.assertIn("design_standard", bench["proposals"][0])
+
+        # 4. Canonical Obsidian Starlight Chart Shell + Neon Series (Green/Blue/Orange) + Mandatory Ask AI (.ai-btn) on ALL 12 charts
+        for token in (".atlas-chart-shell", ".insight-panel", ".micro-facts", ".chart-ai-box", ".layer-toggles"):
+            self.assertIn(token, studio_css)
+        for token in ("CHART_NEON", "#22FF88", "#38BDF8", "#FF7A1A", "chartNeonGlowPlugin", "explainAnyChart"):
+            self.assertIn(token, core_js)
+
+        chart_ai_expectations = {
+            "apps/web/templates/web/overview.html": ["ov-explain-chart-btn", "ov-donut-ai-btn"],
+            "apps/web/templates/web/analytics.html": ["an-explain-chart-btn", "an-unemp-ai-btn", "an-gdppc-ai-btn", "an-debt-ai-btn", "an-ca-ai-btn", "an-btn-gap", "an-btn-cone"],
+            "apps/web/templates/web/indexes.html": ["idx-chart-ai-btn"],
+            "apps/web/templates/web/admin_panel.html": ["ds-pages-ai-btn", "ds-role-ai-btn", "ds-trend-ai-btn", "ds-dropoff-ai-btn"],
+        }
+        for rel, btn_ids in chart_ai_expectations.items():
+            txt = (base / rel).read_text(encoding="utf-8")
+            self.assertIn("atlas-chart-shell", txt, f"{rel} missing atlas-chart-shell")
+            self.assertIn("ai-btn-wrapper", txt, f"{rel} missing signature ai-btn-wrapper")
+            for bid in btn_ids:
+                self.assertIn(f'id="{bid}"', txt, f"{rel} missing Ask AI / toggle control {bid}")
+            self.assertIsNone(emoji_rx.search(txt), f"{rel} contains emoji")
+
+        self.assertIn("atlas-chart-shell", gui_skill)
+        self.assertIn("#22FF88", gui_skill)
+        self.assertIn("explainAnyChart", gui_skill)
+        self.assertEqual(ATLAS_STYLE_DNA["chart_shell_pattern"]["shell_class"], "atlas-chart-shell")
+
 
 
 

@@ -45,6 +45,21 @@ Every small KPI, stat, counter, or summary card row across ATLAS (Admin Panel, O
   - Responsive Grid: 4 columns desktop -> 2 columns `<= 920px` -> 1 column `<= 540px`.
   - Spotlight Interactivity: Already delegated globally in `ATLAS_CORE.initKpiSpotlight()` for all `.atlas-kpi-card` and `.metric-tile` elements — never attach duplicate per-card listeners.
 
+## 1C. Canonical Chart Shell, Neon Data Series & Mandatory Ask AI Button (`.atlas-chart-shell`)
+Every Chart.js or SVG data visualization across ATLAS (Overview, Country Analytics, Market Indexes, Admin Data Science, and any newly added charts) MUST follow the canonical Obsidian Starlight Chart Shell + Neon Series + Ask AI standard:
+
+- **Obsidian Starlight Container (`.atlas-chart-shell` / `.atlas-chart-shell.is-compact`):**
+  - Surface: Obsidian gradient (`linear-gradient(175deg, #0a0c10 0%, #040507 100%)`) with dual radial highlights, `border-radius: 24px` (`20px` compact), brushed chrome top bevel `border-top-color: rgba(255, 255, 255, 0.28)`, static starlight dots (`::before`), dark glass hover tooltips (`ATLAS_CORE.chartDarkTooltip()`), and subtle dark gridlines (`ATLAS_CORE.chartDarkScale()`).
+  - Bottom Insights: Replace any light yellow (`#FFFBEB`) callout strips with `.insight-panel` smoked obsidian glass and `.micro-facts` / `.fact-chip` summary chips.
+- **Neon Series Palette on Dark Obsidian Canvas (`ATLAS_CORE.CHART_NEON`):**
+  - While surrounding page cards and KPI numbers stay strict monochrome, **chart data lines, bars, and glowing series** MUST use crisp luminous neon accents on the obsidian chart stage:
+    - **Neon Electric Blue (`#38BDF8`)**: GDP growth, primary benchmark history, active engagement, cash buffer.
+    - **Neon Vivid Green (`#22FF88`)**: Positive surplus, import reserves, wheat/commodities, healthy retention, lower inflation bound, current-year highlight.
+    - **Neon Luminous Orange (`#FF7A1A`)** / Amber (`#FFB020`): Inflation, unemployment, public debt, deficits, forecast horizon bars, high drop-off friction, gold.
+  - Global `ATLAS_CORE.chartNeonGlowPlugin` automatically adds subtle neon luminance (`shadowBlur`) without animation loops.
+- **Mandatory Signature Ask AI Button on Every Chart:**
+  - EVERY chart MUST include ATLAS's signature sparkling `.ai-btn-wrapper` / `<button class="ai-btn ai-btn-sm" data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل">` (never a plain grey button!) paired with a `.chart-ai-box` drawer wired to `ATLAS_CORE.explainAnyChart(...)` so users can ask ATLAS AI (`gemini-3.6-flash`) to explain any chart in English or Arabic.
+
 ## 2. Mobile-First & Responsive Guardrails (375px to 1440px)
 - Every top bar, card header, button cluster, and pill row MUST use `flex-wrap: wrap` so elements never clip, overlap, or cause horizontal overflow on 375px iPhone/Android viewports.
 - Never let sticky or fixed headers overlap body content or interactive controls; ensure adequate top offset and safe `z-index` layering.

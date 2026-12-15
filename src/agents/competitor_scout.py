@@ -28,6 +28,12 @@ ATLAS_STYLE_DNA: Dict[str, Any] = {
         "surface": "Obsidian linear-gradient(170deg, #0b0d12 0%, #040507 100%) with brushed chrome top bevel (rgba(255,255,255,0.28)), faint static starlight flecks (::before), and delegated pointermove --mx/--my radial spotlight.",
         "typography_rule": "Crisp #ffffff tabular-nums (.kpi-num) — NEVER green/orange/red colored KPI numbers; express alerts strictly via monochrome .is-alert border highlight + .kpi-badge--bright.",
     },
+    "chart_shell_pattern": {
+        "shell_class": "atlas-chart-shell",
+        "neon_series": {"green": "#22FF88", "blue": "#38BDF8", "orange": "#FF7A1A", "amber": "#FFB020"},
+        "surface": "Obsidian linear-gradient(175deg, #0a0c10 0%, #040507 100%) with brushed chrome top bevel (rgba(255,255,255,0.28)), static starlight dots, dark glass tooltips, subtle neon glow plugin, and smoked-glass .insight-panel.",
+        "mandatory_ask_ai": "Every chart MUST include ATLAS's signature sparkling .ai-btn (.ai-btn-wrapper) + .chart-ai-box wired to ATLAS_CORE.explainAnyChart(...) so every visualization is explainable in EN/AR via gemini-3.6-flash.",
+    },
 }
 
 COMPONENT_STYLE_CATALOG: List[Dict[str, str]] = [
@@ -210,6 +216,7 @@ def run_competitor_benchmark(
             "design_standard": {
                 "essence": ATLAS_STYLE_DNA["essence"],
                 "kpi_card_pattern": ATLAS_STYLE_DNA["kpi_card_pattern"],
+                "chart_shell_pattern": ATLAS_STYLE_DNA["chart_shell_pattern"],
             },
         })
 

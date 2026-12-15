@@ -82,84 +82,162 @@
       <div id="an-midas-proxies" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
     </div>
 
-    <!-- Clean Growth & Inflation Chart -->
-    <div class="studio-card" style="margin-bottom:22px;">
-      <div class="studio-card-head">
+    <!-- Obsidian Starlight Growth & Inflation Chart with Interactive Layer Toggles, Neon Series & Ask AI -->
+    <section class="atlas-chart-shell" style="margin-bottom:22px;">
+      <div class="chart-header">
         <div>
-          <h3 class="studio-card-title" id="an-chart-title">Economy Growth &amp; Prices — History Through 2026 &amp; 2027–2028 Forecast</h3>
-          <div class="muted" id="an-chart-sub">Solid lines show official history through today; dashed lines show our 2027–2028 forecast and expected range</div>
+          <span class="chart-kicker">Macro vs. Household Reality</span>
+          <h3 class="chart-title studio-card-title" id="an-chart-title" style="margin:0 0 4px;">Economy Growth &amp; Prices — History Through 2026 &amp; 2027–2028 Forecast</h3>
+          <div class="chart-sub" id="an-chart-sub">Solid lines show official history through today; dashed lines show our 2027–2028 forecast and 90% uncertainty range</div>
         </div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <span class="pill pill-amber" id="an-gap-pill" style="display:none;">Gap: Prices vs. Economy</span>
-          <span class="pill pill-blue" id="an-cpi-pill">Expected Range</span>
+        <div class="chart-actions">
+          <div class="layer-toggles">
+            <button type="button" class="toggle-pill is-on" id="an-btn-gap" onclick="AN.toggleLayer('gap')">
+              <span class="swatch-hatch"></span> Price-Economy Gap
+            </button>
+            <button type="button" class="toggle-pill is-on" id="an-btn-cone" onclick="AN.toggleLayer('cone')">
+              <span class="swatch-cone"></span> 2027–2028 90% Range
+            </button>
+          </div>
+          <span class="pill" id="an-gap-pill" style="display:none;">Gap: Prices vs. Economy</span>
+          <span class="pill" id="an-cpi-pill">Expected Range</span>
         </div>
       </div>
-      <div style="height:290px;"><canvas id="an-area-chart"></canvas></div>
+      <div style="height:295px;"><canvas id="an-area-chart"></canvas></div>
 
-      <!-- Plain-Language Macro vs. Household Gap Strip + Ask AI Chart Explainer -->
-      <div id="an-gap-strip" style="margin-top:16px;padding:14px 16px;border-radius:12px;background:#FFFBEB;border:1px solid #FDE68A;display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;">
-        <div style="flex:1;min-width:240px;">
-          <div id="an-gap-title" style="font-size:0.78rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#92400E;margin-bottom:4px;">Why the Chart Shows a Gap Between Official GDP and Everyday Life</div>
-          <p id="an-gap-summary" style="margin:0;font-size:0.84rem;line-height:1.58;color:#451A03;">Loading plain-language chart reading...</p>
+      <!-- Obsidian Bottom Insight Bar (Replaces Yellow Box) + 3 Dynamic Micro-Facts + Signature Ask AI Button -->
+      <footer class="insight-panel" id="an-gap-strip">
+        <div>
+          <div class="insight-kicker" id="an-gap-title">Why the Chart Shows a Gap Between Official GDP and Everyday Life</div>
+          <p class="insight-copy" id="an-gap-summary">Loading plain-language chart reading...</p>
+          <div class="micro-facts" id="an-micro-facts" style="display:none;"></div>
         </div>
-        <button type="button" class="btn-glass btn-sm" id="an-explain-chart-btn" onclick="AN.explainChart()" style="flex-shrink:0;white-space:nowrap;">Ask AI: What does this chart mean?</button>
-      </div>
+        <span class="ai-btn-wrapper" data-no-i18n="1">
+          <button type="button" class="ai-btn ai-btn-sm" id="an-explain-chart-btn" onclick="AN.explainChart()"
+            data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل" data-no-i18n="1">
+            <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path>
+            </svg>
+            <span class="txt-wrapper">
+              <span class="txt-sizer">Thinking</span>
+              <span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span>
+              <span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span>
+            </span>
+          </button>
+        </span>
+      </footer>
 
-      <div id="an-chart-ai-box" style="display:none;margin-top:12px;padding:14px 16px;border-radius:12px;background:#F8FAFC;border:1px solid #CBD5E1;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;">
-          <span id="an-chart-ai-head" style="font-size:0.74rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#0369A1;">ATLAS AI · Plain-Language Chart Guide</span>
-          <button type="button" onclick="document.getElementById('an-chart-ai-box').style.display='none'" style="background:none;border:none;color:#64748B;font-size:1.1rem;cursor:pointer;line-height:1;padding:0 4px;" aria-label="Close explanation">&times;</button>
+      <div class="chart-ai-box" id="an-chart-ai-box">
+        <div class="chart-ai-head">
+          <span class="chart-ai-label" id="an-chart-ai-head">ATLAS AI · Plain-Language Chart Guide</span>
+          <button type="button" class="chart-ai-close" onclick="document.getElementById('an-chart-ai-box').style.display='none'" aria-label="Close explanation">&times;</button>
         </div>
-        <p id="an-chart-ai-text" style="margin:0;font-size:0.86rem;line-height:1.65;color:#0F172A;"></p>
+        <p class="chart-ai-text" id="an-chart-ai-text"></p>
       </div>
-    </div>
+    </section>
 
-    <!-- Deep Macroeconomic Indicator Charts (Unemployment, Income Per Person, Public Debt & Reserves, Current Account) -->
+    <!-- Deep Macroeconomic Indicator Charts (Obsidian Starlight + Neon Series + Ask AI on Every Chart) -->
     <div style="font-size:0.72rem;font-weight:700;letter-spacing:0.1em;color:var(--ink-muted);margin-bottom:10px;" id="an-deep-charts-lbl">KEY ECONOMIC INDICATORS — JOBS, INCOME, DEBT &amp; TRADE</div>
     <div class="grid-2" style="margin-bottom:22px;">
-      <div class="studio-card">
-        <div class="studio-card-head">
+      <section class="atlas-chart-shell is-compact">
+        <div class="chart-header">
           <div>
-            <h3 class="studio-card-title" id="an-unemp-title">Unemployment Rate (% of Labor Force)</h3>
-            <div class="muted" id="an-unemp-sub" style="font-size:0.78rem;">Annual labor market pressure since 2010</div>
+            <span class="chart-kicker">Labor Market Pressure</span>
+            <h3 class="chart-title studio-card-title" id="an-unemp-title" style="margin:0 0 3px;">Unemployment Rate (% of Labor Force)</h3>
+            <div class="chart-sub" id="an-unemp-sub">Annual labor market pressure since 2010</div>
           </div>
-          <span class="pill pill-amber" id="an-unemp-pill">--%</span>
+          <div class="chart-actions">
+            <span class="pill" id="an-unemp-pill">--%</span>
+            <span class="ai-btn-wrapper" data-no-i18n="1">
+              <button type="button" class="ai-btn ai-btn-sm" id="an-unemp-ai-btn" onclick="AN.explainSubChart('unemp')"
+                data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل" data-no-i18n="1">
+                <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path></svg>
+                <span class="txt-wrapper"><span class="txt-sizer">Thinking</span><span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span><span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span></span>
+              </button>
+            </span>
+          </div>
         </div>
         <div style="height:220px;"><canvas id="an-unemp-chart"></canvas></div>
-      </div>
+        <div class="chart-ai-box" id="an-unemp-ai-box">
+          <div class="chart-ai-head"><span class="chart-ai-label">ATLAS AI</span><button type="button" class="chart-ai-close" onclick="document.getElementById('an-unemp-ai-box').style.display='none'" aria-label="Close">&times;</button></div>
+          <p class="chart-ai-text"></p>
+        </div>
+      </section>
 
-      <div class="studio-card">
-        <div class="studio-card-head">
+      <section class="atlas-chart-shell is-compact">
+        <div class="chart-header">
           <div>
-            <h3 class="studio-card-title" id="an-gdppc-title">Income Per Person (GDP Per Capita, USD)</h3>
-            <div class="muted" id="an-gdppc-sub" style="font-size:0.78rem;">Dollar purchasing power trend vs. historical peak</div>
+            <span class="chart-kicker">Purchasing Power</span>
+            <h3 class="chart-title studio-card-title" id="an-gdppc-title" style="margin:0 0 3px;">Income Per Person (GDP Per Capita, USD)</h3>
+            <div class="chart-sub" id="an-gdppc-sub">Dollar purchasing power trend vs. historical peak</div>
           </div>
-          <span class="pill pill-blue" id="an-gdppc-pill">--</span>
+          <div class="chart-actions">
+            <span class="pill" id="an-gdppc-pill">--</span>
+            <span class="ai-btn-wrapper" data-no-i18n="1">
+              <button type="button" class="ai-btn ai-btn-sm" id="an-gdppc-ai-btn" onclick="AN.explainSubChart('gdppc')"
+                data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل" data-no-i18n="1">
+                <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path></svg>
+                <span class="txt-wrapper"><span class="txt-sizer">Thinking</span><span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span><span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span></span>
+              </button>
+            </span>
+          </div>
         </div>
         <div style="height:220px;"><canvas id="an-gdppc-chart"></canvas></div>
-      </div>
+        <div class="chart-ai-box" id="an-gdppc-ai-box">
+          <div class="chart-ai-head"><span class="chart-ai-label">ATLAS AI</span><button type="button" class="chart-ai-close" onclick="document.getElementById('an-gdppc-ai-box').style.display='none'" aria-label="Close">&times;</button></div>
+          <p class="chart-ai-text"></p>
+        </div>
+      </section>
 
-      <div class="studio-card">
-        <div class="studio-card-head">
+      <section class="atlas-chart-shell is-compact">
+        <div class="chart-header">
           <div>
-            <h3 class="studio-card-title" id="an-debt-title">Public Debt (% of GDP) &amp; Import Reserves</h3>
-            <div class="muted" id="an-debt-sub" style="font-size:0.78rem;">Government debt load alongside months of import cover</div>
+            <span class="chart-kicker">Sovereign Solvency</span>
+            <h3 class="chart-title studio-card-title" id="an-debt-title" style="margin:0 0 3px;">Public Debt (% of GDP) &amp; Import Reserves</h3>
+            <div class="chart-sub" id="an-debt-sub">Government debt load alongside months of import cover</div>
           </div>
-          <span class="pill pill-neutral" id="an-debt-pill">--</span>
+          <div class="chart-actions">
+            <span class="pill" id="an-debt-pill">--</span>
+            <span class="ai-btn-wrapper" data-no-i18n="1">
+              <button type="button" class="ai-btn ai-btn-sm" id="an-debt-ai-btn" onclick="AN.explainSubChart('debt')"
+                data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل" data-no-i18n="1">
+                <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path></svg>
+                <span class="txt-wrapper"><span class="txt-sizer">Thinking</span><span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span><span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span></span>
+              </button>
+            </span>
+          </div>
         </div>
         <div style="height:220px;"><canvas id="an-debt-res-chart"></canvas></div>
-      </div>
+        <div class="chart-ai-box" id="an-debt-ai-box">
+          <div class="chart-ai-head"><span class="chart-ai-label">ATLAS AI</span><button type="button" class="chart-ai-close" onclick="document.getElementById('an-debt-ai-box').style.display='none'" aria-label="Close">&times;</button></div>
+          <p class="chart-ai-text"></p>
+        </div>
+      </section>
 
-      <div class="studio-card">
-        <div class="studio-card-head">
+      <section class="atlas-chart-shell is-compact">
+        <div class="chart-header">
           <div>
-            <h3 class="studio-card-title" id="an-ca-title">Trade &amp; Dollar Balance (Current Account % GDP)</h3>
-            <div class="muted" id="an-ca-sub" style="font-size:0.78rem;">Green bars = dollar surplus · Coral bars = dollar deficit</div>
+            <span class="chart-kicker">External Flows</span>
+            <h3 class="chart-title studio-card-title" id="an-ca-title" style="margin:0 0 3px;">Trade &amp; Dollar Balance (Current Account % GDP)</h3>
+            <div class="chart-sub" id="an-ca-sub">Neon green bars = dollar surplus · Neon orange bars = dollar deficit</div>
           </div>
-          <span class="pill pill-neutral" id="an-ca-pill">--</span>
+          <div class="chart-actions">
+            <span class="pill" id="an-ca-pill">--</span>
+            <span class="ai-btn-wrapper" data-no-i18n="1">
+              <button type="button" class="ai-btn ai-btn-sm" id="an-ca-ai-btn" onclick="AN.explainSubChart('ca')"
+                data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل" data-no-i18n="1">
+                <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path></svg>
+                <span class="txt-wrapper"><span class="txt-sizer">Thinking</span><span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span><span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span></span>
+              </button>
+            </span>
+          </div>
         </div>
         <div style="height:220px;"><canvas id="an-ca-chart"></canvas></div>
-      </div>
+        <div class="chart-ai-box" id="an-ca-ai-box">
+          <div class="chart-ai-head"><span class="chart-ai-label">ATLAS AI</span><button type="button" class="chart-ai-close" onclick="document.getElementById('an-ca-ai-box').style.display='none'" aria-label="Close">&times;</button></div>
+          <p class="chart-ai-text"></p>
+        </div>
+      </section>
     </div>
 
     <div class="grid-2">
@@ -415,32 +493,53 @@ const AN = {
       this.tile(ar ? `التضخم الحالي (${curYr})` : `Current Inflation (${curYr})`, curCpi != null ? `${Number(curCpi).toFixed(1)}%` : "--", (curCpi || 0) > 10 ? (ar ? `${curYr} مرتفع` : `${curYr} High`) : (ar ? `${curYr} هادئ` : `${curYr} Calm`), (curCpi || 0) > 10 ? "pill-red" : "pill-green", cpiCurSub, [22, 24, 21, 18, 16]) +
       this.tile(ar ? `التضخم المتوقع (${fcY1})` : `Predicted Inflation (${fcY1})`, predCpi != null ? `${Number(predCpi).toFixed(1)}%` : "--", `${fcY1}`, (predCpi || 0) > 12 ? "pill-red" : "pill-blue", cpiSub, [20, 22, 19, 16, 14]);
 
-    // Update Gap Pill, Plain-Language Gap Explanation Strip & Reset Inline AI Drawer
+    // Update Gap Pill, Obsidian Insight Bar, Dynamic 3 Micro-Fact Chips & Reset AI Boxes
+    this.lastHist = hist;
     const gapPill = document.getElementById("an-gap-pill");
-    const gapStrip = document.getElementById("an-gap-strip");
     const gapTitleEl = document.getElementById("an-gap-title");
     const gapSumEl = document.getElementById("an-gap-summary");
-    const aiBtn = document.getElementById("an-explain-chart-btn");
-    const aiBox = document.getElementById("an-chart-ai-box");
-    if (aiBox) aiBox.style.display = "none";
-    if (aiBtn) aiBtn.textContent = ar ? "اسأل الذكاء الاصطناعي: ما معنى هذا الرسم؟" : "Ask AI: What does this chart mean?";
+    const microEl = document.getElementById("an-micro-facts");
+    ["an-chart-ai-box", "an-unemp-ai-box", "an-gdppc-ai-box", "an-debt-ai-box", "an-ca-ai-box"].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.style.display = "none";
+    });
     if (gap.has_gap) {
       gapPill.style.display = "inline-flex";
-      gapPill.className = gap.gap_severity === "wide" ? "pill pill-red" : "pill pill-amber";
       gapPill.textContent = ar ? (gap.badge_ar || "فجوة بين الأسعار والنمو") : (gap.badge_en || "Gap: Prices vs. Economy");
-      gapStrip.style.background = "#FFFBEB";
-      gapStrip.style.borderColor = "#FDE68A";
-      gapTitleEl.style.color = "#92400E";
-      gapSumEl.style.color = "#451A03";
     } else {
       gapPill.style.display = "none";
-      gapStrip.style.background = "#F8FAFC";
-      gapStrip.style.borderColor = "#E2E8F0";
-      gapTitleEl.style.color = "#334155";
-      gapSumEl.style.color = "#334155";
     }
     gapTitleEl.textContent = ar ? (gap.title_ar || "كيف تقرأ هذا الرسم البياني؟") : (gap.title_en || "How to Read This Chart");
     gapSumEl.textContent = ar ? (gap.summary_ar || "") : (gap.summary_en || "");
+    if (microEl) {
+      const chips = [];
+      if (gap.price_5y_multiplier != null) {
+        const pct = gap.cum_5y_inflation_pct != null ? ` (+${Math.round(gap.cum_5y_inflation_pct)}%)` : "";
+        chips.push({
+          val: `${Number(gap.price_5y_multiplier).toFixed(1)}x${pct}`,
+          lbl: ar ? "فواتير اليوم مقارنة بـ ٥ سنوات" : "Everyday bills vs. 5 yrs ago",
+        });
+      }
+      if (gap.gdp_pc_cur_usd != null) {
+        const vsPeak = gap.gdp_pc_vs_peak_pct != null ? `${gap.gdp_pc_vs_peak_pct >= 0 ? "+" : ""}${Math.round(gap.gdp_pc_vs_peak_pct)}% ` : "";
+        chips.push({
+          val: `${vsPeak}($${Math.round(gap.gdp_pc_cur_usd).toLocaleString()})`,
+          lbl: gap.gdp_pc_peak_usd ? (ar ? `مقارنة بذروة ${gap.gdp_pc_peak_year || ""} ($${Math.round(gap.gdp_pc_peak_usd).toLocaleString()})` : `vs. ${gap.gdp_pc_peak_year || "peak"} ($${Math.round(gap.gdp_pc_peak_usd).toLocaleString()})`) : (ar ? "متوسط الدخل السنوي" : "Avg income per person"),
+        });
+      }
+      if (gap.youth_unemployment_pct != null) {
+        chips.push({
+          val: `${Number(gap.youth_unemployment_pct).toFixed(1)}%`,
+          lbl: ar ? "معدل بطالة الشباب" : "Youth unemployment rate",
+        });
+      }
+      if (chips.length) {
+        microEl.style.display = "grid";
+        microEl.innerHTML = chips.map((c) => `<div class="fact-chip"><span class="fact-val">${c.val}</span><span class="fact-lbl">${c.lbl}</span></div>`).join("");
+      } else {
+        microEl.style.display = "none";
+      }
+    }
 
     // Plain-Language Country Story & What To Do Card
     document.getElementById("an-story-badge").textContent = ar ? (grec.status_badge_ar || grec.status_badge_en || "") : (grec.status_badge_en || "Plain-language summary since 2000");
@@ -488,11 +587,14 @@ const AN = {
     const cpiLowSeries = [...rawYears.map(() => null), cfc ? Number(cfc.lower_90) : null, cfc2 ? Number(cfc2.lower_90) : null];
     const forecastDash = { borderDash: (ctx) => (ctx.p1DataIndex >= histCount ? [6, 4] : undefined) };
 
+    const N = ATLAS_CORE.CHART_NEON;
+    this.showGap = true;
+    this.showCone = true;
+    document.getElementById("an-btn-gap")?.classList.add("is-on");
+    document.getElementById("an-btn-cone")?.classList.add("is-on");
+
     if (this.chart) this.chart.destroy();
     const ctx = document.getElementById("an-area-chart").getContext("2d");
-    const grad = ctx.createLinearGradient(0, 0, 0, 260);
-    grad.addColorStop(0, "rgba(0, 149, 217, 0.28)");
-    grad.addColorStop(1, "rgba(0, 149, 217, 0.0)");
 
     this.chart = new Chart(ctx, {
       type: "line",
@@ -502,13 +604,14 @@ const AN = {
           {
             label: ar ? "معدل التضخم (%)" : "Inflation (%)",
             data: cpiSeries,
-            borderColor: "#0095D9",
-            backgroundColor: grad,
-            fill: { target: 1, above: "rgba(228, 99, 74, 0.16)", below: "rgba(0, 149, 217, 0.08)" },
+            borderColor: N.orange,
+            backgroundColor: N.orangeFill,
+            fill: { target: 1, above: "rgba(255, 122, 26, 0.18)", below: "rgba(56, 189, 248, 0.12)" },
             tension: 0.34,
-            borderWidth: 2.5,
-            pointRadius: (c) => (c.dataIndex >= histCount ? 5 : 3),
-            pointBackgroundColor: (c) => (c.dataIndex >= histCount ? "#FFFFFF" : "#0095D9"),
+            borderWidth: 2.8,
+            pointRadius: (c) => (c.dataIndex >= histCount ? 5 : 3.2),
+            pointBackgroundColor: (c) => (c.dataIndex >= histCount ? "#050608" : N.orange),
+            pointBorderColor: N.orange,
             pointBorderWidth: 2,
             segment: forecastDash,
             spanGaps: true,
@@ -516,11 +619,12 @@ const AN = {
           {
             label: ar ? "نمو الاقتصاد (%)" : "GDP Growth (%)",
             data: gdpSeries,
-            borderColor: "#0D1117",
+            borderColor: N.blue,
             tension: 0.34,
-            borderWidth: 2,
-            pointRadius: (c) => (c.dataIndex >= histCount ? 4.5 : 2.5),
-            pointBackgroundColor: (c) => (c.dataIndex >= histCount ? "#FFFFFF" : "#0D1117"),
+            borderWidth: 2.4,
+            pointRadius: (c) => (c.dataIndex >= histCount ? 4.5 : 2.8),
+            pointBackgroundColor: (c) => (c.dataIndex >= histCount ? "#050608" : N.blue),
+            pointBorderColor: N.blue,
             pointBorderWidth: 2,
             segment: forecastDash,
             spanGaps: true,
@@ -528,27 +632,37 @@ const AN = {
           {
             label: ar ? "أعلى نطاق متوقع للتضخم" : "Inflation High Bound (90%)",
             data: cpiHighSeries,
-            borderColor: "#C93B3B",
-            borderDash: [3, 3],
-            borderWidth: 1.5,
-            pointRadius: 5,
+            borderColor: N.amber,
+            borderDash: [4, 4],
+            borderWidth: 1.6,
+            pointRadius: 4.5,
+            pointBackgroundColor: N.amber,
             spanGaps: true,
           },
           {
             label: ar ? "أقل نطاق متوقع للتضخم" : "Inflation Low Bound (90%)",
             data: cpiLowSeries,
-            borderColor: "#138A63",
-            borderDash: [3, 3],
-            borderWidth: 1.5,
-            pointRadius: 5,
+            borderColor: N.green,
+            backgroundColor: "rgba(34, 255, 136, 0.08)",
+            fill: "-1",
+            borderDash: [4, 4],
+            borderWidth: 1.6,
+            pointRadius: 4.5,
+            pointBackgroundColor: N.green,
             spanGaps: true,
           },
         ],
       },
       options: {
         responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { rtl: ar, labels: { color: "#475569", usePointStyle: true, font: { family: ar ? "Cairo, sans-serif" : "Inter, sans-serif" } } } },
-        scales: { x: { grid: { display: false } }, y: { grid: { color: "rgba(15,20,25,0.06)" } } },
+        plugins: {
+          legend: { rtl: ar, labels: { color: N.legend, usePointStyle: true, font: { family: ar ? "Cairo, sans-serif" : "Inter, sans-serif", size: 12 } } },
+          tooltip: ATLAS_CORE.chartDarkTooltip(),
+        },
+        scales: {
+          x: ATLAS_CORE.chartDarkScale({ grid: { display: false } }),
+          y: ATLAS_CORE.chartDarkScale(),
+        },
       },
     });
 
@@ -602,28 +716,78 @@ const AN = {
         ${c.name} (${c.iso3}) · <span style="opacity:0.75;">${c.match_pct}%</span>
       </button>`).join("");
   },
-  async explainChart() {
-    const ar = ATLAS_CORE.lang === "ar";
-    const box = document.getElementById("an-chart-ai-box");
-    const head = document.getElementById("an-chart-ai-head");
-    const txt = document.getElementById("an-chart-ai-text");
-    const btn = document.getElementById("an-explain-chart-btn");
-    if (!box || !txt) return;
-    box.style.display = "block";
-    if (head) head.textContent = ar ? "أطلس الذكي · شرح مبسّط للرسم البياني" : "ATLAS AI · Plain-Language Chart Guide";
-    txt.textContent = ar ? "جاري قراءة أرقام الرسم وتبسيطها لك..." : "Reading this country's numbers and breaking down what the chart means...";
-    if (btn) btn.disabled = true;
-    try {
-      const r = await ATLAS_CORE.api(`/nowcast/explain-chart/${this.iso}`, {
-        method: "POST",
-        body: JSON.stringify({ lang: ar ? "ar" : "en" }),
-      });
-      txt.textContent = r.explanation || (ar ? "تعذر توليد الشرح حالياً." : "Unable to generate chart explanation right now.");
-    } catch (e) {
-      txt.textContent = ar ? "تعذر الاتصال بالمساعد الذكي حالياً، حاول مرة أخرى." : "Could not reach the AI guide right now. Please try again.";
-    } finally {
-      if (btn) btn.disabled = false;
+  toggleLayer(which) {
+    if (!this.chart) return;
+    if (which === "gap") {
+      this.showGap = !this.showGap;
+      document.getElementById("an-btn-gap")?.classList.toggle("is-on", this.showGap);
+      this.chart.data.datasets[0].fill = this.showGap
+        ? { target: 1, above: "rgba(255, 122, 26, 0.18)", below: "rgba(56, 189, 248, 0.12)" }
+        : false;
+    } else if (which === "cone") {
+      this.showCone = !this.showCone;
+      document.getElementById("an-btn-cone")?.classList.toggle("is-on", this.showCone);
+      this.chart.getDatasetMeta(2).hidden = !this.showCone;
+      this.chart.getDatasetMeta(3).hidden = !this.showCone;
     }
+    this.chart.update();
+  },
+  async explainChart() {
+    await ATLAS_CORE.explainAnyChart({
+      btnId: "an-explain-chart-btn",
+      boxId: "an-chart-ai-box",
+      title: "Economy Growth & Prices",
+      titleAr: "النمو الاقتصادي ومعدل التضخم",
+      endpoint: `/nowcast/explain-chart/${this.iso}`,
+    });
+  },
+  async explainSubChart(kind) {
+    const h = this.lastHist || {};
+    const cfg = {
+      unemp: {
+        btnId: "an-unemp-ai-btn",
+        boxId: "an-unemp-ai-box",
+        title: "Unemployment Rate",
+        titleAr: "معدل البطالة",
+        summaryData: () => {
+          const arr = (h.unemployment_history || []).slice(-6).map((x) => `${x.year}:${x.value}%`).join(", ");
+          return `Country=${this.iso}, Recent Unemployment=[${arr}], Youth Unemployment=${h.youth_unemployment_pct ?? "N/A"}%.`;
+        },
+      },
+      gdppc: {
+        btnId: "an-gdppc-ai-btn",
+        boxId: "an-gdppc-ai-box",
+        title: "Income Per Person (GDP Per Capita USD)",
+        titleAr: "متوسط دخل الفرد بالدولار",
+        summaryData: () => {
+          const arr = (h.gdp_pc_history || []).slice(-6).map((x) => `${x.year}:$${Math.round(x.value)}`).join(", ");
+          return `Country=${this.iso}, Recent GDP Per Capita USD=[${arr}].`;
+        },
+      },
+      debt: {
+        btnId: "an-debt-ai-btn",
+        boxId: "an-debt-ai-box",
+        title: "Public Debt & Import Reserves",
+        titleAr: "الدين العام واحتياطي الاستيراد",
+        summaryData: () => {
+          const d = (h.debt_gdp_history || []).slice(-5).map((x) => `${x.year}:${x.value}%`).join(", ");
+          const r = (h.reserves_history || []).slice(-5).map((x) => `${x.year}:${x.value}mo`).join(", ");
+          return `Country=${this.iso}, Public Debt % GDP=[${d}], Foreign Reserves Months=[${r}].`;
+        },
+      },
+      ca: {
+        btnId: "an-ca-ai-btn",
+        boxId: "an-ca-ai-box",
+        title: "Trade & Dollar Balance (Current Account % GDP)",
+        titleAr: "الحساب الجاري وميزان الدولار",
+        summaryData: () => {
+          const arr = (h.ca_gdp_history || []).slice(-6).map((x) => `${x.year}:${x.value}%`).join(", ");
+          return `Country=${this.iso}, Current Account % GDP=[${arr}].`;
+        },
+      },
+    }[kind];
+    if (!cfg) return;
+    await ATLAS_CORE.explainAnyChart({ ...cfg, countryIso3: this.iso });
   },
   async loadWhatIfBase() {
     const b = await ATLAS_CORE.api(`/what-if/baseline/${this.iso}`);
@@ -729,27 +893,33 @@ const AN = {
     unPill.textContent = latestUn ? `${latestUn.value}% (${latestUn.year})` : (ar ? "غير متاح" : "N/A");
     unPill.className = "pill " + ((latestUn && latestUn.value >= 10) ? "pill-red" : ((latestUn && latestUn.value >= 6.5) ? "pill-amber" : "pill-green"));
 
+    const N = ATLAS_CORE.CHART_NEON;
     if (this.unempChart) this.unempChart.destroy();
-    this.unempChart = new Chart(document.getElementById("an-unemp-chart").getContext("2d"), {
+    const uCtx = document.getElementById("an-unemp-chart").getContext("2d");
+    const uGrad = uCtx.createLinearGradient(0, 0, 0, 210);
+    uGrad.addColorStop(0, N.orangeFill);
+    uGrad.addColorStop(1, "rgba(0,0,0,0)");
+    this.unempChart = new Chart(uCtx, {
       type: "line",
       data: {
         labels: unemp.map((x) => (x.year > curYr ? `${x.year}*` : String(x.year))),
         datasets: [{
           label: ar ? "معدل البطالة (%)" : "Unemployment (%)",
           data: unemp.map((x) => x.value),
-          borderColor: "#D97706",
-          backgroundColor: "rgba(217, 119, 6, 0.14)",
+          borderColor: N.orange,
+          backgroundColor: uGrad,
           fill: true,
-          tension: 0.3,
-          borderWidth: 2.3,
-          pointRadius: 3,
+          tension: 0.32,
+          borderWidth: 2.5,
+          pointRadius: 3.2,
+          pointBackgroundColor: N.orange,
           segment: { borderDash: (ctx) => ((unemp[ctx.p1DataIndex]?.year || 0) > curYr ? [5, 4] : undefined) },
         }],
       },
       options: {
         responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: "rgba(15,20,25,0.06)" } } },
+        plugins: { legend: { display: false }, tooltip: ATLAS_CORE.chartDarkTooltip() },
+        scales: { x: ATLAS_CORE.chartDarkScale({ grid: { display: false } }), y: ATLAS_CORE.chartDarkScale({ beginAtZero: true }) },
       },
     });
 
@@ -764,26 +934,31 @@ const AN = {
     document.getElementById("an-gdppc-pill").textContent = latestPc ? `$${Math.round(latestPc.value).toLocaleString()} (${latestPc.year})` : "--";
 
     if (this.gdpPcChart) this.gdpPcChart.destroy();
-    this.gdpPcChart = new Chart(document.getElementById("an-gdppc-chart").getContext("2d"), {
+    const gCtx = document.getElementById("an-gdppc-chart").getContext("2d");
+    const gGrad = gCtx.createLinearGradient(0, 0, 0, 210);
+    gGrad.addColorStop(0, N.blueFill);
+    gGrad.addColorStop(1, "rgba(0,0,0,0)");
+    this.gdpPcChart = new Chart(gCtx, {
       type: "line",
       data: {
         labels: gdppc.map((x) => (x.year > curYr ? `${x.year}*` : String(x.year))),
         datasets: [{
           label: ar ? "متوسط الدخل (دولار)" : "GDP Per Capita (USD)",
           data: gdppc.map((x) => x.value),
-          borderColor: "#0369A1",
-          backgroundColor: "rgba(3, 105, 161, 0.14)",
+          borderColor: N.blue,
+          backgroundColor: gGrad,
           fill: true,
-          tension: 0.3,
-          borderWidth: 2.3,
-          pointRadius: 3,
+          tension: 0.32,
+          borderWidth: 2.5,
+          pointRadius: 3.2,
+          pointBackgroundColor: N.blue,
           segment: { borderDash: (ctx) => ((gdppc[ctx.p1DataIndex]?.year || 0) > curYr ? [5, 4] : undefined) },
         }],
       },
       options: {
         responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: { x: { grid: { display: false } }, y: { grid: { color: "rgba(15,20,25,0.06)" } } },
+        plugins: { legend: { display: false }, tooltip: ATLAS_CORE.chartDarkTooltip() },
+        scales: { x: ATLAS_CORE.chartDarkScale({ grid: { display: false } }), y: ATLAS_CORE.chartDarkScale() },
       },
     });
 
@@ -798,7 +973,7 @@ const AN = {
     document.getElementById("an-debt-sub").textContent = ar ? "عبء الدين الحكومي مقارنة بأشهر تغطية الواردات" : "Government gross debt alongside months of import cover";
     const dPill = document.getElementById("an-debt-pill");
     dPill.textContent = latestDebt ? `${latestDebt.value}% GDP` : "--";
-    dPill.className = "pill " + ((latestDebt && latestDebt.value >= 80) ? "pill-red" : ((latestDebt && latestDebt.value >= 60) ? "pill-amber" : "pill-green"));
+    dPill.className = "pill";
 
     if (this.debtResChart) this.debtResChart.destroy();
     this.debtResChart = new Chart(document.getElementById("an-debt-res-chart").getContext("2d"), {
@@ -809,33 +984,40 @@ const AN = {
           {
             label: ar ? "الدين العام (% ناتج)" : "Public Debt (% GDP)",
             data: drYears.map((y) => dMap[y] ?? null),
-            borderColor: "#B91C1C",
-            backgroundColor: "rgba(185, 28, 28, 0.08)",
+            borderColor: N.orange,
+            backgroundColor: "rgba(255, 122, 26, 0.14)",
             fill: true,
             yAxisID: "y",
-            tension: 0.3,
-            borderWidth: 2.2,
+            tension: 0.32,
+            borderWidth: 2.4,
+            pointRadius: 3,
+            pointBackgroundColor: N.orange,
             spanGaps: true,
           },
           {
             label: ar ? "احتياطي الاستيراد (أشهر)" : "Import Reserves (Months)",
             data: drYears.map((y) => rMap[y] ?? null),
-            borderColor: "#0F7A56",
-            borderDash: [4, 3],
+            borderColor: N.green,
+            borderDash: [5, 3],
             yAxisID: "y1",
-            tension: 0.3,
-            borderWidth: 2.2,
+            tension: 0.32,
+            borderWidth: 2.4,
+            pointRadius: 3,
+            pointBackgroundColor: N.green,
             spanGaps: true,
           },
         ],
       },
       options: {
         responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { rtl: ar, labels: { color: "#475569", usePointStyle: true, font: { size: 11 } } } },
+        plugins: {
+          legend: { rtl: ar, labels: { color: N.legend, usePointStyle: true, font: { size: 11 } } },
+          tooltip: ATLAS_CORE.chartDarkTooltip(),
+        },
         scales: {
-          x: { grid: { display: false } },
-          y: { position: "left", grid: { color: "rgba(15,20,25,0.06)" }, title: { display: true, text: "% GDP", font: { size: 10 } } },
-          y1: { position: "right", grid: { drawOnChartArea: false }, beginAtZero: true, title: { display: true, text: ar ? "أشهر" : "Months", font: { size: 10 } } },
+          x: ATLAS_CORE.chartDarkScale({ grid: { display: false } }),
+          y: ATLAS_CORE.chartDarkScale({ position: "left", title: { display: true, text: "% GDP", font: { size: 10 } } }),
+          y1: ATLAS_CORE.chartDarkScale({ position: "right", grid: { drawOnChartArea: false }, beginAtZero: true, title: { display: true, text: ar ? "أشهر" : "Months", font: { size: 10 } } }),
         },
       },
     });
@@ -844,10 +1026,10 @@ const AN = {
     const ca = (hist.ca_gdp_history || []).slice(-16);
     const latestCa = ca.find((x) => x.year === curYr) || (ca.length ? ca[ca.length - 1] : null);
     document.getElementById("an-ca-title").textContent = ar ? "ميزان التجارة والدولار (الحساب الجاري ٪)" : "Trade & Dollar Balance (Current Account % GDP)";
-    document.getElementById("an-ca-sub").textContent = ar ? "الأخضر = فائض دولاري · المرجاني = عجز دولاري" : "Green bars = dollar surplus · Coral bars = dollar deficit";
+    document.getElementById("an-ca-sub").textContent = ar ? "الأخضر المضيء = فائض دولاري · البرتقالي = عجز دولاري" : "Neon green bars = dollar surplus · Neon orange bars = dollar deficit";
     const caPill = document.getElementById("an-ca-pill");
     caPill.textContent = latestCa ? `${latestCa.value >= 0 ? "+" : ""}${latestCa.value}% (${latestCa.year})` : "--";
-    caPill.className = "pill " + ((latestCa && latestCa.value < -3.5) ? "pill-red" : ((latestCa && latestCa.value < 0) ? "pill-amber" : "pill-green"));
+    caPill.className = "pill";
 
     if (this.caChart) this.caChart.destroy();
     this.caChart = new Chart(document.getElementById("an-ca-chart").getContext("2d"), {
@@ -857,15 +1039,17 @@ const AN = {
         datasets: [{
           label: ar ? "الحساب الجاري (%)" : "Current Account (% GDP)",
           data: ca.map((x) => x.value),
-          backgroundColor: ca.map((x) => (x.value >= 0 ? "#10B981" : "#E4634A")),
-          borderRadius: 5,
+          backgroundColor: ca.map((x) => (x.value >= 0 ? N.green : N.orange)),
+          borderColor: ca.map((x) => (x.value >= 0 ? N.green : N.orange)),
+          borderWidth: 1,
+          borderRadius: 6,
           maxBarThickness: 24,
         }],
       },
       options: {
         responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: { x: { grid: { display: false } }, y: { grid: { color: "rgba(15,20,25,0.06)" } } },
+        plugins: { legend: { display: false }, tooltip: ATLAS_CORE.chartDarkTooltip() },
+        scales: { x: ATLAS_CORE.chartDarkScale({ grid: { display: false } }), y: ATLAS_CORE.chartDarkScale() },
       },
     });
   },

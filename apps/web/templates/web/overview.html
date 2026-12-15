@@ -105,44 +105,85 @@
     </article>
   </section>
 
-  <!-- Main Inflation Trend Chart + Savings Split Side-by-Side -->
+  <!-- Main Inflation Trend Chart + Savings Split Side-by-Side (Obsidian Starlight + Neon Series + Ask AI) -->
   <div class="ov-main-grid">
-    <div class="studio-card">
-      <div class="studio-card-head">
+    <section class="atlas-chart-shell">
+      <div class="chart-header">
         <div>
-          <h3 class="studio-card-title" id="ov-chart-title">How Prices Changed Through 2026 &amp; 2027–2028 Forecast</h3>
-          <div class="muted" id="ov-chart-sub">Official inflation history through today plus our 2027 and 2028 predicted pace</div>
+          <span class="chart-kicker">Inflation Trajectory &amp; ML Forecast</span>
+          <h3 class="chart-title studio-card-title" id="ov-chart-title" style="margin:0 0 4px;">How Prices Changed Through 2026 &amp; 2027–2028 Forecast</h3>
+          <div class="chart-sub" id="ov-chart-sub">Official inflation history through today plus our 2027 and 2028 predicted pace</div>
         </div>
-        <a href="/analytics/" class="btn-glass btn-sm">Full Analytics</a>
+        <div class="chart-actions">
+          <a href="/analytics/" class="btn-glass btn-sm">Full Analytics</a>
+        </div>
       </div>
       <div style="height:270px;"><canvas id="ov-bar-chart"></canvas></div>
-      <div id="ov-gap-strip" style="margin-top:14px;padding:12px 14px;border-radius:12px;background:#FFFBEB;border:1px solid #FDE68A;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-        <div style="flex:1;min-width:210px;">
-          <div id="ov-gap-title" style="font-size:0.74rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#92400E;margin-bottom:3px;">Reading This Chart</div>
-          <p id="ov-gap-summary" style="margin:0;font-size:0.81rem;line-height:1.52;color:#451A03;"></p>
-        </div>
-        <button type="button" class="btn-glass btn-sm" id="ov-explain-chart-btn" onclick="OV.explainChart()" style="flex-shrink:0;white-space:nowrap;">Ask AI: What does this chart mean?</button>
-      </div>
-      <div id="ov-chart-ai-box" style="display:none;margin-top:10px;padding:12px 14px;border-radius:12px;background:#F8FAFC;border:1px solid #CBD5E1;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-          <span id="ov-chart-ai-head" style="font-size:0.72rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#0369A1;">ATLAS AI · Plain-Language Chart Guide</span>
-          <button type="button" onclick="document.getElementById('ov-chart-ai-box').style.display='none'" style="background:none;border:none;color:#64748B;font-size:1.05rem;cursor:pointer;line-height:1;padding:0 4px;" aria-label="Close explanation">&times;</button>
-        </div>
-        <p id="ov-chart-ai-text" style="margin:0;font-size:0.83rem;line-height:1.6;color:#0F172A;"></p>
-      </div>
-    </div>
-
-    <div class="studio-card">
-      <div class="studio-card-head">
+      <div class="insight-panel" id="ov-gap-strip">
         <div>
-          <h3 class="studio-card-title">Suggested Savings Split</h3>
-          <div class="muted">Balanced safety plan (1-month pantry limit)</div>
+          <div class="insight-kicker" id="ov-gap-title">Reading This Chart</div>
+          <p class="insight-copy" id="ov-gap-summary"></p>
         </div>
-        <a href="/market/" class="btn-glass btn-sm">Customize</a>
+        <span class="ai-btn-wrapper" data-no-i18n="1">
+          <button type="button" class="ai-btn ai-btn-sm" id="ov-explain-chart-btn" onclick="OV.explainChart()"
+            data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل" data-no-i18n="1">
+            <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path>
+            </svg>
+            <span class="txt-wrapper">
+              <span class="txt-sizer">Thinking</span>
+              <span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span>
+              <span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span>
+            </span>
+          </button>
+        </span>
+      </div>
+      <div class="chart-ai-box" id="ov-chart-ai-box">
+        <div class="chart-ai-head">
+          <span class="chart-ai-label" id="ov-chart-ai-head">ATLAS AI · Plain-Language Chart Guide</span>
+          <button type="button" class="chart-ai-close" onclick="document.getElementById('ov-chart-ai-box').style.display='none'" aria-label="Close explanation">&times;</button>
+        </div>
+        <p class="chart-ai-text" id="ov-chart-ai-text"></p>
+      </div>
+    </section>
+
+    <section class="atlas-chart-shell">
+      <div class="chart-header">
+        <div>
+          <span class="chart-kicker">Household Wealth Guard</span>
+          <h3 class="chart-title studio-card-title" style="margin:0 0 4px;">Suggested Savings Split</h3>
+          <div class="chart-sub">Balanced safety plan (1-month pantry limit)</div>
+        </div>
+        <div class="chart-actions">
+          <a href="/market/" class="btn-glass btn-sm">Customize</a>
+        </div>
       </div>
       <div style="height:190px;display:flex;justify-content:center;"><canvas id="ov-donut-chart"></canvas></div>
-      <div id="ov-donut-legend" style="margin-top:12px;display:flex;flex-direction:column;gap:8px;font-size:0.84rem;"></div>
-    </div>
+      <div id="ov-donut-legend" style="margin-top:14px;display:flex;flex-direction:column;gap:9px;font-size:0.84rem;"></div>
+      <div class="chart-foot-bar">
+        <span class="muted">Anti-Panic Guard active (max 1-month staples)</span>
+        <span class="ai-btn-wrapper" data-no-i18n="1">
+          <button type="button" class="ai-btn ai-btn-sm" id="ov-donut-ai-btn" onclick="OV.explainDonut()"
+            data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل" data-no-i18n="1">
+            <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path>
+            </svg>
+            <span class="txt-wrapper">
+              <span class="txt-sizer">Thinking</span>
+              <span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span>
+              <span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span>
+            </span>
+          </button>
+        </span>
+      </div>
+      <div class="chart-ai-box" id="ov-donut-ai-box">
+        <div class="chart-ai-head">
+          <span class="chart-ai-label">ATLAS AI · Savings Split Guide</span>
+          <button type="button" class="chart-ai-close" onclick="document.getElementById('ov-donut-ai-box').style.display='none'" aria-label="Close explanation">&times;</button>
+        </div>
+        <p class="chart-ai-text"></p>
+      </div>
+    </section>
   </div>
 
   <div class="nfr-footer">
@@ -265,6 +306,7 @@ const OV = {
       predCpi2,
     ];
     const histLen = cpiHist.length;
+    const N = ATLAS_CORE.CHART_NEON;
     if (this.barChart) this.barChart.destroy();
     this.barChart = new Chart(document.getElementById("ov-bar-chart"), {
       type: "bar",
@@ -274,47 +316,47 @@ const OV = {
           label: ar ? "معدل التضخم (%)" : "Inflation Rate (%)",
           data: vals,
           backgroundColor: vals.map((_, i) => {
-            if (i === histLen) return "#E4634A";
-            if (i === histLen + 1) return "#F29A7E";
-            if (i === histLen - 1 && cpiHist[i]?.year === curYr) return "#1B6B85";
-            return "#2D5A68";
+            if (i === histLen) return N.orange;
+            if (i === histLen + 1) return N.amber;
+            if (i === histLen - 1 && cpiHist[i]?.year === curYr) return N.green;
+            return N.blue;
           }),
+          borderColor: vals.map((_, i) => {
+            if (i === histLen) return N.orange;
+            if (i === histLen + 1) return N.amber;
+            if (i === histLen - 1 && cpiHist[i]?.year === curYr) return N.green;
+            return N.blue;
+          }),
+          borderWidth: 1,
           borderRadius: 7,
           maxBarThickness: 32,
         }],
       },
       options: {
         responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
+        plugins: { legend: { display: false }, tooltip: ATLAS_CORE.chartDarkTooltip() },
         scales: {
-          x: { grid: { display: false }, ticks: { color: "#64748B" } },
-          y: { grid: { color: "rgba(15,20,25,0.06)" }, ticks: { color: "#64748B" } },
+          x: ATLAS_CORE.chartDarkScale({ grid: { display: false } }),
+          y: ATLAS_CORE.chartDarkScale(),
         },
       },
     });
 
-    // Accurate Plain-Language Reading specifically for THIS Inflation Bar Chart (GDP-vs-Inflation line gap lives in Full Analytics!)
+    // Accurate Plain-Language Reading specifically for THIS Inflation Bar Chart (Obsidian Insight Panel)
     const ovStrip = document.getElementById("ov-gap-strip");
     const ovTitle = document.getElementById("ov-gap-title");
     const ovSum = document.getElementById("ov-gap-summary");
-    const ovBtn = document.getElementById("ov-explain-chart-btn");
     if (ovStrip && ovTitle && ovSum) {
-      const highInfl = (curCpi || 0) >= 10;
-      ovStrip.style.background = highInfl ? "#FFFBEB" : "#F8FAFC";
-      ovStrip.style.borderColor = highInfl ? "#FDE68A" : "#E2E8F0";
-      ovTitle.style.color = highInfl ? "#92400E" : "#334155";
-      ovSum.style.color = highInfl ? "#451A03" : "#334155";
       ovTitle.textContent = ar ? "كيف تقرأ أعمدة التضخم في هذا الرسم؟" : "How to Read This Price Inflation Bar Chart";
       const curStr = curCpi != null ? `${Number(curCpi).toFixed(1)}%` : "--";
       const p1Str = predCpi != null ? `${Number(predCpi).toFixed(1)}%` : "--";
       const p2Str = predCpi2 != null ? `${Number(predCpi2).toFixed(1)}%` : "--";
       ovSum.innerHTML = ar
-        ? `الأعمدة الزرقاء الداكنة تعرض التضخم السنوي الرسمي حتى ${curYr} (${curStr})، والأعمدة المرجانية تعرض توقعات أطلس لعامي ${fcY1} (${p1Str}) و${fcY2} (${p2Str}). حتى عندما تتباطأ الأعمدة، تظل الأسعار أعلى من السنوات السابقة. <a href="/analytics/?country=${iso}" style="text-decoration:underline;font-weight:700;color:inherit;">افتح التحليلات الكاملة</a> لمشاهدة فجوة النمو والأسعار والبطالة والدين والاحتياطي.`
-        : `Dark teal bars show official annual price inflation through ${curYr} (${curStr}); coral bars show ATLAS forecasts for ${fcY1} (${p1Str}) and ${fcY2} (${p2Str}). Even when bars ease down, everyday prices stay higher than earlier years. <a href="/analytics/?country=${iso}" style="text-decoration:underline;font-weight:700;color:inherit;">Open Full Analytics</a> for the GDP vs. Inflation gap, unemployment, income per person, debt, and reserves charts.`;
-      if (ovBtn) ovBtn.textContent = ar ? "اسأل الذكاء الاصطناعي: ما معنى هذا الرسم؟" : "Ask AI: What does this chart mean?";
+        ? `الأعمدة الزرقاء المضيئة تعرض التضخم السنوي الرسمي، والعمود الأخضر يبرز عام ${curYr} (${curStr})، والأعمدة البرتقالية تعرض توقعات أطلس لعامي ${fcY1} (${p1Str}) و${fcY2} (${p2Str}). حتى عندما تتباطأ الأعمدة، تظل الأسعار أعلى من السنوات السابقة. <a href="/analytics/?country=${iso}" style="text-decoration:underline;font-weight:700;color:#38BDF8;">افتح التحليلات الكاملة</a>.`
+        : `Neon blue bars track official annual inflation, neon green highlights ${curYr} (${curStr}), and neon orange bars show ATLAS forecasts for ${fcY1} (${p1Str}) and ${fcY2} (${p2Str}). Even when bars ease down, everyday prices stay elevated. <a href="/analytics/?country=${iso}" style="text-decoration:underline;font-weight:700;color:#38BDF8;">Open Full Analytics</a> for GDP gap, unemployment, debt, and reserves.`;
     }
 
-    // Clean Savings Split Donut Chart
+    // Neon Savings Split Donut Chart on Obsidian Stage
     if (this.donutChart) this.donutChart.destroy();
     this.donutChart = new Chart(document.getElementById("ov-donut-chart"), {
       type: "doughnut",
@@ -324,42 +366,45 @@ const OV = {
           : ["Emergency Cash", "Gold Savings", "Pantry Buffer (Max 1m)"],
         datasets: [{
           data: [wealth.liquid_currency_buffer_amount, wealth.gold_amount, wealth.bulk_buying_buffer_amount],
-          backgroundColor: ["#214A59", "#E4634A", "#6BA8B8"],
-          borderWidth: 0,
+          backgroundColor: [N.blue, N.orange, N.green],
+          borderColor: "#06080c",
+          borderWidth: 2,
           cutout: "66%",
         }],
       },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: ATLAS_CORE.chartDarkTooltip() },
+      },
     });
     document.getElementById("ov-donut-legend").innerHTML = `
-      <div style="display:flex;justify-content:space-between;"><span>${ar ? "سيولة طوارئ" : "Emergency Cash"}</span><strong>50% · ${Math.round(wealth.liquid_currency_buffer_amount).toLocaleString()} ${curLbl}</strong></div>
-      <div style="display:flex;justify-content:space-between;"><span>${ar ? "مدخرات ذهب" : "Gold Savings"}</span><strong>25% · ${Math.round(wealth.gold_amount).toLocaleString()} ${curLbl}</strong></div>
-      <div style="display:flex;justify-content:space-between;"><span>${ar ? "مخزون سلع (حد شهر)" : "Pantry Buffer (Max 1m)"}</span><strong>25% · ${Math.round(wealth.bulk_buying_buffer_amount).toLocaleString()} ${curLbl}</strong></div>`;
+      <div style="display:flex;justify-content:space-between;align-items:center;"><span><span class="ov-legend-dot" style="background:${N.blue};box-shadow:0 0 8px ${N.blue};"></span>${ar ? "سيولة طوارئ" : "Emergency Cash"}</span><strong>50% · ${Math.round(wealth.liquid_currency_buffer_amount).toLocaleString()} ${curLbl}</strong></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;"><span><span class="ov-legend-dot" style="background:${N.orange};box-shadow:0 0 8px ${N.orange};"></span>${ar ? "مدخرات ذهب" : "Gold Savings"}</span><strong>25% · ${Math.round(wealth.gold_amount).toLocaleString()} ${curLbl}</strong></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;"><span><span class="ov-legend-dot" style="background:${N.green};box-shadow:0 0 8px ${N.green};"></span>${ar ? "مخزون سلع (حد شهر)" : "Pantry Buffer (Max 1m)"}</span><strong>25% · ${Math.round(wealth.bulk_buying_buffer_amount).toLocaleString()} ${curLbl}</strong></div>`;
     if (ar && window.ATLAS_I18N_ENGINE) window.ATLAS_I18N_ENGINE.translateDOM("ar");
   },
   async explainChart() {
     if (!this.cache) return;
-    const ar = ATLAS_CORE.lang === "ar";
-    const box = document.getElementById("ov-chart-ai-box");
-    const head = document.getElementById("ov-chart-ai-head");
-    const txt = document.getElementById("ov-chart-ai-text");
-    const btn = document.getElementById("ov-explain-chart-btn");
-    if (!box || !txt) return;
-    box.style.display = "block";
-    if (head) head.textContent = ar ? "أطلس الذكي · شرح مبسّط للرسم البياني" : "ATLAS AI · Plain-Language Chart Guide";
-    txt.textContent = ar ? "جاري قراءة الأرقام وتبسيطها لك..." : "Reading your country's numbers and explaining what this chart means...";
-    if (btn) btn.disabled = true;
-    try {
-      const r = await ATLAS_CORE.api(`/nowcast/explain-chart/${this.cache.iso}`, {
-        method: "POST",
-        body: JSON.stringify({ lang: ar ? "ar" : "en" }),
-      });
-      txt.textContent = r.explanation || (ar ? "تعذر توليد الشرح حالياً." : "Unable to generate chart explanation right now.");
-    } catch (e) {
-      txt.textContent = ar ? "تعذر الاتصال بالمساعد الذكي حالياً." : "Could not reach the AI guide right now.";
-    } finally {
-      if (btn) btn.disabled = false;
-    }
+    await ATLAS_CORE.explainAnyChart({
+      btnId: "ov-explain-chart-btn",
+      boxId: "ov-chart-ai-box",
+      title: "Price Inflation & Forecast",
+      titleAr: "تطور التضخم وتوقعات الأسعار",
+      endpoint: `/nowcast/explain-chart/${this.cache.iso}`,
+    });
+  },
+  async explainDonut() {
+    if (!this.cache) return;
+    const { wealth, live, iso, cur } = this.cache;
+    await ATLAS_CORE.explainAnyChart({
+      btnId: "ov-donut-ai-btn",
+      boxId: "ov-donut-ai-box",
+      title: "Suggested Savings Split",
+      titleAr: "توزيع المدخرات المقترح",
+      countryIso3: iso,
+      summaryData: `Emergency Cash 50% (${Math.round(wealth.liquid_currency_buffer_amount)} ${cur}), Gold Savings 25% (${Math.round(wealth.gold_amount)} ${cur}, 21K gold ${live.gold_21k_gram} ${cur}/g), 1-Month Pantry Buffer 25% (${Math.round(wealth.bulk_buying_buffer_amount)} ${cur}), ${live.fx_pair}=${live.fx_rate}.`,
+    });
   },
 };
 document.addEventListener("DOMContentLoaded", () => OV.init());
