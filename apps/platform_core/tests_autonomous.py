@@ -1628,6 +1628,14 @@ class AutonomousPlatformCoreTests(TestCase):
             self.assertTrue(cli_res.get("retried_after_skip"))
             self.assertIn("<button>Healed</button>", sample.read_text(encoding="utf-8"))
 
+        # 5. Hard Gate 4 workflow guard: upstream push + regex 0-comment handling + seen_inline_ids deduplication
+        wf_txt = (base / ".github" / "workflows" / "autonomous-engineer.yml").read_text(encoding="utf-8")
+        self.assertIn('git push -u origin "$BRANCH"', wf_txt)
+        self.assertIn('["git", "push", "origin", "HEAD"]', wf_txt)
+        self.assertIn("seen_inline_ids", wf_txt)
+        self.assertIn(r"actionable comments posted:\s*0\b", wf_txt)
+        self.assertNotIn('"actionable comments posted" in body_l', wf_txt)
+
 
 
 
