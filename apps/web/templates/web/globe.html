@@ -161,7 +161,7 @@
       <button class="btn-glass-on-dark btn-sm" onclick="G_PAGE.globe && G_PAGE.globe.setSkin('marble')">Blue Marble</button>
       <button class="btn-glass-on-dark btn-sm" onclick="G_PAGE.globe && G_PAGE.globe.setSkin('dark')">Obsidian</button>
       <span class="neon-glass-btn neon-blue neon-sm" id="wrap-toggle-drawer">
-        <button type="button" id="btn-toggle-drawer" onclick="G_PAGE.toggleDrawer()">Hide Stats</button>
+        <button type="button" id="btn-toggle-drawer" onclick="G_PAGE.toggleDrawer()">{{ _('Hide Stats') }}</button>
       </span>
     </div>
   </div>
@@ -178,7 +178,7 @@
       </div>
       <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
         <span id="gd-badge" class="pill pill-red">--%</span>
-        <button type="button" class="btn-glass-on-dark drawer-close-btn" id="btn-close-drawer" onclick="G_PAGE.toggleDrawer(false)" title="Close Country Stats" aria-label="Close Country Stats">×</button>
+        <button type="button" class="btn-glass-on-dark drawer-close-btn" id="btn-close-drawer" onclick="G_PAGE.toggleDrawer(false)" title="{{ _('Close Country Stats') }}" aria-label="{{ _('Close Country Stats') }}">×</button>
       </div>
     </div>
 
