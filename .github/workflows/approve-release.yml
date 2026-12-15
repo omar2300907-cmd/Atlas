@@ -1,16 +1,21 @@
-name: ATLAS 1-Click Autonomous Release Approve & Deploy
+name: ATLAS 1-Click Autonomous Release Approve or Cancel
 
 on:
   repository_dispatch:
     types:
       - atlas-approve-release
+      - atlas-cancel-release
   workflow_dispatch:
     inputs:
+      action:
+        description: "Decision: approve (merge & deploy) or cancel (close PR & delete branch)"
+        required: false
+        default: "approve"
       release_id:
-        description: "AutonomousRelease ID (e.g. REL-0013)"
+        description: "AutonomousRelease ID (e.g. REL-0016)"
         required: true
       pr_number:
-        description: "GitHub Pull Request number to squash-merge & deploy"
+        description: "GitHub Pull Request number"
         required: true
 
 permissions:
@@ -34,7 +39,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Validate release_id and PR number
+      - name: Validate decision, release_id and PR number
         id: meta
         run: |
           python3 - <<'PY'
@@ -42,8 +47,10 @@ jobs:
 
           ev_path = os.environ.get("GITHUB_EVENT_PATH", "")
           event = json.loads(open(ev_path, encoding="utf-8").read()) if ev_path and os.path.exists(ev_path) else {}
+          ev_action = str(event.get("action") or "").strip().lower()
           payload = event.get("client_payload") or event.get("inputs") or {}
 
+          decision = "cancel" if (ev_action == "atlas-cancel-release" or str(payload.get("action") or "").strip().lower() == "cancel") else "approve"
           rid = str(payload.get("release_id") or "").strip()
           pr_raw = str(payload.get("pr_number") or "").strip()
           if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", rid):
@@ -52,12 +59,29 @@ jobs:
               raise SystemExit(f"Invalid pr_number: {pr_raw!r}")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"decision={decision}\n")
               out.write(f"release_id={rid}\n")
               out.write(f"pr_number={pr_raw}\n")
           PY
 
+      - name: Cancel & Close Rejected Pull Request
+        if: ${{ steps.meta.outputs.decision == 'cancel' }}
+        env:
+          PR_NUM: ${{ steps.meta.outputs.pr_number }}
+          RELEASE_ID: ${{ steps.meta.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          STATE=$(gh pr view "$PR_NUM" --json state -q .state)
+          if [ "$STATE" = "OPEN" ]; then
+            gh pr close "$PR_NUM" --delete-branch --comment "Cancelled by ATLAS Administrator via Admin Control Panel (${RELEASE_ID})."
+            echo "[OK] Closed PR #$PR_NUM and deleted its branch."
+          else
+            echo "[info] PR #$PR_NUM is already in state $STATE."
+          fi
+
       - name: Squash-Merge Approved Pull Request
         id: merge
+        if: ${{ steps.meta.outputs.decision == 'approve' }}
         env:
           PR_NUM: ${{ steps.meta.outputs.pr_number }}
         run: |
@@ -75,7 +99,7 @@ jobs:
           echo "merged=true" >> "$GITHUB_OUTPUT"
 
       - name: Deploy Approved Release to Azure VM
-        if: ${{ steps.merge.outputs.merged == 'true' && vars.ENABLE_AZURE_AUTODEPLOY == 'true' }}
+        if: ${{ steps.meta.outputs.decision == 'approve' && steps.merge.outputs.merged == 'true' && vars.ENABLE_AZURE_AUTODEPLOY == 'true' }}
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.AZURE_VM_HOST }}
@@ -86,7 +110,7 @@ jobs:
 
       - name: Post-Deploy Live Smoke Check
         id: live_smoke
-        if: ${{ steps.merge.outputs.merged == 'true' && vars.ENABLE_AZURE_AUTODEPLOY == 'true' }}
+        if: ${{ steps.meta.outputs.decision == 'approve' && steps.merge.outputs.merged == 'true' && vars.ENABLE_AZURE_AUTODEPLOY == 'true' }}
         env:
           LIVE_URL: ${{ vars.ATLAS_LIVE_URL || 'https://atlasecon.tech' }}
         run: |
@@ -94,7 +118,7 @@ jobs:
           python3 scripts/smoke_check_live.py --url "$LIVE_URL"
 
       - name: Send HMAC Deployed Callback to ATLAS Control Plane
-        if: always()
+        if: ${{ always() && steps.meta.outputs.decision == 'approve' }}
         env:
           RELEASE_ID: ${{ steps.meta.outputs.release_id }}
           PR_NUM: ${{ steps.meta.outputs.pr_number }}

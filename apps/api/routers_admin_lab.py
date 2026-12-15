@@ -1662,6 +1662,7 @@ def _serialize_release(r: AutonomousRelease) -> Dict[str, Any]:
         "feature_flag_enabled": FeatureFlag.is_active(r.feature_flag_key, default=True) if r.feature_flag_key else None,
         "status": r.status,
         "can_approve": bool(r.pr_number and r.status in ("needs_review", "reviewing")),
+        "can_cancel": bool(r.pr_number and r.status in ("needs_review", "reviewing")),
         "can_revert": r.status in ("deployed", "reviewing", "building", "queued"),
         "deployed_at": r.deployed_at.isoformat() if r.deployed_at else None,
         "reverted_at": r.reverted_at.isoformat() if r.reverted_at else None,
@@ -1678,23 +1679,29 @@ def admin_list_releases(request):
     require_roles(request, ["admin"])
     from src.agents.release_manager import get_relevant_agent_learnings
 
-    active_q = Q(status__in=["deployed", "reviewing", "building", "queued"]) | Q(status="needs_review", pr_number__isnull=False)
+    pending_q = Q(status="needs_review", pr_number__isnull=False)
+    active_q = Q(status__in=["deployed", "reviewing", "building", "queued"])
+    pending_approvals = list(
+        AutonomousRelease.objects.filter(pending_q)
+        .select_related("source_bug", "reverted_by")[:40]
+    )
     active = list(
         AutonomousRelease.objects.filter(active_q)
         .select_related("source_bug", "reverted_by")[:40]
     )
     history = list(
-        AutonomousRelease.objects.exclude(active_q)
+        AutonomousRelease.objects.exclude(active_q | pending_q)
         .select_related("source_bug", "reverted_by")[:40]
     )
     return {
         "counts": {
             "active": AutonomousRelease.objects.filter(active_q).count(),
-            "pending_approval": AutonomousRelease.objects.filter(status="needs_review", pr_number__isnull=False).count(),
+            "pending_approval": AutonomousRelease.objects.filter(pending_q).count(),
             "deployed": AutonomousRelease.objects.filter(status="deployed").count(),
             "reverted": AutonomousRelease.objects.filter(status__in=["reverted", "auto_reverted"]).count(),
             "learnings_total": AgentLearningMemory.objects.filter(is_active=True).count(),
         },
+        "pending_approvals": [_serialize_release(r) for r in pending_approvals],
         "active": [_serialize_release(r) for r in active],
         "history": [_serialize_release(r) for r in history],
         "learnings": get_relevant_agent_learnings(limit=12),
@@ -1715,6 +1722,22 @@ def admin_approve_release(request, release_id: str):
     except ValueError as exc:
         raise HttpError(400, str(exc))
     return {"ok": True, "release_id": rel.release_id, "status": rel.status, "approve_result": msg}
+
+
+@lab_admin_router.post("/admin/releases/{release_id}/cancel")
+def admin_cancel_release(request, release_id: str):
+    """Admin 1-click No / Cancel to close & discard a pending AutonomousRelease Pull Request."""
+    require_feature("FR-26")
+    user, _ = require_roles(request, ["admin"])
+    rel = AutonomousRelease.objects.filter(release_id__iexact=(release_id or "").strip()).select_related("source_bug").first()
+    if not rel:
+        raise HttpError(404, f"Autonomous release '{release_id}' not found.")
+    from src.agents.release_manager import cancel_autonomous_release
+    try:
+        msg = cancel_autonomous_release(rel, admin_user=user)
+    except ValueError as exc:
+        raise HttpError(400, str(exc))
+    return {"ok": True, "release_id": rel.release_id, "status": rel.status, "cancel_result": msg}
 
 
 @lab_admin_router.post("/admin/releases/{release_id}/revert")

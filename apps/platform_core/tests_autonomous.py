@@ -1430,12 +1430,14 @@ class AutonomousPlatformCoreTests(TestCase):
         cit_hdr = self._auth_headers("citizen")
         adm_hdr = self._auth_headers("admin")
 
-        # Pending-approval PR appears in active list with can_approve=True
+        # Pending-approval PR appears in dedicated pending_approvals list (NOT cluttering active) with Approve & Cancel
         r_list = c.get("/api/admin/releases", **adm_hdr)
         self.assertEqual(r_list.status_code, 200)
-        matching = [x for x in r_list.json()["active"] if x["release_id"] == rel.release_id]
+        matching = [x for x in r_list.json()["pending_approvals"] if x["release_id"] == rel.release_id]
         self.assertEqual(len(matching), 1)
         self.assertTrue(matching[0]["can_approve"])
+        self.assertTrue(matching[0]["can_cancel"])
+        self.assertFalse(any(x["release_id"] == rel.release_id for x in r_list.json()["active"]))
 
         # Citizen blocked (403); Admin 1-click approve dispatches atlas-approve-release once
         self.assertEqual(c.post(f"/api/admin/releases/{rel.release_id}/approve", **cit_hdr).status_code, 403)
@@ -1450,6 +1452,25 @@ class AutonomousPlatformCoreTests(TestCase):
         # Duplicate click while building rejected (400)
         self.assertEqual(c.post(f"/api/admin/releases/{rel.release_id}/approve", **adm_hdr).status_code, 400)
 
+        # Admin 1-click No / Cancel closes PR cleanly via atlas-cancel-release & stores AgentLearningMemory
+        rel2 = AutonomousRelease.objects.create(
+            release_id=AutonomousRelease.generate_next_id(),
+            category="bug_fix",
+            title="Auto-Fix PR #3 cancel test",
+            pr_number=3,
+            pr_url="https://github.com/omar2300907-cmd/Atlas/pull/3",
+            status="needs_review",
+        )
+        self.assertEqual(c.post(f"/api/admin/releases/{rel2.release_id}/cancel", **cit_hdr).status_code, 403)
+        with patch("src.agents.release_manager.dispatch_github_workflow", return_value=True) as mock_cancel:
+            r_can = c.post(f"/api/admin/releases/{rel2.release_id}/cancel", **adm_hdr)
+            self.assertEqual(r_can.status_code, 200)
+            self.assertEqual(r_can.json()["status"], "reverted")
+            mock_cancel.assert_called_once()
+            self.assertEqual(mock_cancel.call_args[0][0], "atlas-cancel-release")
+            self.assertEqual(mock_cancel.call_args[0][1]["pr_number"], 3)
+        self.assertEqual(c.post(f"/api/admin/releases/{rel2.release_id}/cancel", **adm_hdr).status_code, 400)
+
         # Admin User Delete: citizen 403, self-delete 400, normal user 200
         admin_u = User.objects.get(username="admin_demo")
         victim = User.objects.create_user(username="temp_delete_user", email="del@example.com", password="Password123!")
@@ -1461,7 +1482,7 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertFalse(User.objects.filter(id=victim.id).exists())
 
         adm_html = (base / "apps" / "web" / "templates" / "web" / "admin_panel.html").read_text(encoding="utf-8")
-        for tok in ("Approve & Deploy Update", "ADM.approveRelease", "adm-user-search", "ADM.deleteUser"):
+        for tok in ("adm-approvals-card", "adm-approvals-list", "renderPendingApprovals()", "ADM.approveRelease", "ADM.cancelRelease", "No / Cancel", "adm-user-search", "ADM.deleteUser"):
             self.assertIn(tok, adm_html)
         self.assertIsNone(re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]").search(adm_html))
 

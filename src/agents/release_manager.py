@@ -430,3 +430,79 @@ def approve_autonomous_release(release: AutonomousRelease, admin_user=None) -> s
 
     release.status = "building"
     return msg
+
+
+def cancel_autonomous_release(release: AutonomousRelease, admin_user=None) -> str:
+    """
+    Idempotent, concurrency-safe 1-click Admin No / Cancel for a pending AutonomousRelease PR:
+      - Acquires an atomic row lock so double-clicks never dispatch duplicate PR closures
+      - Marks the release cancelled/reverted cleanly without adding any commit to main
+      - Dispatches `atlas-cancel-release` GitHub Actions event to close the PR & delete its branch
+      - Records an avoid_pattern lesson in AgentLearningMemory so future runs learn from the rejection.
+    """
+    from django.db import transaction
+
+    with transaction.atomic():
+        locked = (
+            AutonomousRelease.objects.select_for_update()
+            .select_related("source_bug")
+            .filter(id=release.id)
+            .first()
+        )
+        if not locked:
+            raise ValueError(f"Release {release.release_id} not found.")
+        if locked.status not in ("needs_review", "reviewing", "queued"):
+            raise ValueError(f"Release {locked.release_id} in status '{locked.status}' cannot be cancelled.")
+
+        actor = admin_user.username if admin_user else "admin"
+        pr_num = int(locked.pr_number) if locked.pr_number else None
+        rel_id = locked.release_id
+        rel_title = locked.title
+        rel_branch = locked.git_branch or ""
+        scope_key = locked.source_bug.page_path if locked.source_bug_id else locked.category
+
+        locked.status = "reverted"
+        locked.reverted_by = admin_user
+        locked.reverted_at = timezone.now()
+        locked.coderabbit_summary = f"Cancelled by Admin ({actor}) — Pull Request closed without merging."
+        locked.revert_result = (
+            f"Cancelled by Admin ({actor}); PR #{pr_num} closed without merging."
+            if pr_num
+            else f"Cancelled by Admin ({actor}) before merge."
+        )
+        locked.save(update_fields=["status", "reverted_by", "reverted_at", "coderabbit_summary", "revert_result", "updated_at"])
+
+    dispatched = False
+    if pr_num:
+        dispatched = dispatch_github_workflow(
+            "atlas-cancel-release",
+            {
+                "release_id": rel_id,
+                "pr_number": pr_num,
+                "git_branch": rel_branch,
+                "title": rel_title,
+            },
+        )
+
+    msg = (
+        f"Cancelled {rel_id} and dispatched GitHub PR #{pr_num} closure."
+        if (pr_num and dispatched)
+        else (f"Cancelled {rel_id} (PR #{pr_num} closed locally)." if pr_num else f"Cancelled {rel_id}.")
+    )
+    AutonomousRelease.objects.filter(id=locked.id).update(revert_result=msg)
+    release.status = locked.status
+    release.reverted_by = admin_user
+    release.reverted_at = locked.reverted_at
+    release.coderabbit_summary = locked.coderabbit_summary
+    release.revert_result = msg
+
+    record_agent_learning(
+        agent_name="ATLAS-Director",
+        lesson_type="avoid_pattern",
+        outcome="reverted",
+        scope_key=scope_key,
+        lesson_text=f"Admin rejected/cancelled {rel_id} ({rel_title}) before merge: re-check exact user requirement and avoid repeating this rejected patch.",
+        evidence_ref=rel_id,
+        confidence_score=0.90,
+    )
+    return msg

@@ -102,6 +102,22 @@
       </div>
     </div>
 
+    <!-- Standalone Pending AI Code Approvals Card (Approve to merge commit OR No / Cancel to discard PR) -->
+    <div class="studio-card" id="adm-approvals-card" style="margin-bottom:22px;">
+      <div class="studio-card-head" style="flex-wrap:wrap;gap:10px;">
+        <div>
+          <div style="font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;color:#B45309;font-weight:700;" id="appr-kicker">CODE APPROVAL GATE · APPROVE OR CANCEL</div>
+          <h3 class="studio-card-title" id="appr-title" style="margin-top:2px;">Pending Update Approvals</h3>
+          <div class="muted" id="appr-sub" style="font-size:0.8rem;">Review AI-generated code updates separately — click Approve to merge and deploy the commit, or No / Cancel to close and discard it.</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span class="pill pill-neutral" id="adm-approvals-pill">0 Pending</span>
+          <button type="button" class="btn-glass btn-sm" onclick="ADM.load()">Refresh</button>
+        </div>
+      </div>
+      <div id="adm-approvals-list"></div>
+    </div>
+
     <!-- User Behavior & Data Science Studio (Admin-Only Product Analytics) -->
     <section class="studio-card" id="adm-ds-section" style="margin-bottom:22px;">
       <div class="studio-card-head" style="flex-wrap:wrap;gap:12px;">
@@ -649,7 +665,61 @@ const ADM = {
     ["auto_applied", "history"].forEach((t) => {
       document.getElementById(`ptab-${t}`)?.classList.toggle("active", t === this.propTab);
     });
+    this.renderPendingApprovals();
     this.renderProposals();
+  },
+  renderPendingApprovals() {
+    const el = document.getElementById("adm-approvals-list");
+    const pill = document.getElementById("adm-approvals-pill");
+    if (!el) return;
+    const ar = ATLAS_CORE.lang === "ar";
+    const esc = this.esc;
+    const kicker = document.getElementById("appr-kicker");
+    const title = document.getElementById("appr-title");
+    const sub = document.getElementById("appr-sub");
+    if (kicker) kicker.textContent = ar ? "بوابة اعتماد التحديثات · موافقة أو إلغاء" : "CODE APPROVAL GATE · APPROVE OR CANCEL";
+    if (title) title.textContent = ar ? "التحديثات المعلقة للاعتماد" : "Pending Update Approvals";
+    if (sub) sub.textContent = ar
+      ? "راجع تحديثات الكود المقترحة من الذكاء الاصطناعي بشكل منفصل — اضغط اعتماد لدمج ونشر التعديل، أو لا / إلغاء لإغلاقه وتجاهله."
+      : "Review AI-generated code updates separately — click Approve to merge and deploy the commit, or No / Cancel to close and discard it.";
+
+    const pending = this.releasesData?.pending_approvals || [];
+    if (pill) {
+      pill.textContent = ar ? `${pending.length} بانتظار القرار` : `${pending.length} Pending`;
+      pill.className = `pill ${pending.length ? "pill-amber" : "pill-green"}`;
+    }
+    if (!pending.length) {
+      el.innerHTML = `<p class="muted" style="margin:4px 0 0;font-size:0.86rem;">${ar ? "لا توجد تحديثات كود معلقة بانتظار الاعتماد حالياً." : "No pending code updates waiting for your approval right now."}</p>`;
+      return;
+    }
+    el.innerHTML = pending.map((r) => {
+      const crCls = r.coderabbit_status === "passed" || r.coderabbit_status === "fixed_after_review" ? "pill-green" : (r.coderabbit_status === "blocked" ? "sev-pill-critical" : "pill-neutral");
+      return `<div class="prop-card sev-high" style="margin-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+          <div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:5px;">
+              <span class="pill pill-dark" style="font-family:monospace;font-size:0.7rem;">${esc(r.release_id)}</span>
+              <span class="pill pill-blue" style="font-size:0.68rem;">${esc(r.category)}</span>
+              ${r.source_bug_id ? `<span class="pill pill-neutral" style="font-size:0.68rem;">${esc(r.source_bug_id)}</span>` : ""}
+              <span class="pill ${crCls}" style="font-size:0.68rem;">CodeRabbit: ${esc(r.coderabbit_status)}</span>
+              <span class="muted" style="font-size:0.72rem;">${new Date(r.created_at).toLocaleString()}</span>
+            </div>
+            <strong style="font-size:0.96rem;">${esc(r.title)}</strong>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-shrink:0;">
+            <button type="button" class="btn-glass-dark btn-sm" onclick="ADM.approveRelease('${esc(r.release_id)}')">${ar ? "اعتماد (نشر التعديل)" : "Approve"}</button>
+            <button type="button" class="btn-glass btn-sm" style="color:#B91C1C;border-color:rgba(185,28,28,0.4);" onclick="ADM.cancelRelease('${esc(r.release_id)}')">${ar ? "لا / إلغاء" : "No / Cancel"}</button>
+          </div>
+        </div>
+        ${r.summary ? `<p style="margin:7px 0 5px;font-size:0.84rem;color:var(--ink-soft);line-height:1.55;">${esc(r.summary)}</p>` : ""}
+        <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:0.76rem;margin-top:6px;">
+          <span>Tests: <strong>${r.tests_passed ? "PASS" : "PENDING"}</strong></span>
+          <span>Playwright: <strong>${r.playwright_passed ? "PASS" : "PENDING"}</strong></span>
+          ${this.safeUrl(r.pr_url) ? `<a href="${this.safeUrl(r.pr_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--ocean);text-decoration:underline;font-weight:600;">${ar ? `عرض التعديل PR #${r.pr_number || ""}` : `View Diff PR #${r.pr_number || ""}`}</a>` : ""}
+        </div>
+        ${r.coderabbit_summary ? `<div style="margin-top:5px;font-size:0.77rem;color:#B45309;font-weight:600;">Note: ${esc(r.coderabbit_summary)}</div>` : ""}
+      </div>`;
+    }).join("");
   },
   setPropTab(tab) {
     this.propTab = tab === "history" ? "history" : "auto_applied";
@@ -688,9 +758,7 @@ const ADM = {
         const sev = r.category === "bug_fix" ? "high" : (r.category === "ml_retrain" || r.category === "quant_research" ? "medium" : "low");
         const stCls = r.status === "reverted" ? "pill-amber" : (r.status === "failed" ? "sev-pill-critical" : (r.status === "deployed" || r.status === "auto_applied" ? "pill-green" : "pill-blue"));
         const crCls = r.coderabbit_status === "passed" || r.coderabbit_status === "fixed_after_review" ? "pill-green" : (r.coderabbit_status === "blocked" ? "sev-pill-critical" : "pill-neutral");
-        const approveBtn = r.can_approve
-          ? `<button type="button" class="btn-glass-dark btn-sm" onclick="ADM.approveRelease('${esc(r.release_id)}')">${ar ? "اعتماد ونشر التحديث" : "Approve & Deploy Update"}</button>`
-          : "";
+        const approveBtn = "";
         const revertBtn = r.can_revert
           ? `<button type="button" class="btn-glass btn-sm" style="color:#B91C1C;border-color:rgba(185,28,28,0.35);" onclick="ADM.revertRelease('${esc(r.release_id)}')">${ar ? "تراجع عن الإصدار" : "Revert Release"}</button>`
           : "";
@@ -761,13 +829,24 @@ const ADM = {
   },
   async approveRelease(releaseId) {
     const ar = ATLAS_CORE.lang === "ar";
-    if (!confirm(ar ? "هل تريد اعتماد ودمج هذا التحديث ونشره مباشرة على الموقع؟" : "Approve, squash-merge, and deploy this autonomous Pull Request to the live site?")) return;
+    if (!confirm(ar ? "هل تريد اعتماد ودمج هذا التعديل ونشره مباشرة على الموقع؟" : "Approve, merge the commit, and deploy this update to the live site?")) return;
     try {
       const r = await ATLAS_CORE.api(`/admin/releases/${encodeURIComponent(releaseId)}/approve`, { method: "POST" });
       ATLAS_CORE.toast(r.approve_result || `Approved ${releaseId} for merge & live deploy.`);
       await this.load();
     } catch (e) {
       ATLAS_CORE.toast(e?.message || (ar ? "تعذر اعتماد ونشر هذا التحديث." : "Could not approve and deploy this release."));
+    }
+  },
+  async cancelRelease(releaseId) {
+    const ar = ATLAS_CORE.lang === "ar";
+    if (!confirm(ar ? "هل تريد إلغاء ورفض هذا التحديث وإغلاق طلب الدمج بدون تطبيقه؟" : "Cancel this update and close its Pull Request without adding any commit?")) return;
+    try {
+      const r = await ATLAS_CORE.api(`/admin/releases/${encodeURIComponent(releaseId)}/cancel`, { method: "POST" });
+      ATLAS_CORE.toast(r.cancel_result || `Cancelled ${releaseId} and closed its Pull Request.`);
+      await this.load();
+    } catch (e) {
+      ATLAS_CORE.toast(e?.message || (ar ? "تعذر إلغاء هذا التحديث." : "Could not cancel this release."));
     }
   },
   async revertRelease(releaseId) {
