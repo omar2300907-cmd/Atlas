@@ -846,13 +846,21 @@ const AN = {
       type: "bar",
       data: {
         labels: ca.map((x) => (x.year > curYr ? `${x.year}*` : String(x.year))),
-        datasets: [{
+          datasets: [{
           label: ar ? "الحساب الجاري (%)" : "Current Account (% GDP)",
           data: ca.map((x) => x.value),
           backgroundColor: ca.map((x) => (x.value >= 0 ? "#10B981" : "#E4634A")),
           borderRadius: 5,
           maxBarThickness: 24,
+          inflateAmount: 0,
         }],
+        options: {
+          indexAxis: 'x',
+          scales: {
+            x: { stacked: true },
+            y: { beginAtZero: true }
+          }
+        }
       },
       options: {
         responsive: true, maintainAspectRatio: false,
