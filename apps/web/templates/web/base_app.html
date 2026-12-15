@@ -16,7 +16,7 @@
   {% block extra_head %}{% endblock %}
   <script>window.ATLAS_CONFIG = {{ milestone_json|safe }};</script>
 </head>
-<body class="{% if active_page == 'globe' or active_page == 'news' %}is-fullscreen-page{% endif %}">
+<body class="{% if active_page == 'globe' or active_page == 'news' or active_page == 'wallet_ask' %}is-fullscreen-page{% endif %}{% if active_page == 'wallet_ask' %} is-ask-studio{% endif %}">
   {% include "web/_atlas_loader.html" %}
   <script src="{% static 'web/js/atlas_loader.js' %}?v=3"></script>
   <!-- Hidden SVG Crystal Glass Refraction Filter (White BT) — 100% offline data-URI lens map -->
