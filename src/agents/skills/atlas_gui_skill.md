@@ -22,6 +22,29 @@ Follow a **Sculptural Monochrome Editorial** aesthetic. The mood is calm, tactil
 - **Icons Only (STRICT ZERO-EMOJI POLICY):**
   - NEVER render Unicode emojis anywhere in HTML templates, CSS content, JavaScript strings, tooltips, buttons, or alerts. Use clean inline monochrome SVG paths (`stroke="currentColor"`) or minimal typographic pills.
 
+## 1B. Canonical Small KPI / Metric Card Pattern (Obsidian Starlight Monochrome)
+Every small KPI, stat, counter, or summary card row across ATLAS (Admin Panel, Overview, Analytics, Market Indexes, Track Record, Org Portal, and any newly added dashboard metrics) MUST use the shared `.atlas-kpi-grid` + `.atlas-kpi-card` system defined in `apps/web/static/web/css/studio.css` (and globally wired to pointer-tracked spotlight in `core.js`):
+
+- **Required Semantic Markup:**
+  ```html
+  <section class="atlas-kpi-grid">
+    <article class="atlas-kpi-card">
+      <div class="kpi-head">
+        <span class="kpi-title">Metric Label</span>
+        <span class="kpi-badge">Context</span> <!-- or kpi-badge--bright for primary/highlighted state -->
+      </div>
+      <div class="kpi-num">25</div> <!-- add kpi-num--compact for multi-token strings -->
+      <div class="kpi-foot">Supporting detail line</div>
+    </article>
+  </section>
+  ```
+- **Visual Spec (Learned Canonical Standard):**
+  - Surface: Obsidian gradient (`linear-gradient(170deg, #0b0d12 0%, #040507 100%)`) layered with subtle pointer-tracked radial spotlight (`--mx`, `--my`) and faint static starlight flecks (`::before`, never continuous animation loops).
+  - Bevel & Elevation: `border-radius: 20px`, hairline `1px solid rgba(255, 255, 255, 0.11)`, brushed chrome top bevel `border-top-color: rgba(255, 255, 255, 0.28)`, shadow `0 18px 34px -14px rgba(0, 0, 0, 0.36)`, hover lift `translateY(-3px)`.
+  - **Strict Monochrome Numbers & Alert States:** NEVER color KPI numbers green (`var(--emerald)`), orange (`var(--amber)`), or red (`var(--crimson)`). All `.kpi-num` figures stay crisp `#ffffff` with `font-variant-numeric: tabular-nums`. When an alert count is `> 0`, add `.is-alert` (crisp white top bevel `rgba(255, 255, 255, 0.65)`) and `.kpi-badge--bright` (`#f4f4f6` pill with `#08090c` text) — strictly monochrome!
+  - Responsive Grid: 4 columns desktop -> 2 columns `<= 920px` -> 1 column `<= 540px`.
+  - Spotlight Interactivity: Already delegated globally in `ATLAS_CORE.initKpiSpotlight()` for all `.atlas-kpi-card` and `.metric-tile` elements — never attach duplicate per-card listeners.
+
 ## 2. Mobile-First & Responsive Guardrails (375px to 1440px)
 - Every top bar, card header, button cluster, and pill row MUST use `flex-wrap: wrap` so elements never clip, overlap, or cause horizontal overflow on 375px iPhone/Android viewports.
 - Never let sticky or fixed headers overlap body content or interactive controls; ensure adequate top offset and safe `z-index` layering.

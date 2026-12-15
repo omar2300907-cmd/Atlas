@@ -20,6 +20,14 @@ ATLAS_STYLE_DNA: Dict[str, Any] = {
     "dark_surfaces": "#030406 to #0B0D12 (deep obsidian / black galaxy with rgba(255,255,255,0.06) smoked glass)",
     "ink": "#141518 warm charcoal on light; #F4F4F6 crisp alabaster on dark",
     "restraint": "Zero neon accents, zero rainbow gradients, zero colorful SaaS badges, zero literal drips on ordinary cards or buttons. Event-driven weighty motion only.",
+    "kpi_card_pattern": {
+        "grid_class": "atlas-kpi-grid",
+        "card_class": "atlas-kpi-card",
+        "alert_class": "is-alert",
+        "slots": ["kpi-head", "kpi-title", "kpi-badge", "kpi-badge--bright", "kpi-num", "kpi-foot"],
+        "surface": "Obsidian linear-gradient(170deg, #0b0d12 0%, #040507 100%) with brushed chrome top bevel (rgba(255,255,255,0.28)), faint static starlight flecks (::before), and delegated pointermove --mx/--my radial spotlight.",
+        "typography_rule": "Crisp #ffffff tabular-nums (.kpi-num) — NEVER green/orange/red colored KPI numbers; express alerts strictly via monochrome .is-alert border highlight + .kpi-badge--bright.",
+    },
 }
 
 COMPONENT_STYLE_CATALOG: List[Dict[str, str]] = [
@@ -29,7 +37,7 @@ COMPONENT_STYLE_CATALOG: List[Dict[str, str]] = [
         "target_page": "/app/",
         "template_path": "apps/web/templates/web/overview.html",
         "grounded_api": "/api/indexes/live",
-        "default_goal": "Refine Overview KPI tiles into calm Warm Stone archival surfaces with crisp charcoal typography, silver hairlines, and clean single-row pill filters (no colorful SaaS badges or drips).",
+        "default_goal": "Ensure Overview small KPI tiles strictly follow the canonical .atlas-kpi-grid / .atlas-kpi-card Obsidian Starlight Monochrome design (brushed chrome top bevel, static starlight, pointer spotlight, #ffffff tabular numbers, monochrome .kpi-badge) contrasted against Warm Stone containers.",
     },
     {
         "component_key": "indexes_carats",
@@ -37,7 +45,7 @@ COMPONENT_STYLE_CATALOG: List[Dict[str, str]] = [
         "target_page": "/indexes/",
         "template_path": "apps/web/templates/web/indexes.html",
         "grounded_api": "/api/indexes/live",
-        "default_goal": "Elevate 24K/21K/18K gold and commodity cards into Sculptural Monochrome Editorial surfaces with 24h momentum micro-indicators and crisp tabular numerals.",
+        "default_goal": "Keep energy/commodity small KPI tiles on canonical .atlas-kpi-card Obsidian Starlight Monochrome surfaces and elevate 24K/21K/18K gold carat boards with crisp tabular numerals and monochrome 24h momentum pills.",
     },
     {
         "component_key": "analytics_midas",
@@ -45,7 +53,7 @@ COMPONENT_STYLE_CATALOG: List[Dict[str, str]] = [
         "target_page": "/analytics/",
         "template_path": "apps/web/templates/web/analytics.html",
         "grounded_api": "/api/forecast/multi-horizon/EGY",
-        "default_goal": "Add restrained monochrome horizontal contribution bars for MIDAS Real-Time GDP proxies and clean editorial chart headers with generous whitespace.",
+        "default_goal": "Pair canonical .atlas-kpi-card Obsidian Starlight KPI & MIDAS summary tiles with restrained monochrome horizontal contribution bars and clean editorial chart headers.",
     },
     {
         "component_key": "news_reels",
@@ -199,6 +207,10 @@ def run_competitor_benchmark(
             **opp,
             "current_dropoff_pct": round(drop_pct, 1),
             "impact_score": round(10.0 - opp["priority"] + (drop_pct / 15.0) + boost, 2),
+            "design_standard": {
+                "essence": ATLAS_STYLE_DNA["essence"],
+                "kpi_card_pattern": ATLAS_STYLE_DNA["kpi_card_pattern"],
+            },
         })
 
     ranked.sort(key=lambda x: x["impact_score"], reverse=True)

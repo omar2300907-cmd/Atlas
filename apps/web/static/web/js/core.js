@@ -892,10 +892,24 @@
       },
     },
 
+    initKpiSpotlight() {
+      if (this._kpiSpotlightBound) return;
+      this._kpiSpotlightBound = true;
+      document.addEventListener("pointermove", (e) => {
+        const card = e.target && e.target.closest ? e.target.closest(".atlas-kpi-card, .metric-tile") : null;
+        if (!card) return;
+        const r = card.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        card.style.setProperty("--mx", `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+        card.style.setProperty("--my", `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+      }, { passive: true });
+    },
+
     bootShared() {
       if (this._bootPromise) return this._bootPromise;
       this._bootPromise = (async () => {
         await Promise.resolve();
+        this.initKpiSpotlight();
         if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
         if (localStorage.getItem("atlas_large_text") === "1") document.body.classList.add("large-text");
         this.restoreSidebarState();

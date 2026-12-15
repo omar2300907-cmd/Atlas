@@ -22,7 +22,7 @@
     <div class="grid-4" id="tr-ts-grid" style="margin-top:16px;"></div>
   </div>
 
-  <div class="grid-4" id="tr-kpis" style="margin-bottom:22px;"></div>
+  <section class="atlas-kpi-grid" id="tr-kpis" style="margin-bottom:22px;"></section>
 
   <!-- Multi-Horizon (Hourly/Daily/Monthly/MIDAS GDP) Accuracy & News-vs-Reality Verification -->
   <div class="studio-card" id="tr-mh-section" style="margin-bottom:22px;">
@@ -34,7 +34,7 @@
       </div>
       <span class="pill pill-blue" id="tr-nvr-pill">News vs. Reality: Syncing</span>
     </div>
-    <div class="grid-4" id="tr-mh-grid" style="margin-bottom:16px;"></div>
+    <section class="atlas-kpi-grid" id="tr-mh-grid" style="margin-bottom:16px;"></section>
     <div class="grid-2" style="gap:16px;">
       <div style="border:1px solid var(--hairline);border-radius:12px;padding:14px;background:#F8FAFC;">
         <strong style="font-size:0.86rem;display:block;margin-bottom:8px;" id="tr-src-title">Empirical News Source Credibility Leaderboard</strong>
@@ -153,10 +153,26 @@ const TRUST = {
       </div>`;
 
     document.getElementById("tr-kpis").innerHTML = `
-      <div class="metric-tile"><div class="metric-tile-label">${ar ? "التوقعات المُحققة" : "Verified Entries"}</div><div class="metric-tile-val">${s.verified_count}</div><span class="muted">${ar ? "موثّق علناً بالتاريخ" : "Logged publicly with dates"}</span></div>
-      <div class="metric-tile"><div class="metric-tile-label">${ar ? "ضمن النطاق المتوقع" : "Within Predicted Range"}</div><div class="metric-tile-val" style="color:var(--emerald);">${s.accurate_count}</div><span class="pill pill-green" style="width:fit-content;">${ar ? "دقيق" : "Accurate"}</span></div>
-      <div class="metric-tile"><div class="metric-tile-label">${ar ? "توقعات أُعيدت معايرتها" : "Documented Misses"}</div><div class="metric-tile-val" style="color:var(--amber);">${s.missed_count}</div><span class="pill pill-amber" style="width:fit-content;">${ar ? "تمت إعادة المعايرة" : "Recalibrated"}</span></div>
-      <div class="metric-tile"><div class="metric-tile-label">${ar ? "نسبة الدقة التاريخية" : "Historical Hit Rate"}</div><div class="metric-tile-val">${s.hit_rate_pct}%</div><span class="muted">${ar ? "تقييم المستخدمين الإيجابي:" : "Feedback positive:"} ${s.user_useful_pct}%</span></div>`;
+      <article class="atlas-kpi-card">
+        <div class="kpi-head"><span class="kpi-title">${ar ? "التوقعات المُحققة" : "Verified Entries"}</span><span class="kpi-badge">${ar ? "سجل" : "Ledger"}</span></div>
+        <div class="kpi-num">${s.verified_count}</div>
+        <div class="kpi-foot">${ar ? "موثّق علناً بالتاريخ" : "Logged publicly with dates"}</div>
+      </article>
+      <article class="atlas-kpi-card">
+        <div class="kpi-head"><span class="kpi-title">${ar ? "ضمن النطاق المتوقع" : "Within Predicted Range"}</span><span class="kpi-badge kpi-badge--bright">${ar ? "دقيق" : "Accurate"}</span></div>
+        <div class="kpi-num">${s.accurate_count}</div>
+        <div class="kpi-foot">${ar ? "مطابق لنطاق التنبؤ ٩٠٪" : "Matched 90% forecast interval"}</div>
+      </article>
+      <article class="atlas-kpi-card${(s.missed_count || 0) > 0 ? " is-alert" : ""}">
+        <div class="kpi-head"><span class="kpi-title">${ar ? "توقعات أُعيدت معايرتها" : "Documented Misses"}</span><span class="kpi-badge">${ar ? "معايرة" : "Recalibrated"}</span></div>
+        <div class="kpi-num">${s.missed_count}</div>
+        <div class="kpi-foot">${ar ? "مُغذّاة في ذاكرة التعلم" : "Fed back into learning memory"}</div>
+      </article>
+      <article class="atlas-kpi-card">
+        <div class="kpi-head"><span class="kpi-title">${ar ? "نسبة الدقة التاريخية" : "Historical Hit Rate"}</span><span class="kpi-badge kpi-badge--bright">${s.user_useful_pct}% ${ar ? "إيجابي" : "Useful"}</span></div>
+        <div class="kpi-num">${s.hit_rate_pct}%</div>
+        <div class="kpi-foot">${ar ? "تقييم المستخدمين الإيجابي:" : "Feedback positive:"} ${s.user_useful_pct}%</div>
+      </article>`;
 
     document.getElementById("tr-verified-foot").textContent = (ar ? "توقيت الفحص: " : "Snapshot checked: ") + this.fmtDateTime(f.checked_at_utc, ar);
 
@@ -180,11 +196,14 @@ const TRUST = {
       mhGrid.innerHTML = ["hourly", "daily", "monthly", "annual"].map((hk) => {
         const m = mh[hk] || {};
         const hr = m.band_hit_rate_pct != null ? `${m.band_hit_rate_pct}%` : "--";
-        return `<div style="padding:12px 14px;border-radius:12px;background:#FFFFFF;border:1px solid var(--hairline);">
-          <div class="muted" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;">${hLabels[hk]}</div>
-          <div style="font-weight:700;font-size:1.25rem;margin-top:4px;color:var(--ink);">${hr}</div>
-          <div class="muted" style="font-size:0.74rem;margin-top:3px;">${m.verified || 0} ${ar ? "مُدقّق" : "verified"} · ${m.pending || 0} ${ar ? "قيد الانتظار" : "pending"}${m.mae != null ? ` · MAE ${m.mae}` : ""}</div>
-        </div>`;
+        return `<article class="atlas-kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-title">${hLabels[hk]}</span>
+            <span class="kpi-badge">${hk.toUpperCase()}</span>
+          </div>
+          <div class="kpi-num kpi-num--compact">${hr}</div>
+          <div class="kpi-foot">${m.verified || 0} ${ar ? "مُدقّق" : "verified"} · ${m.pending || 0} ${ar ? "قيد الانتظار" : "pending"}${m.mae != null ? ` · MAE ${m.mae}` : ""}</div>
+        </article>`;
       }).join("");
     }
     const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

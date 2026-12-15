@@ -17,7 +17,7 @@
   </div>
 
   <div id="org-body" style="display:none;">
-    <div class="grid-4" id="org-kpis" style="margin-bottom:20px;"></div>
+    <section class="atlas-kpi-grid" id="org-kpis" style="margin-bottom:20px;"></section>
 
     <div class="grid-2" id="org-manage-grid" style="margin-bottom:20px;">
       <div class="studio-card">
@@ -108,10 +108,26 @@ const ORG = {
       this.selectedOrgId = org ? org.id : null;
       const c = org?.counts || { org_admin: 0, teacher: 0, student: 0, classrooms: 0 };
       document.getElementById("org-kpis").innerHTML = `
-        <div class="metric-tile"><div class="metric-tile-label">Organization</div><div class="metric-tile-val" style="font-size:1.15rem;">${org ? org.name : "None"}</div><span class="pill pill-blue" style="width:fit-content;">${org ? org.org_type : "--"}</span></div>
-        <div class="metric-tile"><div class="metric-tile-label">Teachers</div><div class="metric-tile-val">${c.teacher}</div><span class="muted">Active faculty</span></div>
-        <div class="metric-tile"><div class="metric-tile-label">Provisioned Students</div><div class="metric-tile-val">${c.student}</div><span class="muted">Added by Admin/Org</span></div>
-        <div class="metric-tile"><div class="metric-tile-label">Classrooms</div><div class="metric-tile-val">${c.classrooms}</div><span class="muted">Teaching Lab rooms</span></div>`;
+        <article class="atlas-kpi-card">
+          <div class="kpi-head"><span class="kpi-title">Organization</span><span class="kpi-badge kpi-badge--bright">${org ? org.org_type : "--"}</span></div>
+          <div class="kpi-num kpi-num--compact">${org ? org.name : "None"}</div>
+          <div class="kpi-foot">Active institutional tenant</div>
+        </article>
+        <article class="atlas-kpi-card">
+          <div class="kpi-head"><span class="kpi-title">Teachers</span><span class="kpi-badge">Faculty</span></div>
+          <div class="kpi-num">${c.teacher}</div>
+          <div class="kpi-foot">Active faculty</div>
+        </article>
+        <article class="atlas-kpi-card">
+          <div class="kpi-head"><span class="kpi-title">Provisioned Students</span><span class="kpi-badge">Enrolled</span></div>
+          <div class="kpi-num">${c.student}</div>
+          <div class="kpi-foot">Added by Admin/Org</div>
+        </article>
+        <article class="atlas-kpi-card">
+          <div class="kpi-head"><span class="kpi-title">Classrooms</span><span class="kpi-badge">Lab</span></div>
+          <div class="kpi-num">${c.classrooms}</div>
+          <div class="kpi-foot">Teaching Lab rooms</div>
+        </article>`;
 
       document.getElementById("org-manage-grid").style.display = d.can_manage_selected ? "grid" : "none";
       if (d.actor_role === "admin") {

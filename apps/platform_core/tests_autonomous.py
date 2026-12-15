@@ -1858,6 +1858,50 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertIn("--orchestrate", wf_txt)
         self.assertIn("require_approval", wf_txt)
 
+    def test_obsidian_starlight_kpi_cards_sitewide_and_learned_by_agents(self):
+        """Canonical Obsidian Starlight KPI cards live across all app pages and embedded in GUI skill & UI Searcher."""
+        import re
+        from django.conf import settings as dj_settings
+        from src.agents.competitor_scout import ATLAS_STYLE_DNA, run_competitor_benchmark
+
+        base = Path(dj_settings.BASE_DIR)
+        emoji_rx = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+
+        # 1. Shared CSS & delegated pointermove spotlight JS
+        studio_css = (base / "apps" / "web" / "static" / "web" / "css" / "studio.css").read_text(encoding="utf-8")
+        for token in (".atlas-kpi-grid", ".atlas-kpi-card", ".kpi-head", ".kpi-badge--bright", ".kpi-num", ".kpi-foot", ".is-alert", "rgba(255, 255, 255, 0.28)"):
+            self.assertIn(token, studio_css)
+        core_js = (base / "apps" / "web" / "static" / "web" / "js" / "core.js").read_text(encoding="utf-8")
+        self.assertIn("initKpiSpotlight", core_js)
+        self.assertIn(".atlas-kpi-card", core_js)
+
+        # 2. All major dashboard pages adopt .atlas-kpi-card with zero emojis
+        for rel in (
+            "apps/web/templates/web/admin_panel.html",
+            "apps/web/templates/web/overview.html",
+            "apps/web/templates/web/analytics.html",
+            "apps/web/templates/web/indexes.html",
+            "apps/web/templates/web/trust.html",
+            "apps/web/templates/web/org_portal.html",
+        ):
+            txt = (base / rel).read_text(encoding="utf-8")
+            self.assertIn("atlas-kpi-card", txt, f"{rel} missing atlas-kpi-card")
+            self.assertIsNone(emoji_rx.search(txt), f"{rel} contains emoji")
+
+        # 3. Cloud Engineer GUI skill & Competitor UI Searcher both learned the exact KPI card DNA
+        gui_skill = (base / "src" / "agents" / "skills" / "atlas_gui_skill.md").read_text(encoding="utf-8")
+        self.assertIn("atlas-kpi-card", gui_skill)
+        self.assertIn("kpi-badge--bright", gui_skill)
+        self.assertIn("is-alert", gui_skill)
+        self.assertIsNone(emoji_rx.search(gui_skill))
+
+        self.assertIn("kpi_card_pattern", ATLAS_STYLE_DNA)
+        self.assertEqual(ATLAS_STYLE_DNA["kpi_card_pattern"]["card_class"], "atlas-kpi-card")
+        bench = run_competitor_benchmark(fetch_remote=False)
+        self.assertIn("kpi_card_pattern", bench["style_dna"])
+        self.assertIn("design_standard", bench["proposals"][0])
+
+
 
 
 

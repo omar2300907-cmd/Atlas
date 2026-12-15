@@ -54,56 +54,56 @@
     </div>
   </div>
 
-  <!-- 4 Clean Everyday KPI Tiles: Pressure, Current vs Predicted GDP, Current vs Predicted Inflation, Your Monthly Room -->
-  <div class="grid-4" style="margin-bottom:22px;">
-    <div class="metric-tile">
-      <div class="metric-tile-top">
-        <span class="metric-tile-label">Country Economic Pressure</span>
-        <span class="pill pill-red" id="ov-risk-tier">High</span>
+  <!-- 4 Clean Obsidian Starlight KPI Cards: Pressure, Current vs Predicted GDP, Current vs Predicted Inflation, Your Monthly Room -->
+  <section class="atlas-kpi-grid" style="margin-bottom:22px;">
+    <article class="atlas-kpi-card">
+      <div class="kpi-head">
+        <span class="kpi-title">Country Economic Pressure</span>
+        <span class="kpi-badge kpi-badge--bright" id="ov-risk-tier">High</span>
       </div>
-      <div class="metric-tile-val" id="ov-risk-val">--%</div>
-      <div class="metric-tile-foot">
-        <span class="muted" id="ov-risk-sub" style="font-size:0.76rem;">Overall stress level</span>
+      <div class="kpi-num" id="ov-risk-val">--%</div>
+      <div class="kpi-foot">
+        <span id="ov-risk-sub">Overall stress level</span>
         <div class="spark-bars"><span style="height:10px" class="soft"></span><span style="height:14px" class="soft"></span><span style="height:18px"></span><span style="height:22px"></span><span style="height:26px"></span></div>
       </div>
-    </div>
+    </article>
 
-    <div class="metric-tile">
-      <div class="metric-tile-top">
-        <span class="metric-tile-label" id="ov-gdp-label">GDP: 2026 → 2027</span>
-        <span class="pill pill-blue">Economy</span>
+    <article class="atlas-kpi-card">
+      <div class="kpi-head">
+        <span class="kpi-title" id="ov-gdp-label">GDP: 2026 → 2027</span>
+        <span class="kpi-badge">Economy</span>
       </div>
-      <div class="metric-tile-val" id="ov-gdp-val">--%</div>
-      <div class="metric-tile-foot">
-        <span class="muted" id="ov-gdp-sub" style="font-size:0.76rem;">Now vs. next year</span>
+      <div class="kpi-num kpi-num--compact" id="ov-gdp-val">--%</div>
+      <div class="kpi-foot">
+        <span id="ov-gdp-sub">Now vs. next year</span>
         <div class="spark-bars"><span style="height:12px" class="soft"></span><span style="height:15px"></span><span style="height:17px"></span><span style="height:20px"></span><span style="height:22px"></span></div>
       </div>
-    </div>
+    </article>
 
-    <div class="metric-tile">
-      <div class="metric-tile-top">
-        <span class="metric-tile-label" id="ov-cpi-label">Inflation: 2026 → 2027</span>
-        <span class="pill pill-amber">Prices</span>
+    <article class="atlas-kpi-card">
+      <div class="kpi-head">
+        <span class="kpi-title" id="ov-cpi-label">Inflation: 2026 → 2027</span>
+        <span class="kpi-badge">Prices</span>
       </div>
-      <div class="metric-tile-val" id="ov-cpi-val">--%</div>
-      <div class="metric-tile-foot">
-        <span class="muted" id="ov-cpi-sub" style="font-size:0.76rem;">Expected next-year range</span>
+      <div class="kpi-num kpi-num--compact" id="ov-cpi-val">--%</div>
+      <div class="kpi-foot">
+        <span id="ov-cpi-sub">Expected next-year range</span>
         <div class="spark-bars"><span style="height:24px" class="soft"></span><span style="height:26px"></span><span style="height:20px"></span><span style="height:16px"></span><span style="height:14px"></span></div>
       </div>
-    </div>
+    </article>
 
-    <div class="metric-tile">
-      <div class="metric-tile-top">
-        <span class="metric-tile-label">Monthly Spending Room</span>
-        <span class="pill pill-green" id="ov-gold-pill">21K Gold</span>
+    <article class="atlas-kpi-card">
+      <div class="kpi-head">
+        <span class="kpi-title">Monthly Spending Room</span>
+        <span class="kpi-badge" id="ov-gold-pill">21K Gold</span>
       </div>
-      <div class="metric-tile-val" id="ov-disp-val">--</div>
-      <div class="metric-tile-foot">
-        <span class="muted" id="ov-fx-sub" style="font-size:0.76rem;">After rent &amp; fixed bills</span>
+      <div class="kpi-num kpi-num--compact" id="ov-disp-val">--</div>
+      <div class="kpi-foot">
+        <span id="ov-fx-sub">After rent &amp; fixed bills</span>
         <div class="spark-bars"><span style="height:18px"></span><span style="height:18px"></span><span style="height:19px"></span><span style="height:20px"></span><span style="height:20px"></span></div>
       </div>
-    </div>
-  </div>
+    </article>
+  </section>
 
   <!-- Main Inflation Trend Chart + Savings Split Side-by-Side -->
   <div class="ov-main-grid">

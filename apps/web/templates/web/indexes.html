@@ -463,15 +463,19 @@ const IDX = {
     document.getElementById("idx-disc-foot").textContent = ar ? d.disclaimer_ar : d.disclaimer_en;
 
     // 1. Oil & Energy cards
-    document.getElementById("idx-energy-cards").innerHTML = (d.energy || []).map((e) => `
-      <div class="metric-tile" style="cursor:pointer;min-height:122px;" onclick="IDX.selectChart('${e.key === "natgas" ? "brent" : e.key}')">
-        <div class="metric-tile-top">
-          <span class="metric-tile-label">${ar ? e.name_ar : e.name_en}</span>
-          ${this.chgHtml(e.change_24h_pct)}
+    document.getElementById("idx-energy-cards").innerHTML = (d.energy || []).map((e) => {
+      const chg = Number(e.change_24h_pct || 0);
+      const chgTxt = `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%`;
+      return `
+      <article class="atlas-kpi-card" style="cursor:pointer;" onclick="IDX.selectChart('${e.key === "natgas" ? "brent" : e.key}')">
+        <div class="kpi-head">
+          <span class="kpi-title">${ar ? e.name_ar : e.name_en}</span>
+          <span class="kpi-badge${Math.abs(chg) >= 1.5 ? " kpi-badge--bright" : ""}">${chgTxt}</span>
         </div>
-        <div class="metric-tile-val" style="font-size:1.55rem;">${e.price.toLocaleString()} <small style="font-size:0.75rem;font-weight:500;color:var(--ink-muted);">${ar ? e.unit_ar : e.unit}</small></div>
-        <div class="muted" style="font-size:0.74rem;line-height:1.4;">${ar ? e.note_ar : e.note_en}</div>
-      </div>`).join("");
+        <div class="kpi-num kpi-num--compact">${e.price.toLocaleString()} <small style="font-size:12px;font-weight:500;">${ar ? e.unit_ar : e.unit}</small></div>
+        <div class="kpi-foot">${ar ? e.note_ar : e.note_en}</div>
+      </article>`;
+    }).join("");
 
     // 2. Gold & Silver Spot + All Carats
     const gs = d.gold_silver || {};

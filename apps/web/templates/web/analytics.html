@@ -41,7 +41,7 @@
   <!-- SECTION 1: CURRENT VS. PREDICTED ECONOMY + STORY + CHART + DRIVERS -->
   <div class="an-section" id="an-sec-overview">
     <div style="font-size:0.72rem;font-weight:700;letter-spacing:0.1em;color:var(--ink-muted);margin-bottom:10px;">CURRENT VS. PREDICTED ECONOMY</div>
-    <div class="grid-4" id="an-kpi-row1" style="margin-bottom:20px;"></div>
+    <section class="atlas-kpi-grid" id="an-kpi-row1" style="margin-bottom:20px;"></section>
 
     <!-- Plain-Language Country Story & Action Card -->
     <div class="studio-card" id="an-story-card" style="margin-bottom:20px;background:linear-gradient(135deg,#FFFFFF 0%,#F8FAFC 100%);">
@@ -258,11 +258,13 @@ const AN = {
     return `<div class="spark-bars">${heights.map((h, i) => `<span style="height:${h}px" class="${i < 3 ? "soft" : ""}"></span>`).join("")}</div>`;
   },
   tile(label, val, badgeTxt, badgeCls, sub, bars) {
-    return `<div class="metric-tile">
-      <div class="metric-tile-top"><span class="metric-tile-label">${label}</span><span class="pill ${badgeCls}">${badgeTxt}</span></div>
-      <div class="metric-tile-val">${val}</div>
-      <div class="metric-tile-foot"><span class="muted" style="font-size:0.75rem;">${sub}</span>${this.sparkHtml(bars)}</div>
-    </div>`;
+    const isAlert = badgeCls === "pill-red" || badgeCls === "pill-amber";
+    const numCls = String(val).length > 8 ? "kpi-num kpi-num--compact" : "kpi-num";
+    return `<article class="atlas-kpi-card${isAlert ? " is-alert" : ""}">
+      <div class="kpi-head"><span class="kpi-title">${label}</span><span class="kpi-badge${badgeCls === "pill-green" || isAlert ? " kpi-badge--bright" : ""}">${badgeTxt}</span></div>
+      <div class="${numCls}">${val}</div>
+      <div class="kpi-foot"><span>${sub}</span>${this.sparkHtml(bars)}</div>
+    </article>`;
   },
   async init() {
     const globe = await ATLAS_CORE.api("/globe/risk-data");
@@ -286,27 +288,40 @@ const AN = {
     const h0 = (mh.hourly || [])[0];
     const d0 = (mh.daily || [])[0];
     const m1 = (mh.monthly || [])[1];
+    grid.className = "atlas-kpi-grid";
     grid.innerHTML = `
-      <div style="padding:12px 14px;border-radius:12px;background:#FFFFFF;border:1px solid var(--hairline);">
-        <div class="muted" style="font-size:0.71rem;font-weight:700;text-transform:uppercase;">${ar ? "الناتج المحلي اللحظي (MIDAS)" : "Real-Time GDP Proxy (MIDAS)"}</div>
-        <div style="font-size:1.35rem;font-weight:700;color:var(--ocean);margin-top:3px;">${m.realtime_gdp_mid >= 0 ? "+" : ""}${Number(m.realtime_gdp_mid).toFixed(2)}%</div>
-        <div class="muted" style="font-size:0.73rem;">90% Band: ${Number(m.low_90).toFixed(1)}% to ${Number(m.high_90).toFixed(1)}% · Base ${m.baseline_gdp}%</div>
-      </div>
-      <div style="padding:12px 14px;border-radius:12px;background:#FFFFFF;border:1px solid var(--hairline);">
-        <div class="muted" style="font-size:0.71rem;font-weight:700;text-transform:uppercase;">${ar ? "توقع ساعي" : "Hourly Horizon (+2h)"}</div>
-        <div style="font-size:1.2rem;font-weight:700;margin-top:3px;">${h0 ? `${Number(h0.predicted_mid).toFixed(2)} ${h0.unit}` : "--"}</div>
-        <div class="muted" style="font-size:0.73rem;">${h0 ? `${h0.label} (${Number(h0.predicted_low).toFixed(1)}-${Number(h0.predicted_high).toFixed(1)})` : ""}</div>
-      </div>
-      <div style="padding:12px 14px;border-radius:12px;background:#FFFFFF;border:1px solid var(--hairline);">
-        <div class="muted" style="font-size:0.71rem;font-weight:700;text-transform:uppercase;">${ar ? "توقع يومي" : "Daily Horizon (+24h)"}</div>
-        <div style="font-size:1.2rem;font-weight:700;margin-top:3px;">${d0 ? `${Number(d0.predicted_mid).toFixed(1)} ${d0.unit}` : "--"}</div>
-        <div class="muted" style="font-size:0.73rem;">${d0 ? d0.label : ""}</div>
-      </div>
-      <div style="padding:12px 14px;border-radius:12px;background:#FFFFFF;border:1px solid var(--hairline);">
-        <div class="muted" style="font-size:0.71rem;font-weight:700;text-transform:uppercase;">${ar ? "تضخم شهري لحظي" : "Monthly CPI Nowcast (+30d)"}</div>
-        <div style="font-size:1.2rem;font-weight:700;margin-top:3px;">${m1 ? `${Number(m1.predicted_mid).toFixed(1)}%` : "--"}</div>
-        <div class="muted" style="font-size:0.73rem;">${m1 ? `Band ${Number(m1.predicted_low).toFixed(1)}%-${Number(m1.predicted_high).toFixed(1)}%` : ""}</div>
-      </div>`;
+      <article class="atlas-kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-title">${ar ? "الناتج المحلي اللحظي (MIDAS)" : "Real-Time GDP Proxy (MIDAS)"}</span>
+          <span class="kpi-badge kpi-badge--bright">MIDAS</span>
+        </div>
+        <div class="kpi-num kpi-num--compact">${m.realtime_gdp_mid >= 0 ? "+" : ""}${Number(m.realtime_gdp_mid).toFixed(2)}%</div>
+        <div class="kpi-foot">90% Band: ${Number(m.low_90).toFixed(1)}% to ${Number(m.high_90).toFixed(1)}% · Base ${m.baseline_gdp}%</div>
+      </article>
+      <article class="atlas-kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-title">${ar ? "توقع ساعي" : "Hourly Horizon (+2h)"}</span>
+          <span class="kpi-badge">+2h</span>
+        </div>
+        <div class="kpi-num kpi-num--compact">${h0 ? `${Number(h0.predicted_mid).toFixed(2)} ${h0.unit}` : "--"}</div>
+        <div class="kpi-foot">${h0 ? `${h0.label} (${Number(h0.predicted_low).toFixed(1)}-${Number(h0.predicted_high).toFixed(1)})` : ""}</div>
+      </article>
+      <article class="atlas-kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-title">${ar ? "توقع يومي" : "Daily Horizon (+24h)"}</span>
+          <span class="kpi-badge">+24h</span>
+        </div>
+        <div class="kpi-num kpi-num--compact">${d0 ? `${Number(d0.predicted_mid).toFixed(1)} ${d0.unit}` : "--"}</div>
+        <div class="kpi-foot">${d0 ? d0.label : ""}</div>
+      </article>
+      <article class="atlas-kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-title">${ar ? "تضخم شهري لحظي" : "Monthly CPI Nowcast (+30d)"}</span>
+          <span class="kpi-badge">+30d</span>
+        </div>
+        <div class="kpi-num kpi-num--compact">${m1 ? `${Number(m1.predicted_mid).toFixed(1)}%` : "--"}</div>
+        <div class="kpi-foot">${m1 ? `Band ${Number(m1.predicted_low).toFixed(1)}%-${Number(m1.predicted_high).toFixed(1)}%` : ""}</div>
+      </article>`;
     if (proxEl) {
       proxEl.innerHTML = (m.proxies_used || []).map((px) => {
         const s = px.gdp_impact_pp >= 0 ? "+" : "";

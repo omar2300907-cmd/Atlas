@@ -83,7 +83,7 @@
   </div>
 
   <div id="adm-body" style="display:none;">
-    <div class="grid-4" id="adm-kpis" style="margin-bottom:22px;"></div>
+    <section class="atlas-kpi-grid" id="adm-kpis" style="margin-bottom:22px;"></section>
 
     <!-- Admin-Only Presentation Role Preview Strip (Hidden from all non-admins!) -->
     <div class="studio-card" style="margin-bottom:20px;padding:14px 18px;">
@@ -157,7 +157,7 @@
       </div>
 
       <!-- 4 Behavioral KPI Tiles -->
-      <div class="grid-4" id="ds-kpis" style="margin-bottom:18px;"></div>
+      <section class="atlas-kpi-grid" id="ds-kpis" style="margin-bottom:18px;"></section>
 
       <!-- Row 1 Charts: Top Pages by Time/Visits + Role x Page Comparison -->
       <div class="grid-2" style="gap:16px;margin-bottom:16px;">
@@ -395,7 +395,7 @@
           <a href="/pricing/" class="btn-glass btn-sm">Open Public Pricing Page</a>
         </div>
       </div>
-      <div class="grid-4" id="adm-mrr-kpis"></div>
+      <section class="atlas-kpi-grid" id="adm-mrr-kpis"></section>
     </div>
 
     <!-- User Bug Reports & Support Email Log (Shows Bug ID, Exact Page & 1-Click Mark Solved) -->
@@ -561,11 +561,40 @@ const ADM = {
       const autoCnt = (ag?.counts?.auto_applied ?? 0) + (relRes?.counts?.active ?? 0);
       const learnCnt = relRes?.counts?.learnings_total ?? (learnRes?.learnings || []).length;
       const openBugs = k.open_bug_reports ?? bugsRes?.counts?.open ?? 0;
+      const flaggedCnt = k.flagged_price_reports ?? 0;
       document.getElementById("adm-kpis").innerHTML = `
-        <div class="metric-tile"><div class="metric-tile-label">Registered Users</div><div class="metric-tile-val">${k.total_users}</div><span class="muted">Across 6 account roles</span></div>
-        <div class="metric-tile"><div class="metric-tile-label">Auto-Shipped &amp; Revertible</div><div class="metric-tile-val" style="color:var(--emerald);">${autoCnt}</div><span class="muted">${learnCnt} learned rules · 1-click revert</span></div>
-        <div class="metric-tile"><div class="metric-tile-label">Open Bug Reports</div><div class="metric-tile-val" style="color:${openBugs > 0 ? "var(--crimson)" : "var(--emerald)"};">${openBugs}</div><span class="muted">${k.total_bug_reports ?? bugsRes?.counts?.total ?? 0} total logged</span></div>
-        <div class="metric-tile"><div class="metric-tile-label">Flagged Price Reports</div><div class="metric-tile-val" style="color:var(--amber);">${k.flagged_price_reports}</div><span class="muted">${k.active_sources} active verified feeds</span></div>`;
+        <article class="atlas-kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-title">Registered Users</span>
+            <span class="kpi-badge">6 Roles</span>
+          </div>
+          <div class="kpi-num">${k.total_users}</div>
+          <div class="kpi-foot">Across 6 account roles</div>
+        </article>
+        <article class="atlas-kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-title">Auto-Shipped &amp; Revertible</span>
+            <span class="kpi-badge kpi-badge--bright">Revertible</span>
+          </div>
+          <div class="kpi-num">${autoCnt}</div>
+          <div class="kpi-foot">${learnCnt} learned rules · 1-click revert</div>
+        </article>
+        <article class="atlas-kpi-card${openBugs > 0 ? " is-alert" : ""}">
+          <div class="kpi-head">
+            <span class="kpi-title">Open Bug Reports</span>
+            <span class="kpi-badge${openBugs > 0 ? " kpi-badge--bright" : ""}">${openBugs > 0 ? "Action" : "Clear"}</span>
+          </div>
+          <div class="kpi-num">${openBugs}</div>
+          <div class="kpi-foot">${k.total_bug_reports ?? bugsRes?.counts?.total ?? 0} total logged</div>
+        </article>
+        <article class="atlas-kpi-card${flaggedCnt > 0 ? " is-alert" : ""}">
+          <div class="kpi-head">
+            <span class="kpi-title">Flagged Price Reports</span>
+            <span class="kpi-badge${flaggedCnt > 0 ? " kpi-badge--bright" : ""}">${flaggedCnt > 0 ? "Review" : `${k.active_sources} Feeds`}</span>
+          </div>
+          <div class="kpi-num">${flaggedCnt}</div>
+          <div class="kpi-foot">${k.active_sources} active verified feeds</div>
+        </article>`;
 
       this.renderAgents();
       this.renderFlags();
@@ -1008,10 +1037,26 @@ const ADM = {
       pill.textContent = m.paywall_enforced ? "Paywalls: ENFORCED" : "Paywalls: OFF (Graduation Safe)";
     }
     el.innerHTML = `
-      <div class="metric-tile"><div class="metric-tile-label">Monthly Recurring Revenue</div><div class="metric-tile-val" style="color:var(--emerald);">$${Number(m.mrr_usd || 0).toFixed(2)}</div><span class="muted">${Math.round(m.mrr_egp || 0).toLocaleString()} EGP / mo</span></div>
-      <div class="metric-tile"><div class="metric-tile-label">Annual Run Rate (ARR)</div><div class="metric-tile-val">$${Number(m.arr_usd || 0).toFixed(2)}</div><span class="muted">Projected 12-month SaaS</span></div>
-      <div class="metric-tile"><div class="metric-tile-label">Active Paid Plans</div><div class="metric-tile-val" style="color:var(--ocean);">${m.active_paid_subscriptions || 0}</div><span class="muted">${m.total_active_subscriptions || 0} total active subscriptions</span></div>
-      <div class="metric-tile"><div class="metric-tile-label">Catalog Tiers Live</div><div class="metric-tile-val">${(m.by_plan || []).length || 4}</div><span class="muted">Individual + Campus Org</span></div>`;
+      <article class="atlas-kpi-card">
+        <div class="kpi-head"><span class="kpi-title">Monthly Recurring Revenue</span><span class="kpi-badge kpi-badge--bright">MRR</span></div>
+        <div class="kpi-num">$${Number(m.mrr_usd || 0).toFixed(2)}</div>
+        <div class="kpi-foot">${Math.round(m.mrr_egp || 0).toLocaleString()} EGP / mo</div>
+      </article>
+      <article class="atlas-kpi-card">
+        <div class="kpi-head"><span class="kpi-title">Annual Run Rate (ARR)</span><span class="kpi-badge">12 Mo</span></div>
+        <div class="kpi-num">$${Number(m.arr_usd || 0).toFixed(2)}</div>
+        <div class="kpi-foot">Projected 12-month SaaS</div>
+      </article>
+      <article class="atlas-kpi-card">
+        <div class="kpi-head"><span class="kpi-title">Active Paid Plans</span><span class="kpi-badge">Paid</span></div>
+        <div class="kpi-num">${m.active_paid_subscriptions || 0}</div>
+        <div class="kpi-foot">${m.total_active_subscriptions || 0} total active subscriptions</div>
+      </article>
+      <article class="atlas-kpi-card">
+        <div class="kpi-head"><span class="kpi-title">Catalog Tiers Live</span><span class="kpi-badge">Plans</span></div>
+        <div class="kpi-num">${(m.by_plan || []).length || 4}</div>
+        <div class="kpi-foot">Individual + Campus Org</div>
+      </article>`;
   },
   async runResearch() {
     ATLAS_CORE.toast("Running Quant Research walk-forward tournament...");
@@ -1246,26 +1291,38 @@ const ADM = {
     const k = ds.kpis || {};
 
     document.getElementById("ds-kpis").innerHTML = `
-      <div class="metric-tile">
-        <div class="metric-tile-label">${ar ? "الأحداث المسجلة" : "Recorded Events"}</div>
-        <div class="metric-tile-val">${k.total_events || 0}</div>
-        <span class="muted" style="font-size:0.75rem;">${k.total_page_views || 0} ${ar ? "زيارة" : "page views"} · ${ar ? "الذروة" : "Peak"} ${k.peak_hour_utc || "--"} UTC</span>
-      </div>
-      <div class="metric-tile">
-        <div class="metric-tile-label">${ar ? "الوقت النشط على المنصة" : "Total Active Time"}</div>
-        <div class="metric-tile-val" style="color:var(--ocean);">${k.total_active_minutes || 0} <span style="font-size:0.85rem;">min</span></div>
-        <span class="muted" style="font-size:0.75rem;">${ar ? "متوسط" : "Avg"} ${k.avg_session_dwell_sec || 0}s · ${ar ? "وسيط" : "Median"} ${k.median_session_dwell_sec || 0}s</span>
-      </div>
-      <div class="metric-tile">
-        <div class="metric-tile-label">${ar ? "الجلسات والعودة" : "Sessions &amp; Retention"}</div>
-        <div class="metric-tile-val">${k.active_sessions || 0}</div>
-        <span class="muted" style="font-size:0.75rem;">${ar ? "عودة" : "Return"} ${k.return_rate_pct || 0}% · ${ar ? "ارتداد" : "Bounce"} ${k.bounce_rate_pct || 0}%</span>
-      </div>
-      <div class="metric-tile">
-        <div class="metric-tile-label">${ar ? "أكثر صفحة وإعجابات" : "Top Page &amp; Post Likes"}</div>
-        <div class="metric-tile-val" style="font-size:1.15rem;color:var(--emerald);">${ar ? (k.top_page_ar || "--") : (k.top_page_en || "--")}</div>
-        <span class="muted" style="font-size:0.75rem;">${k.total_reel_likes || 0} ${ar ? "إعجاب على الأخبار" : "reel likes"} · ${k.total_reel_dislikes || 0} ${ar ? "عدم إعجاب" : "dislikes"}</span>
-      </div>`;
+      <article class="atlas-kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-title">${ar ? "الأحداث المسجلة" : "Recorded Events"}</span>
+          <span class="kpi-badge">${ar ? "مباشر" : "Telemetry"}</span>
+        </div>
+        <div class="kpi-num">${k.total_events || 0}</div>
+        <div class="kpi-foot">${k.total_page_views || 0} ${ar ? "زيارة" : "page views"} · ${ar ? "الذروة" : "Peak"} ${k.peak_hour_utc || "--"} UTC</div>
+      </article>
+      <article class="atlas-kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-title">${ar ? "الوقت النشط على المنصة" : "Total Active Time"}</span>
+          <span class="kpi-badge kpi-badge--bright">${ar ? "دقائق" : "Active"}</span>
+        </div>
+        <div class="kpi-num">${k.total_active_minutes || 0} <span style="font-size:0.9rem;font-weight:500;">min</span></div>
+        <div class="kpi-foot">${ar ? "متوسط" : "Avg"} ${k.avg_session_dwell_sec || 0}s · ${ar ? "وسيط" : "Median"} ${k.median_session_dwell_sec || 0}s</div>
+      </article>
+      <article class="atlas-kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-title">${ar ? "الجلسات والعودة" : "Sessions &amp; Retention"}</span>
+          <span class="kpi-badge">${k.return_rate_pct || 0}%</span>
+        </div>
+        <div class="kpi-num">${k.active_sessions || 0}</div>
+        <div class="kpi-foot">${ar ? "عودة" : "Return"} ${k.return_rate_pct || 0}% · ${ar ? "ارتداد" : "Bounce"} ${k.bounce_rate_pct || 0}%</div>
+      </article>
+      <article class="atlas-kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-title">${ar ? "أكثر صفحة وإعجابات" : "Top Page &amp; Post Likes"}</span>
+          <span class="kpi-badge">${k.total_reel_likes || 0} ${ar ? "إعجاب" : "Likes"}</span>
+        </div>
+        <div class="kpi-num kpi-num--compact">${ar ? (k.top_page_ar || "--") : (k.top_page_en || "--")}</div>
+        <div class="kpi-foot">${k.total_reel_likes || 0} ${ar ? "إعجاب على الأخبار" : "reel likes"} · ${k.total_reel_dislikes || 0} ${ar ? "عدم إعجاب" : "dislikes"}</div>
+      </article>`;
 
     this.renderPagesChart();
     this.renderRoleChart();
