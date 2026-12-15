@@ -246,13 +246,19 @@ def generate_llm_reply(
             try:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={gemini_key}"
                 payload = json.loads(json.dumps(base_payload))
+                if model_id.startswith(("gemini-3", "gemini-2.5")):
+                    # Thinking models share maxOutputTokens between internal thoughts and visible text;
+                    # reserve dedicated headroom so visible prose never truncates mid-sentence.
+                    payload["generationConfig"]["maxOutputTokens"] = max(int(max_tokens) + 2048, 3072)
+                    if model_id.startswith("gemini-3"):
+                        payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "low"}
                 if model_id.startswith("gemma-") and "system_instruction" in payload:
                     # Gemma endpoints sometimes reject system_instruction; prepend cleanly into first user turn
                     sys_txt = payload.pop("system_instruction")["parts"][0]["text"]
                     if payload["contents"]:
                         first_parts = payload["contents"][0].get("parts") or [{"text": ""}]
                         first_parts[0]["text"] = f"{sys_txt}\n\n{first_parts[0].get('text', '')}"
-                r = requests.post(url, json=payload, timeout=18)
+                r = requests.post(url, json=payload, timeout=28)
                 if r.status_code == 200:
                     txt = _extract_gemini_text(r.json())
                     if txt:

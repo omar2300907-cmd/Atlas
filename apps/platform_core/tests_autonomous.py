@@ -1696,12 +1696,31 @@ class AutonomousPlatformCoreTests(TestCase):
                 call_cloud_coding_llm("sys", "usr", role="orchestrator")
         self.assertIn("gemini-3.6-flash:generateContent", captured_urls[0])
 
-        # 2b. Reasoning RAG: multi-country extraction + Arabic bilingual query expansion + RRF citations
+        # 2b. Reasoning RAG: multi-country extraction + Arabic bilingual query expansion + RRF citations + Gemini 3 thinking budget headroom
         from src.llm.atlas_rag import _extract_mentioned_countries, retrieve_rag_context
         from src.llm.living_rag import _expand_bilingual_query, reindex_living_rag, search_living_rag
-        from src.llm.real_llm_engine import _DEFAULT_GEMINI_MODELS
+        from src.llm.real_llm_engine import _DEFAULT_GEMINI_MODELS, generate_llm_reply
 
         self.assertEqual(_DEFAULT_GEMINI_MODELS[0], "gemini-3.6-flash")
+        captured_gem_payloads = []
+        fake_gem_resp = MagicMock()
+        fake_gem_resp.status_code = 200
+        fake_gem_resp.json.return_value = {
+            "candidates": [{"content": {"parts": [{"thought": True, "text": "internal"}, {"text": "Complete grounded answer."}]}}]
+        }
+
+        def _mock_requests_post(url, json=None, timeout=None, **kwargs):
+            captured_gem_payloads.append((url, json))
+            return fake_gem_resp
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "fake_gkey"}, clear=False):
+            with patch("src.llm.real_llm_engine.requests.post", side_effect=_mock_requests_post):
+                out_txt, out_prov = generate_llm_reply("sys", [{"role": "user", "content": "hi"}], max_tokens=200)
+        self.assertEqual(out_txt, "Complete grounded answer.")
+        self.assertIn("gemini-3.6-flash", out_prov)
+        sent_gcfg = (captured_gem_payloads[0][1] or {}).get("generationConfig") or {}
+        self.assertGreaterEqual(sent_gcfg.get("maxOutputTokens", 0), 3072)
+        self.assertEqual((sent_gcfg.get("thinkingConfig") or {}).get("thinkingLevel"), "low")
         self.assertIn("inflation", _expand_bilingual_query("التضخم والذهب في مصر"))
         self.assertIn("gold", _expand_bilingual_query("التضخم والذهب في مصر"))
         found_isos = _extract_mentioned_countries("Compare Egypt vs Morocco and Turkey inflation", exclude_iso="EGY")

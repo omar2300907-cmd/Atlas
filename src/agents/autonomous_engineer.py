@@ -839,14 +839,17 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str, role: str = "cod
 
         for g_model in model_chain:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{g_model}:generateContent?key={gemini_key}"
+            gen_cfg: Dict[str, Any] = {
+                "temperature": 0.15,
+                "maxOutputTokens": 12288,
+                "responseMimeType": "application/json",
+            }
+            if g_model.startswith("gemini-3"):
+                gen_cfg["thinkingConfig"] = {"thinkingLevel": "medium" if role == "orchestrator" else "low"}
             body = json.dumps({
                 "system_instruction": {"parts": [{"text": system_prompt}]},
                 "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-                "generationConfig": {
-                    "temperature": 0.15,
-                    "maxOutputTokens": 8192,
-                    "responseMimeType": "application/json",
-                },
+                "generationConfig": gen_cfg,
             }).encode("utf-8")
             req = urllib.request.Request(
                 url,
