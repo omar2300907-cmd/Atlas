@@ -478,3 +478,129 @@ class GlobeStaticAssetsTests(TestCase):
             for ring in rings:
                 self.assertGreaterEqual(len(ring), 4, f"Ring with < 4 points in {iso}")
                 self.assertEqual(ring[0], ring[-1], f"Unclosed ring in {iso}")
+
+
+class GlobeFrontendOptimizationTests(TestCase):
+    EMOJI_RE = None
+
+    @classmethod
+    def _emoji_re(cls):
+        if cls.EMOJI_RE is None:
+            import re
+
+            cls.EMOJI_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+        return cls.EMOJI_RE
+
+    def test_globe_template_uses_lite_api_preloads_spinner_and_drops_eager_d3(self):
+        import re
+
+        base = Path(settings.BASE_DIR)
+        globe_html_path = base / "apps" / "web" / "templates" / "web" / "globe.html"
+        vasturiano_path = base / "apps" / "web" / "static" / "web" / "js" / "globe_vasturiano.js"
+        loader_path = base / "apps" / "web" / "static" / "web" / "js" / "atlas_loader.js"
+
+        globe_html = globe_html_path.read_text(encoding="utf-8")
+        vasturiano_js = vasturiano_path.read_text(encoding="utf-8")
+        loader_js = loader_path.read_text(encoding="utf-8")
+
+        # Preloads for WebP globe texture and simplified GeoJSON
+        self.assertRegex(
+            globe_html,
+            r'<link[^>]+rel="preload"[^>]+as="image"[^>]+earth-night\.webp',
+        )
+        self.assertRegex(
+            globe_html,
+            r'<link[^>]+rel="preload"[^>]+as="fetch"[^>]+countries_lite\.geojson[^"]*?\?v=\{\{\s*static_ver\s*\}\}',
+        )
+
+        # No eager d3.min.js <script> tag; versioned globe_vasturiano.js
+        self.assertNotIn("vendor/d3.min.js", globe_html)
+        self.assertIn("globe_vasturiano.js' %}?v={{ static_ver }}", globe_html)
+
+        # Split APIs, stale-click sequence guard, and deferred history loader
+        self.assertIn("/globe/risk-data?lite=1", globe_html)
+        self.assertNotRegex(globe_html, r'ATLAS_CORE\.api\(\s*["\']/globe/risk-data["\']')
+        self.assertIn("/globe/country/", globe_html)
+        self.assertIn("_detailReqSeq", globe_html)
+        self.assertIn("detailCache", globe_html)
+        self.assertIn("ensureHistory", globe_html)
+
+        # Monochrome viewport spinner replaces forced 3400ms lock
+        self.assertIn('id="globe-spinner-overlay"', globe_html)
+        self.assertIn(".globe-spinner-overlay", globe_html)
+        self.assertNotIn("beginLongLoad(0, { minMs: 3400 })", globe_html)
+        self.assertNotIn("minMs: 3400", globe_html)
+
+        # Zero emojis across all modified frontend files
+        emoji_re = self._emoji_re()
+        for label, content in (
+            ("globe.html", globe_html),
+            ("globe_vasturiano.js", vasturiano_js),
+            ("atlas_loader.js", loader_js),
+        ):
+            self.assertIsNone(emoji_re.search(content), f"Emoji detected in {label}")
+
+        # Rendered /globe/ response check for an authenticated user
+        User = get_user_model()
+        user = User.objects.create_user(username="globe_speed_tester", password="pw")
+        client = Client()
+        client.force_login(user)
+        resp = client.get("/globe/")
+        self.assertEqual(resp.status_code, 200)
+        rendered = resp.content.decode("utf-8")
+        ver = settings.ATLAS_STATIC_VERSION
+        self.assertIn("earth-night.webp", rendered)
+        self.assertIn(f"countries_lite.geojson?v={ver}", rendered)
+        self.assertIn(f"globe_vasturiano.js?v={ver}", rendered)
+        self.assertIn('id="globe-spinner-overlay"', rendered)
+        self.assertIsNone(
+            re.search(r'<script[^>]+vendor/d3\.min\.js', rendered),
+            "Eager d3.min.js script tag must not be emitted on /globe/",
+        )
+
+    def test_globe_vasturiano_uses_webp_pure_js_centroids_and_gpu_guards(self):
+        base = Path(settings.BASE_DIR)
+        js = (
+            base / "apps" / "web" / "static" / "web" / "js" / "globe_vasturiano.js"
+        ).read_text(encoding="utf-8")
+
+        for asset in (
+            "earth-night.webp",
+            "earth-blue-marble.webp",
+            "earth-dark.webp",
+            "earth-topology.webp",
+            "night-sky.webp",
+            "countries_lite.geojson",
+        ):
+            self.assertIn(asset, js)
+
+        for legacy in (
+            "earth-night.jpg",
+            "earth-blue-marble.jpg",
+            "earth-dark.jpg",
+            "earth-topology.png",
+            "night-sky.png",
+            "countries.geojson",
+        ):
+            self.assertNotIn(legacy, js)
+
+        self.assertIn("computeRingCentroid", js)
+        self.assertIn("setPixelRatio", js)
+        self.assertIn("hoverD === self.hoverFeature", js)
+        self.assertIn("vendor/d3.min.js", js)
+        self.assertRegex(js, r"async\s+init\s*\(\s*dataset\s*,\s*preloadedGeo")
+
+    def test_atlas_loader_keeps_website_boot_but_excludes_globe_forced_lock(self):
+        import re
+
+        base = Path(settings.BASE_DIR)
+        js = (
+            base / "apps" / "web" / "static" / "web" / "js" / "atlas_loader.js"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("FULL_CYCLE_MIN_MS = 3400", js)
+        self.assertIn("isWebsiteBoot", js)
+        self.assertIn("isGlobePage", js)
+        self.assertNotRegex(js, r"isWebsiteBoot\s*\|\|\s*isGlobePage")
+        self.assertRegex(js, r"else\s+if\s*\(\s*isGlobePage\s*\)[\s\S]{0,240}hide\(true\)")
+

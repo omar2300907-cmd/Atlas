@@ -6,8 +6,7 @@
  *      Plays at least 1 complete 395-triangle assembly cycle (3400ms: scatter -> snap -> brief crisp hold)
  *      and fades out once page assets finish loading.
  *   2. 3D World Globe (/globe/):
- *      Always plays at least 1 complete assembly cycle (3400ms) while WebGL, GeoJSON, and 222-country
- *      data finish booting behind the overlay, revealing the ready globe smoothly.
+ *      Uses its own instant monochrome viewport spinner instead of the 395-triangle overlay lock.
  *   3. All other pages & clicks:
  *      Completely instant (zero loader) unless loading actually stalls beyond 2000ms (2 seconds).
  *   4. Automatic pause-when-hidden (0% idle GPU/CPU), Back-button bfcache safety, and print safety.
@@ -216,8 +215,14 @@
 
   if (keepPreview) {
     show({ instant: true, minMs: 0 });
-  } else if (!fastPreview && (isWebsiteBoot || isGlobePage)) {
-    // Website open/reload OR 3D Globe: always play at least one full assembly cycle (3.4s)
+  } else if (isGlobePage) {
+    // 3D Globe uses its own instant monochrome viewport spinner; never lock with the 395-triangle overlay
+    try {
+      sessionStorage.setItem("atlas_site_booted", "1");
+    } catch (e) {}
+    hide(true);
+  } else if (!fastPreview && isWebsiteBoot) {
+    // Website open/reload on non-globe pages: always play at least one full assembly cycle (3.4s)
     try {
       sessionStorage.setItem("atlas_site_booted", "1");
     } catch (e) {}

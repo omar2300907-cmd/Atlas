@@ -1,8 +1,8 @@
 /**
  * ATLAS 3D World Globe — Powered by vasturiano/globe.gl (Official Choropleth + Maritime Arcs Style)
  * ===================================================================================================
- * Uses official globe.gl / three-globe high-res NASA textures (earth-night.jpg, earth-blue-marble.jpg,
- * earth-dark.jpg, earth-topology.png, night-sky.png), 3D extruded country polygons dynamically colored
+ * Uses official globe.gl / three-globe high-res NASA textures (earth-night.webp, earth-blue-marble.webp,
+ * earth-dark.webp, earth-topology.webp, night-sky.webp), 3D extruded country polygons dynamically colored
  * by threat percentage, hover elevation transitions, animated Red Sea/Suez & Strait of Hormuz trade arcs,
  * and smooth click-to-zoom camera focusing.
  */
@@ -35,10 +35,89 @@
     return "#10B981";
   }
 
+  /**
+   * Computes a lightweight [lat, lng] centroid from the largest exterior ring bounding box.
+   * Used only as fallback when riskMap[iso] lacks non-zero coordinates.
+   */
+  function computeRingCentroid(geometry) {
+    if (!geometry || !geometry.coordinates) return [26.8, 30.8];
+    let rings = [];
+    if (geometry.type === "Polygon") {
+      if (geometry.coordinates[0]) rings = [geometry.coordinates[0]];
+    } else if (geometry.type === "MultiPolygon") {
+      rings = geometry.coordinates.map((p) => p && p[0]).filter(Boolean);
+    }
+    if (!rings.length) return [26.8, 30.8];
+
+    let bestArea = -1;
+    let bestBbox = [30.8, 26.8, 30.8, 26.8];
+    for (const ring of rings) {
+      if (!ring || !ring.length) continue;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const pt of ring) {
+        const x = Number(pt[0]);
+        const y = Number(pt[1]);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      if (!Number.isFinite(minX)) continue;
+      const area = (maxX - minX) * (maxY - minY);
+      if (area > bestArea || bestArea < 0) {
+        bestArea = area;
+        bestBbox = [minX, minY, maxX, maxY];
+      }
+    }
+    if (bestArea < 0) return [26.8, 30.8];
+    const lat = (bestBbox[1] + bestBbox[3]) / 2;
+    const lng = (bestBbox[0] + bestBbox[2]) / 2;
+    return [Number.isFinite(lat) ? lat : 26.8, Number.isFinite(lng) ? lng : 30.8];
+  }
+
+  function getRecordCoords(rec) {
+    if (!rec) return null;
+    const lat = Number(rec.lat);
+    const lng = Number(rec.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
+      return [lat, lng];
+    }
+    return null;
+  }
+
+  let _d3LoadPromise = null;
+  function ensureD3Loaded() {
+    if (typeof window.d3 !== "undefined") return Promise.resolve(window.d3);
+    if (_d3LoadPromise) return _d3LoadPromise;
+    _d3LoadPromise = new Promise((resolve, reject) => {
+      const existing = document.getElementById("atlas-d3-fallback-script");
+      if (existing) {
+        existing.addEventListener("load", () => resolve(window.d3), { once: true });
+        existing.addEventListener("error", (err) => {
+          _d3LoadPromise = null;
+          reject(err);
+        }, { once: true });
+        return;
+      }
+      const script = document.createElement("script");
+      script.id = "atlas-d3-fallback-script";
+      script.src = `/static/web/vendor/d3.min.js?v=${encodeURIComponent(window.ATLAS_STATIC_VER || "1")}`;
+      script.async = true;
+      script.onload = () => resolve(window.d3);
+      script.onerror = (err) => {
+        _d3LoadPromise = null;
+        reject(err);
+      };
+      document.head.appendChild(script);
+    });
+    return _d3LoadPromise;
+  }
+
   const TEXTURES = {
-    night: "/static/web/img/globe/earth-night.jpg",
-    marble: "/static/web/img/globe/earth-blue-marble.jpg",
-    dark: "/static/web/img/globe/earth-dark.jpg",
+    night: "/static/web/img/globe/earth-night.webp",
+    marble: "/static/web/img/globe/earth-blue-marble.webp",
+    dark: "/static/web/img/globe/earth-dark.webp",
   };
 
   // Real maritime, energy & tariff shock corridors worldwide (Red Sea, Hormuz/Oman/UAE, Black Sea, US-EU, Taiwan Strait)
@@ -89,29 +168,32 @@
       }
     }
 
-    async init(dataset) {
+    async init(dataset, preloadedGeo = null) {
       this.countries = dataset.countries || [];
       this.riskMap = {};
       for (const c of this.countries) this.riskMap[c.iso3] = c;
 
-      const geo = await fetch("/static/web/data/countries.geojson").then((r) => r.json());
+      const geo = preloadedGeo && Array.isArray(preloadedGeo.features)
+        ? preloadedGeo
+        : await fetch(
+            `/static/web/data/countries_lite.geojson?v=${encodeURIComponent(window.ATLAS_STATIC_VER || "1")}`
+          ).then((r) => r.json());
       this.features = (geo.features || []).filter((f) => {
         const iso = resolveIso3(f);
         return iso !== "ATA" && iso !== "ATF" && (f.properties?.ADMIN || "") !== "Antarctica";
       });
       for (const f of this.features) {
-        f._iso3 = resolveIso3(f);
-        if (window.d3 && d3.geoCentroid) {
-          const ct = d3.geoCentroid(f);
-          f._lat = Number.isFinite(ct[1]) ? ct[1] : 26.8;
-          f._lng = Number.isFinite(ct[0]) ? ct[0] : 30.8;
-        }
+        const iso = resolveIso3(f);
+        f._iso3 = iso;
+        const coords = getRecordCoords(this.riskMap[iso]) || computeRingCentroid(f.geometry);
+        f._lat = coords[0];
+        f._lng = coords[1];
       }
 
       if (this._hasWebGL() && typeof window.Globe === "function") {
         this._mountGlobeGL(dataset);
       } else {
-        this._mountD3Fallback();
+        await this._mountD3Fallback();
       }
     }
 
@@ -131,8 +213,8 @@
         .width(w)
         .height(h)
         .globeImageUrl(TEXTURES[this.currentSkin])
-        .bumpImageUrl("/static/web/img/globe/earth-topology.png")
-        .backgroundImageUrl("/static/web/img/globe/night-sky.png")
+        .bumpImageUrl("/static/web/img/globe/earth-topology.webp")
+        .backgroundImageUrl("/static/web/img/globe/night-sky.webp")
         .showAtmosphere(true)
         .atmosphereColor("#38BDF8")
         .atmosphereAltitude(0.20)
@@ -180,6 +262,7 @@
           </div>`;
         })
         .onPolygonHover((hoverD) => {
+          if (hoverD === self.hoverFeature) return;
           self.hoverFeature = hoverD;
           world
             .polygonAltitude(world.polygonAltitude())
@@ -204,6 +287,11 @@
         .ringPropagationSpeed("propagationSpeed")
         .ringRepeatPeriod("repeatPeriod");
 
+      const r = world.renderer && world.renderer();
+      if (r && r.setPixelRatio) {
+        r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      }
+
       const ctrl = world.controls();
       ctrl.autoRotate = this.autoRotate;
       ctrl.autoRotateSpeed = 0.45;
@@ -221,7 +309,15 @@
       });
     }
 
-    _mountD3Fallback() {
+    async _mountD3Fallback() {
+      if (typeof window.d3 === "undefined") {
+        try {
+          await ensureD3Loaded();
+        } catch (e) {
+          return;
+        }
+      }
+      if (typeof window.d3 === "undefined") return;
       const self = this;
       const w = this.el.clientWidth || 960;
       const h = this.el.clientHeight || 680;
@@ -258,9 +354,9 @@
       this.autoRotate = false;
       const rec = this.riskMap[iso];
       const poly = this.features.find((f) => f._iso3 === iso);
-      let lat = (rec && rec.lat) || (poly && poly._lat) || 26.8;
-      let lng = (rec && rec.lng) || (poly && poly._lng) || 30.8;
-      if (lat === 0 && lng === 0 && poly) { lat = poly._lat; lng = poly._lng; }
+      const recCoords = getRecordCoords(rec);
+      const lat = recCoords ? recCoords[0] : (poly && Number.isFinite(poly._lat) ? poly._lat : 26.8);
+      const lng = recCoords ? recCoords[1] : (poly && Number.isFinite(poly._lng) ? poly._lng : 30.8);
 
       if (this.globe) {
         this.globe.controls().autoRotate = false;
