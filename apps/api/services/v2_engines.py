@@ -130,6 +130,46 @@ WALLET_DICTIONARY: List[Dict[str, str]] = [
 _GLOBE_CACHE: Optional[Dict[str, Any]] = None
 _GLOBE_CACHE_TS: float = 0.0
 _GLOBE_CACHE_TTL_SEC: float = 900.0  # Auto-refresh every 15m so 3-hour Azure timer updates all Gunicorn workers smoothly
+_GLOBE_CACHE_LITE: Optional[Dict[str, Any]] = None
+_GLOBE_CACHE_META: Optional[Dict[str, Any]] = None
+_GLOBE_CACHE_BY_ISO: Dict[str, Dict[str, Any]] = {}
+
+GLOBE_LITE_COUNTRY_FIELDS: Tuple[str, ...] = (
+    "iso3",
+    "iso2",
+    "name",
+    "region",
+    "lat",
+    "lng",
+    "global_rank",
+    "effective_realtime_risk_pct",
+    "risk_tier",
+    "threat_band",
+    "threat_color",
+    "status_badge_en",
+    "status_badge_ar",
+    "hidden_stress_flag",
+    "current_year",
+    "forecast_year",
+    "forecast_year_2",
+    "current_gdp_pct",
+    "predicted_gdp_pct",
+    "predicted_gdp_range",
+    "predicted_gdp_2028_pct",
+    "current_cpi_pct",
+    "predicted_cpi_pct",
+    "predicted_cpi_range",
+    "predicted_cpi_2028_pct",
+    "cum_5y_inflation_pct",
+    "price_5y_multiplier",
+)
+GLOBE_LITE_HOTSPOT_FIELDS: Tuple[str, ...] = (
+    "iso3",
+    "lat",
+    "lng",
+    "threat_color",
+    "effective_realtime_risk_pct",
+)
 
 
 def risk_pct_to_color(pct: float) -> Tuple[str, str]:
@@ -503,10 +543,43 @@ def get_market_indexes_snapshot(country_iso3: str = "EGY") -> Dict[str, Any]:
     }
 
 
+def _populate_derived_globe_caches(dataset: Dict[str, Any]) -> None:
+    """Builds lite, meta, and ISO3-indexed projections from the full globe dataset."""
+    global _GLOBE_CACHE_LITE, _GLOBE_CACHE_META, _GLOBE_CACHE_BY_ISO
+    countries = dataset.get("countries", [])
+    hotspots = dataset.get("hotspots", [])
+    _GLOBE_CACHE_BY_ISO = {
+        str(rec["iso3"]).upper(): rec
+        for rec in countries
+        if rec.get("iso3")
+    }
+    _GLOBE_CACHE_META = {
+        "total_countries": dataset.get("total_countries", len(countries)),
+        "tier_counts": dataset.get("tier_counts", {}),
+        "chronic_validation": dataset.get("chronic_validation", {}),
+        "mlops_status": dataset.get("mlops_status", {}),
+    }
+    _GLOBE_CACHE_LITE = {
+        **_GLOBE_CACHE_META,
+        "hotspots": [
+            {k: h[k] for k in GLOBE_LITE_HOTSPOT_FIELDS if k in h}
+            for h in hotspots
+        ],
+        "countries": [
+            {k: rec[k] for k in GLOBE_LITE_COUNTRY_FIELDS if k in rec}
+            for rec in countries
+        ],
+    }
+
+
 def invalidate_globe_cache() -> None:
-    global _GLOBE_CACHE, _GLOBE_CACHE_TS
+    """Clears the full globe cache and all derived lite, meta, and per-ISO caches."""
+    global _GLOBE_CACHE, _GLOBE_CACHE_TS, _GLOBE_CACHE_LITE, _GLOBE_CACHE_META, _GLOBE_CACHE_BY_ISO
     _GLOBE_CACHE = None
     _GLOBE_CACHE_TS = 0.0
+    _GLOBE_CACHE_LITE = None
+    _GLOBE_CACHE_META = None
+    _GLOBE_CACHE_BY_ISO = {}
 
 
 PAIN_CATEGORY_LABELS = {
@@ -777,6 +850,12 @@ def get_globe_risk_dataset(force_refresh: bool = False) -> Dict[str, Any]:
     global _GLOBE_CACHE, _GLOBE_CACHE_TS
     now_ts = datetime.now(timezone.utc).timestamp()
     if _GLOBE_CACHE is not None and not force_refresh and (now_ts - _GLOBE_CACHE_TS) < _GLOBE_CACHE_TTL_SEC:
+        if (
+            _GLOBE_CACHE_LITE is None
+            or _GLOBE_CACHE_META is None
+            or (_GLOBE_CACHE.get("countries") and not _GLOBE_CACHE_BY_ISO)
+        ):
+            _populate_derived_globe_caches(_GLOBE_CACHE)
         return _GLOBE_CACHE
 
     ew_dir = BASE_DIR / "results" / "early_warning"
@@ -1035,7 +1114,31 @@ def get_globe_risk_dataset(force_refresh: bool = False) -> Dict[str, Any]:
         "countries": records,
     }
     _GLOBE_CACHE_TS = now_ts
+    _populate_derived_globe_caches(_GLOBE_CACHE)
     return _GLOBE_CACHE
+
+
+def get_globe_risk_dataset_lite(force_refresh: bool = False) -> Dict[str, Any]:
+    """Returns the compact 222-country globe summary payload without heavy prose or timelines."""
+    get_globe_risk_dataset(force_refresh=force_refresh)
+    assert _GLOBE_CACHE_LITE is not None
+    return _GLOBE_CACHE_LITE
+
+
+def get_globe_risk_meta(force_refresh: bool = False) -> Dict[str, Any]:
+    """Returns lightweight global globe metadata and MLOps status (<1 KB)."""
+    get_globe_risk_dataset(force_refresh=force_refresh)
+    assert _GLOBE_CACHE_META is not None
+    return _GLOBE_CACHE_META
+
+
+def get_globe_country_detail(country_iso3: str) -> Optional[Dict[str, Any]]:
+    """Returns full country dossier by case-insensitive ISO3 code, or None if unknown."""
+    iso = (country_iso3 or "").strip().upper()
+    if not iso:
+        return None
+    get_globe_risk_dataset()
+    return _GLOBE_CACHE_BY_ISO.get(iso)
 
 
 def get_country_latest_macro(country_iso3: str) -> Dict[str, float]:

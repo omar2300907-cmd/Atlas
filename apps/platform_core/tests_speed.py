@@ -71,3 +71,181 @@ class StaticCachingTests(TestCase):
         self.assertIn(f"atlas_loader.css?v={ver}", brief_body)
         self.assertIn(f"atlas_loader.js?v={ver}", brief_body)
         self.assertIn(f"i18n_full.js?v={ver}", brief_body)
+
+
+class GlobeApiSplitTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from apps.warehouse.models import Country
+
+        Country.objects.get_or_create(
+            iso3="EGY",
+            defaults={
+                "iso2": "EG",
+                "name": "Egypt",
+                "region": "Middle East & North Africa",
+                "income_group": "Lower middle income",
+                "capital": "Cairo",
+                "latitude": 30.04,
+                "longitude": 31.23,
+            },
+        )
+        Country.objects.get_or_create(
+            iso3="VEN",
+            defaults={
+                "iso2": "VE",
+                "name": "Venezuela, RB",
+                "region": "Latin America & Caribbean",
+                "income_group": "Upper middle income",
+                "capital": "Caracas",
+                "latitude": 10.48,
+                "longitude": -66.90,
+            },
+        )
+
+    def setUp(self):
+        from apps.api.services.v2_engines import invalidate_globe_cache
+
+        invalidate_globe_cache()
+
+    def tearDown(self):
+        from apps.api.services.v2_engines import invalidate_globe_cache
+
+        invalidate_globe_cache()
+
+    def test_globe_risk_data_lite_and_meta_only_and_backward_compat(self):
+        from apps.api.services.v2_engines import GLOBE_LITE_COUNTRY_FIELDS
+
+        client = Client()
+
+        full_resp = client.get("/api/globe/risk-data")
+        self.assertEqual(full_resp.status_code, 200)
+        self.assertIn("max-age=300", full_resp.headers.get("Cache-Control", ""))
+        self.assertIn("stale-while-revalidate=600", full_resp.headers.get("Cache-Control", ""))
+        full_data = full_resp.json()
+        self.assertGreater(full_data["total_countries"], 150)
+        self.assertIn("story_2000_2026_en", full_data["countries"][0])
+
+        lite_resp = client.get("/api/globe/risk-data?lite=1")
+        self.assertEqual(lite_resp.status_code, 200)
+        self.assertIn("max-age=300", lite_resp.headers.get("Cache-Control", ""))
+        self.assertIn("stale-while-revalidate=600", lite_resp.headers.get("Cache-Control", ""))
+        lite_data = lite_resp.json()
+        self.assertEqual(lite_data["total_countries"], full_data["total_countries"])
+        self.assertEqual(len(lite_data["countries"]), len(full_data["countries"]))
+
+        required_summary_keys = (
+            "iso3",
+            "name",
+            "effective_realtime_risk_pct",
+            "threat_color",
+            "status_badge_en",
+            "current_gdp_pct",
+            "predicted_gdp_pct",
+            "current_cpi_pct",
+            "predicted_cpi_pct",
+        )
+        omitted_heavy_keys = (
+            "story_2000_2026_en",
+            "inside_story_en",
+            "timeline_2000_2026",
+            "recent_news",
+            "top_drivers",
+        )
+        for rec in lite_data["countries"]:
+            self.assertEqual(set(rec.keys()), set(GLOBE_LITE_COUNTRY_FIELDS))
+            for k in required_summary_keys:
+                self.assertIn(k, rec)
+            for k in omitted_heavy_keys:
+                self.assertNotIn(k, rec)
+
+        self.assertGreater(len(lite_data["hotspots"]), 0)
+        expected_hotspot_keys = {"iso3", "lat", "lng", "threat_color", "effective_realtime_risk_pct"}
+        for hs in lite_data["hotspots"]:
+            self.assertEqual(set(hs.keys()), expected_hotspot_keys)
+
+        self.assertLess(len(lite_resp.content), 0.25 * len(full_resp.content))
+
+        meta_resp = client.get("/api/globe/risk-data?meta_only=1")
+        self.assertEqual(meta_resp.status_code, 200)
+        self.assertIn("max-age=300", meta_resp.headers.get("Cache-Control", ""))
+        self.assertIn("stale-while-revalidate=600", meta_resp.headers.get("Cache-Control", ""))
+        meta_data = meta_resp.json()
+        for k in ("mlops_status", "total_countries", "tier_counts", "chronic_validation"):
+            self.assertIn(k, meta_data)
+        self.assertNotIn("countries", meta_data)
+        self.assertLess(len(meta_resp.content), 4096)
+
+    def test_globe_country_detail_endpoint_case_and_404(self):
+        from apps.api.services.v2_engines import get_globe_country_detail
+
+        client = Client()
+        resp = client.get("/api/globe/country/EGY")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("max-age=300", resp.headers.get("Cache-Control", ""))
+        self.assertIn("stale-while-revalidate=600", resp.headers.get("Cache-Control", ""))
+        egy = resp.json()
+        self.assertEqual(egy["iso3"], "EGY")
+        self.assertIn("story_2000_2026_en", egy)
+        self.assertIn("timeline_2000_2026", egy)
+        self.assertIn("top_drivers", egy)
+
+        lower_resp = client.get("/api/globe/country/egy")
+        self.assertEqual(lower_resp.status_code, 200)
+        self.assertEqual(lower_resp.json()["iso3"], "EGY")
+
+        padded = get_globe_country_detail(" egy ")
+        self.assertIsNotNone(padded)
+        self.assertEqual(padded["iso3"], "EGY")
+
+        missing_resp = client.get("/api/globe/country/ZZZ")
+        self.assertEqual(missing_resp.status_code, 404)
+        self.assertNotIn("max-age=300", missing_resp.headers.get("Cache-Control", ""))
+
+    def test_globe_history_has_cache_control_header(self):
+        client = Client()
+        resp = client.get("/api/globe/history-2000-2026")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("max-age=300", resp.headers.get("Cache-Control", ""))
+        self.assertIn("stale-while-revalidate=600", resp.headers.get("Cache-Control", ""))
+
+    def test_invalidate_globe_cache_clears_all_derived_caches(self):
+        from apps.api.services import v2_engines
+
+        full = v2_engines.get_globe_risk_dataset()
+        lite = v2_engines.get_globe_risk_dataset_lite()
+        meta = v2_engines.get_globe_risk_meta()
+        egy = v2_engines.get_globe_country_detail("EGY")
+
+        self.assertIsNotNone(full)
+        self.assertIsNotNone(lite)
+        self.assertIsNotNone(meta)
+        self.assertIsNotNone(egy)
+        self.assertIsNotNone(v2_engines._GLOBE_CACHE)
+        self.assertIsNotNone(v2_engines._GLOBE_CACHE_LITE)
+        self.assertIsNotNone(v2_engines._GLOBE_CACHE_META)
+        self.assertTrue(bool(v2_engines._GLOBE_CACHE_BY_ISO))
+
+        v2_engines.invalidate_globe_cache()
+
+        self.assertIsNone(v2_engines._GLOBE_CACHE)
+        self.assertEqual(v2_engines._GLOBE_CACHE_TS, 0.0)
+        self.assertIsNone(v2_engines._GLOBE_CACHE_LITE)
+        self.assertIsNone(v2_engines._GLOBE_CACHE_META)
+        self.assertEqual(v2_engines._GLOBE_CACHE_BY_ISO, {})
+
+        # Live Voices From Inside submission must invalidate all derived caches too
+        v2_engines.get_globe_risk_dataset_lite()
+        self.assertIsNotNone(v2_engines._GLOBE_CACHE_LITE)
+        v2_engines.submit_citizen_story(
+            country_iso3="EGY",
+            pain_category="food_prices",
+            stress_level=4,
+            story="Cooking oil prices climbed this week in local markets.",
+            city="Cairo",
+            reporter_name="Test Resident",
+        )
+        self.assertIsNone(v2_engines._GLOBE_CACHE)
+        self.assertIsNone(v2_engines._GLOBE_CACHE_LITE)
+        self.assertIsNone(v2_engines._GLOBE_CACHE_META)
+        self.assertEqual(v2_engines._GLOBE_CACHE_BY_ISO, {})
