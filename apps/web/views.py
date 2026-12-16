@@ -31,6 +31,7 @@ def _base_context(active_page: str) -> dict:
         "enabled_count": ms["enabled_count"],
         "active_page": active_page,
         "google_client_id": getattr(dj_settings, "GOOGLE_CLIENT_ID", ""),
+        "static_ver": getattr(dj_settings, "ATLAS_STATIC_VERSION", "1"),
     }
 
 
@@ -205,6 +206,7 @@ def country_brief_view(request, country_iso3: str):
             "effect_ar": "يرفع مستوى الضغط" if val >= 0 else "يساعد في استقرار الاقتصاد",
         })
 
+    from django.conf import settings as dj_settings
     yrs = get_active_calendar_years()
     return render(
         request,
@@ -226,6 +228,7 @@ def country_brief_view(request, country_iso3: str):
             "peers": peers.get("peers", []),
             "stories_bundle": stories_bundle,
             "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+            "static_ver": getattr(dj_settings, "ATLAS_STATIC_VERSION", "1"),
         },
     )
 

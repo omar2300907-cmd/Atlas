@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="{% static 'web/css/studio.css' %}?v=9" />
-  <link rel="stylesheet" href="{% static 'web/css/atlas_loader.css' %}?v=2" />
-  <script>window.ATLAS_CONFIG = {{ milestone_json|safe }};</script>
+  <link rel="stylesheet" href="{% static 'web/css/studio.css' %}?v={{ static_ver }}" />
+  <link rel="stylesheet" href="{% static 'web/css/atlas_loader.css' %}?v={{ static_ver }}" />
+  <script>window.ATLAS_CONFIG = {{ milestone_json|safe }}; window.ATLAS_STATIC_VER = "{{ static_ver }}";</script>
   <script type="importmap">
     {
       "imports": {
@@ -357,7 +357,7 @@
 </head>
 <body>
   {% include "web/_atlas_loader.html" %}
-  <script src="{% static 'web/js/atlas_loader.js' %}?v=3"></script>
+  <script src="{% static 'web/js/atlas_loader.js' %}?v={{ static_ver }}"></script>
   <!-- Hidden SVG Crystal Glass Refraction Filter (White BT) — 100% offline data-URI lens map -->
   <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;">
     <defs>
@@ -859,10 +859,10 @@
   </div>
 
   <div class="toast" id="atlas-toast"></div>
-  <script src="{% static 'web/js/i18n_full.js' %}"></script>
-  <script src="{% static 'web/js/core.js' %}?v=11"></script>
+  <script src="{% static 'web/js/i18n_full.js' %}?v={{ static_ver }}"></script>
+  <script src="{% static 'web/js/core.js' %}?v={{ static_ver }}"></script>
   <script type="module">
-    import { mountAtlasOilSculpture } from "{% static 'web/js/atlas_oil_sculpture.js' %}?v=2";
+    import { mountAtlasOilSculpture } from "{% static 'web/js/atlas_oil_sculpture.js' %}?v={{ static_ver }}";
     const bootOil = () => mountAtlasOilSculpture("atlas-oil-3d-stage");
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", bootOil);
