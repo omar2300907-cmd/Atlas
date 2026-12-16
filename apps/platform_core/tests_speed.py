@@ -382,3 +382,99 @@ class GlobeCacheConcurrencyTests(TransactionTestCase):
         self.assertTrue(all(iso == "EGY" for iso in detail_results), f"Got unexpected detail results: {set(detail_results)}")
         self.assertTrue(all(cnt > 150 for cnt in lite_results))
         self.assertTrue(all(has_mlops and cnt > 150 for has_mlops, cnt in meta_results))
+
+
+class GlobeStaticAssetsTests(TestCase):
+    ISO_PRIORITY = ("ISO_A3", "ISO_A3_EH", "ADM0_A3", "WB_A3", "BRK_A3", "SOV_A3")
+    EXPECTED_PROP_KEYS = {"ISO_A3", "ISO_A3_EH", "ADM0_A3", "WB_A3", "BRK_A3", "SOV_A3", "ADMIN"}
+
+    @classmethod
+    def _resolve_iso3(cls, feature: dict) -> str:
+        props = feature.get("properties") or {}
+        for key in cls.ISO_PRIORITY:
+            val = props.get(key)
+            if val and val != "-99" and len(str(val)) == 3:
+                return str(val).upper()
+        return ""
+
+    def test_webp_globe_textures_exist_valid_and_compact(self):
+        from PIL import Image
+
+        globe_dir = Path(settings.BASE_DIR) / "apps" / "web" / "static" / "web" / "img" / "globe"
+        originals = (
+            "earth-night.jpg",
+            "earth-blue-marble.jpg",
+            "earth-dark.jpg",
+            "earth-topology.png",
+            "night-sky.png",
+        )
+        for name in originals:
+            orig_path = globe_dir / name
+            self.assertTrue(orig_path.is_file(), f"Original texture missing: {orig_path}")
+            self.assertGreater(orig_path.stat().st_size, 0)
+
+        webp_names = (
+            "earth-night.webp",
+            "earth-blue-marble.webp",
+            "earth-dark.webp",
+            "earth-topology.webp",
+            "night-sky.webp",
+        )
+        for name in webp_names:
+            webp_path = globe_dir / name
+            self.assertTrue(webp_path.is_file(), f"WebP texture missing: {webp_path}")
+            with Image.open(webp_path) as img:
+                self.assertEqual(img.format, "WEBP", f"Expected WEBP format for {name}, got {img.format}")
+                self.assertLessEqual(img.width, 2048, f"Expected width <= 2048 for {name}, got {img.width}")
+
+        boot_triplet = ("earth-night.webp", "earth-topology.webp", "night-sky.webp")
+        boot_bytes = sum((globe_dir / name).stat().st_size for name in boot_triplet)
+        self.assertLess(boot_bytes, 600_000, f"Boot WebP triplet too large: {boot_bytes} bytes")
+
+    def test_countries_lite_geojson_preserves_all_countries_and_valid_rings(self):
+        import json
+
+        data_dir = Path(settings.BASE_DIR) / "apps" / "web" / "static" / "web" / "data"
+        orig_path = data_dir / "countries.geojson"
+        lite_path = data_dir / "countries_lite.geojson"
+
+        self.assertTrue(orig_path.is_file(), f"Original countries.geojson missing: {orig_path}")
+        self.assertTrue(lite_path.is_file(), f"Simplified countries_lite.geojson missing: {lite_path}")
+        self.assertLess(lite_path.stat().st_size, 300_000, f"countries_lite.geojson too large: {lite_path.stat().st_size} bytes")
+
+        orig_data = json.loads(orig_path.read_text(encoding="utf-8"))
+        lite_data = json.loads(lite_path.read_text(encoding="utf-8"))
+
+        def non_antarctica_iso3_set(geojson_obj: dict) -> set[str]:
+            codes = set()
+            for feat in geojson_obj.get("features", []):
+                iso = self._resolve_iso3(feat)
+                admin = (feat.get("properties") or {}).get("ADMIN", "")
+                if iso in ("ATA", "ATF") or admin == "Antarctica":
+                    continue
+                if iso:
+                    codes.add(iso)
+            return codes
+
+        orig_isos = non_antarctica_iso3_set(orig_data)
+        lite_isos = non_antarctica_iso3_set(lite_data)
+        self.assertGreater(len(orig_isos), 150)
+        self.assertEqual(lite_isos, orig_isos)
+
+        for feat in lite_data.get("features", []):
+            props = feat.get("properties") or {}
+            self.assertEqual(set(props.keys()), self.EXPECTED_PROP_KEYS)
+            iso = self._resolve_iso3(feat)
+            admin = props.get("ADMIN", "")
+            self.assertNotIn(iso, ("ATA", "ATF"))
+            self.assertNotEqual(admin, "Antarctica")
+
+            geom = feat.get("geometry") or {}
+            gtype = geom.get("type")
+            coords = geom.get("coordinates") or []
+            self.assertIn(gtype, ("Polygon", "MultiPolygon"))
+            rings = coords if gtype == "Polygon" else [ring for poly in coords for ring in poly]
+            self.assertGreater(len(rings), 0)
+            for ring in rings:
+                self.assertGreaterEqual(len(ring), 4, f"Ring with < 4 points in {iso}")
+                self.assertEqual(ring[0], ring[-1], f"Unclosed ring in {iso}")
