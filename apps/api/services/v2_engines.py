@@ -11,6 +11,7 @@ Enforces:
 import json
 import math
 import statistics
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from datetime import datetime, timedelta, timezone
@@ -127,9 +128,50 @@ WALLET_DICTIONARY: List[Dict[str, str]] = [
     },
 ]
 
+_GLOBE_CACHE_LOCK = threading.RLock()
 _GLOBE_CACHE: Optional[Dict[str, Any]] = None
 _GLOBE_CACHE_TS: float = 0.0
 _GLOBE_CACHE_TTL_SEC: float = 900.0  # Auto-refresh every 15m so 3-hour Azure timer updates all Gunicorn workers smoothly
+_GLOBE_CACHE_LITE: Optional[Dict[str, Any]] = None
+_GLOBE_CACHE_META: Optional[Dict[str, Any]] = None
+_GLOBE_CACHE_BY_ISO: Dict[str, Dict[str, Any]] = {}
+
+GLOBE_LITE_COUNTRY_FIELDS: Tuple[str, ...] = (
+    "iso3",
+    "iso2",
+    "name",
+    "region",
+    "lat",
+    "lng",
+    "global_rank",
+    "effective_realtime_risk_pct",
+    "risk_tier",
+    "threat_band",
+    "threat_color",
+    "status_badge_en",
+    "status_badge_ar",
+    "hidden_stress_flag",
+    "current_year",
+    "forecast_year",
+    "forecast_year_2",
+    "current_gdp_pct",
+    "predicted_gdp_pct",
+    "predicted_gdp_range",
+    "predicted_gdp_2028_pct",
+    "current_cpi_pct",
+    "predicted_cpi_pct",
+    "predicted_cpi_range",
+    "predicted_cpi_2028_pct",
+    "cum_5y_inflation_pct",
+    "price_5y_multiplier",
+)
+GLOBE_LITE_HOTSPOT_FIELDS: Tuple[str, ...] = (
+    "iso3",
+    "lat",
+    "lng",
+    "threat_color",
+    "effective_realtime_risk_pct",
+)
 
 
 def risk_pct_to_color(pct: float) -> Tuple[str, str]:
@@ -503,10 +545,46 @@ def get_market_indexes_snapshot(country_iso3: str = "EGY") -> Dict[str, Any]:
     }
 
 
+def _build_derived_globe_caches(
+    dataset: Dict[str, Any],
+) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Dict[str, Any]]]:
+    """Builds lite, meta, and ISO3-indexed projections from a full globe dataset."""
+    countries = dataset.get("countries", [])
+    hotspots = dataset.get("hotspots", [])
+    by_iso = {
+        str(rec["iso3"]).upper(): rec
+        for rec in countries
+        if rec.get("iso3")
+    }
+    meta = {
+        "total_countries": dataset.get("total_countries", len(countries)),
+        "tier_counts": dataset.get("tier_counts", {}),
+        "chronic_validation": dataset.get("chronic_validation", {}),
+        "mlops_status": dataset.get("mlops_status", {}),
+    }
+    lite = {
+        **meta,
+        "hotspots": [
+            {k: h[k] for k in GLOBE_LITE_HOTSPOT_FIELDS if k in h}
+            for h in hotspots
+        ],
+        "countries": [
+            {k: rec[k] for k in GLOBE_LITE_COUNTRY_FIELDS if k in rec}
+            for rec in countries
+        ],
+    }
+    return lite, meta, by_iso
+
+
 def invalidate_globe_cache() -> None:
-    global _GLOBE_CACHE, _GLOBE_CACHE_TS
-    _GLOBE_CACHE = None
-    _GLOBE_CACHE_TS = 0.0
+    """Clears the full globe cache and all derived lite, meta, and per-ISO caches."""
+    global _GLOBE_CACHE, _GLOBE_CACHE_TS, _GLOBE_CACHE_LITE, _GLOBE_CACHE_META, _GLOBE_CACHE_BY_ISO
+    with _GLOBE_CACHE_LOCK:
+        _GLOBE_CACHE = None
+        _GLOBE_CACHE_TS = 0.0
+        _GLOBE_CACHE_LITE = None
+        _GLOBE_CACHE_META = None
+        _GLOBE_CACHE_BY_ISO = {}
 
 
 PAIN_CATEGORY_LABELS = {
@@ -766,18 +844,8 @@ def submit_citizen_story(
     return get_country_citizen_stories(iso)
 
 
-def get_globe_risk_dataset(force_refresh: bool = False) -> Dict[str, Any]:
-    """
-    FR-15: Builds the full 222-country threat dataset for the interactive 3D World Globe.
-    Fuses 3 transparent layers:
-      • Layer A: 12m New Crisis Onset (LightGBM/XGBoost) + Geopolitical Overlay
-      • Layer B: 2000–2026 Chronic Structural Hardship (IMF WEO + WDI + Laeven–Valencia + Conflict Spells)
-      • Layer C: Voices From Inside (Citizen Ground-Truth Reports & Regional Household Surveys)
-    """
-    global _GLOBE_CACHE, _GLOBE_CACHE_TS
-    now_ts = datetime.now(timezone.utc).timestamp()
-    if _GLOBE_CACHE is not None and not force_refresh and (now_ts - _GLOBE_CACHE_TS) < _GLOBE_CACHE_TTL_SEC:
-        return _GLOBE_CACHE
+def _compute_globe_risk_dataset() -> Dict[str, Any]:
+    """Computes the full 222-country 3-layer risk dataset for the 3D World Globe."""
 
     ew_dir = BASE_DIR / "results" / "early_warning"
     nc_dir = BASE_DIR / "results" / "nowcasting"
@@ -1026,7 +1094,7 @@ def get_globe_risk_dataset(force_refresh: bool = False) -> Dict[str, Any]:
     for idx, rec in enumerate(records, start=1):
         rec["global_rank"] = idx
 
-    _GLOBE_CACHE = {
+    return {
         "total_countries": len(records),
         "tier_counts": tier_counts,
         "chronic_validation": chronic_meta,
@@ -1034,8 +1102,72 @@ def get_globe_risk_dataset(force_refresh: bool = False) -> Dict[str, Any]:
         "hotspots": [r for r in records if r["effective_realtime_risk_pct"] >= 60.0 and (r["lat"] != 0.0 or r["lng"] != 0.0)][:25],
         "countries": records,
     }
-    _GLOBE_CACHE_TS = now_ts
-    return _GLOBE_CACHE
+
+
+def _get_globe_cache_bundle(
+    force_refresh: bool = False,
+) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any], Dict[str, Dict[str, Any]]]:
+    """
+    Atomically reads or rebuilds (full, lite, meta, by_iso) under _GLOBE_CACHE_LOCK
+    and returns local references so concurrent invalidations/refreshes cannot tear
+    or observe stale derived caches.
+    """
+    global _GLOBE_CACHE, _GLOBE_CACHE_TS, _GLOBE_CACHE_LITE, _GLOBE_CACHE_META, _GLOBE_CACHE_BY_ISO
+    with _GLOBE_CACHE_LOCK:
+        now_ts = datetime.now(timezone.utc).timestamp()
+        full = _GLOBE_CACHE
+        if full is not None and not force_refresh and (now_ts - _GLOBE_CACHE_TS) < _GLOBE_CACHE_TTL_SEC:
+            lite = _GLOBE_CACHE_LITE
+            meta = _GLOBE_CACHE_META
+            by_iso = _GLOBE_CACHE_BY_ISO
+            if lite is None or meta is None or (full.get("countries") and not by_iso):
+                lite, meta, by_iso = _build_derived_globe_caches(full)
+                _GLOBE_CACHE_LITE = lite
+                _GLOBE_CACHE_META = meta
+                _GLOBE_CACHE_BY_ISO = by_iso
+            return full, lite, meta, by_iso
+
+        full = _compute_globe_risk_dataset()
+        lite, meta, by_iso = _build_derived_globe_caches(full)
+        _GLOBE_CACHE = full
+        _GLOBE_CACHE_TS = datetime.now(timezone.utc).timestamp()
+        _GLOBE_CACHE_LITE = lite
+        _GLOBE_CACHE_META = meta
+        _GLOBE_CACHE_BY_ISO = by_iso
+        return full, lite, meta, by_iso
+
+
+def get_globe_risk_dataset(force_refresh: bool = False) -> Dict[str, Any]:
+    """
+    FR-15: Builds the full 222-country threat dataset for the interactive 3D World Globe.
+    Fuses 3 transparent layers:
+      • Layer A: 12m New Crisis Onset (LightGBM/XGBoost) + Geopolitical Overlay
+      • Layer B: 2000–2026 Chronic Structural Hardship (IMF WEO + WDI + Laeven–Valencia + Conflict Spells)
+      • Layer C: Voices From Inside (Citizen Ground-Truth Reports & Regional Household Surveys)
+    """
+    full, _, _, _ = _get_globe_cache_bundle(force_refresh=force_refresh)
+    return full
+
+
+def get_globe_risk_dataset_lite(force_refresh: bool = False) -> Dict[str, Any]:
+    """Returns the compact 222-country globe summary payload without heavy prose or timelines."""
+    _, lite, _, _ = _get_globe_cache_bundle(force_refresh=force_refresh)
+    return lite
+
+
+def get_globe_risk_meta(force_refresh: bool = False) -> Dict[str, Any]:
+    """Returns lightweight global globe metadata and MLOps status (<1 KB)."""
+    _, _, meta, _ = _get_globe_cache_bundle(force_refresh=force_refresh)
+    return meta
+
+
+def get_globe_country_detail(country_iso3: str) -> Optional[Dict[str, Any]]:
+    """Returns full country dossier by case-insensitive ISO3 code, or None if unknown."""
+    iso = (country_iso3 or "").strip().upper()
+    if not iso:
+        return None
+    _, _, _, by_iso = _get_globe_cache_bundle()
+    return by_iso.get(iso)
 
 
 def get_country_latest_macro(country_iso3: str) -> Dict[str, float]:

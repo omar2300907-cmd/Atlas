@@ -18,6 +18,9 @@ from apps.platform_core.auth import require_roles, get_authenticated_user
 from apps.api.milestones import require_feature
 from apps.api.services.v2_engines import (
     get_globe_risk_dataset,
+    get_globe_risk_dataset_lite,
+    get_globe_risk_meta,
+    get_globe_country_detail,
     get_country_latest_macro,
     get_country_citizen_stories,
     submit_citizen_story,
@@ -40,20 +43,42 @@ from src.nowcasting.inference import (
 macro_router = Router(tags=["Country Intelligence & 3D Globe (FR-15..FR-23)"])
 
 
+GLOBE_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=600"
+
+
 # ── FR-15: 3D World Globe Risk Dataset + 2000–2026 Time Slider & Voices From Inside ──
 @macro_router.get("/globe/risk-data")
-def get_globe_data(request):
-    """Returns all 222 economies with 3-layer risk (Onset, Chronic 2000-2026, Voices From Inside), local SHAP, timelines & live news."""
+def get_globe_data(request, response: HttpResponse, lite: bool = False, meta_only: bool = False):
+    """Returns all 222 economies (full, compact ?lite=1 summary, or ?meta_only=1 metadata)."""
     require_feature("FR-15")
-    return get_globe_risk_dataset()
+    if meta_only:
+        payload = get_globe_risk_meta()
+    elif lite:
+        payload = get_globe_risk_dataset_lite()
+    else:
+        payload = get_globe_risk_dataset()
+    response["Cache-Control"] = GLOBE_CACHE_CONTROL
+    return payload
+
+
+@macro_router.get("/globe/country/{country_iso3}")
+def get_globe_country_data(request, response: HttpResponse, country_iso3: str):
+    """Returns the full dossier (story, timeline, local SHAP drivers, news & corridors) for one country ISO3."""
+    require_feature("FR-15")
+    rec = get_globe_country_detail(country_iso3)
+    if rec is None:
+        raise HttpError(404, f"Country '{country_iso3}' not found")
+    response["Cache-Control"] = GLOBE_CACHE_CONTROL
+    return rec
 
 
 @macro_router.get("/globe/history-2000-2026")
-def get_globe_history(request):
+def get_globe_history(request, response: HttpResponse):
     """Returns compact 2000–2026 annual Chronic Hardship scores across all 222 economies for the 3D Globe Time Slider."""
     require_feature("FR-15")
     hist = load_globe_history_2000_2026()
     meta = load_chronic_dossiers().get("metadata", {})
+    response["Cache-Control"] = GLOBE_CACHE_CONTROL
     return {
         "years": hist.get("years", list(range(2000, 2027))),
         "by_year": hist.get("by_year", {}),

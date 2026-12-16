@@ -80,7 +80,7 @@ const TRUST = {
   async init() {
     const [tr, gl] = await Promise.all([
       ATLAS_CORE.api("/trust/track-record"),
-      ATLAS_CORE.api("/globe/risk-data").catch(() => null),
+      ATLAS_CORE.api("/globe/risk-data?meta_only=1").catch(() => null),
     ]);
     this.data = tr;
     this.mlops = gl && gl.mlops_status ? gl.mlops_status : null;

@@ -2,6 +2,8 @@
 {% load static %}
 {% block title %}ATLAS — 3D World Crisis Globe (2000–2026){% endblock %}
 {% block extra_head %}
+<link rel="preload" as="image" href="{% static 'web/img/globe/earth-night.webp' %}" />
+<link rel="preload" as="fetch" crossorigin href="{% static 'web/data/countries_lite.geojson' %}?v={{ static_ver }}" />
 <style>
   .globe-viewport {
     position: relative; width: 100%; flex: 1; min-height: 0; height: calc(100dvh - 54px);
@@ -165,6 +167,28 @@
     background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.11);
     border-radius: 14px; padding: 11px 12px;
   }
+  .globe-spinner-overlay {
+    position: absolute; inset: 0; z-index: 40;
+    background: #020611;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    opacity: 1; visibility: visible;
+    transition: opacity 0.22s ease, visibility 0.22s ease;
+  }
+  .globe-spinner-overlay.is-hidden {
+    opacity: 0; visibility: hidden; pointer-events: none;
+  }
+  .globe-spinner-ring {
+    width: 44px; height: 44px; border-radius: 50%;
+    border: 3px solid rgba(226, 232, 240, 0.16);
+    border-top-color: #F4F4F6;
+    animation: globeSpinnerRotate 0.85s linear infinite;
+  }
+  .globe-spinner-caption {
+    font-size: 0.82rem; font-weight: 500; letter-spacing: 0.03em; color: #CBD5E1;
+  }
+  @keyframes globeSpinnerRotate {
+    to { transform: rotate(360deg); }
+  }
 </style>
 {% endblock %}
 
@@ -189,6 +213,23 @@
   </div>
 
   <div id="vasturiano-globe"></div>
+
+  <div id="globe-spinner-overlay" class="globe-spinner-overlay" role="status" aria-live="polite" data-no-i18n="1">
+    <div class="globe-spinner-ring" aria-hidden="true"></div>
+    <div class="globe-spinner-caption" id="globe-spinner-caption">Loading 3D World Globe...</div>
+  </div>
+  <script>
+    (function () {
+      try {
+        var urlLang = new URLSearchParams(window.location.search).get("lang");
+        var lang = (urlLang === "ar" || urlLang === "en") ? urlLang : (localStorage.getItem("atlas_lang") || "en");
+        var cap = document.getElementById("globe-spinner-caption");
+        if (cap && lang === "ar") {
+          cap.textContent = "جاري تحميل الكرة الأرضية ثلاثية الأبعاد...";
+        }
+      } catch (e) {}
+    })();
+  </script>
 
   <!-- Collapsible 3-Tab Country Intelligence Drawer (Risk + 2000-2026 Story + Voices From Inside) -->
   <aside class="globe-glass-drawer" id="globe-stats-drawer">
@@ -390,14 +431,20 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="{% static 'web/vendor/d3.min.js' %}"></script>
 <script src="{% static 'web/vendor/globe.gl.min.js' %}"></script>
-<script src="{% static 'web/js/globe_vasturiano.js' %}"></script>
+<script src="{% static 'web/js/globe_vasturiano.js' %}?v={{ static_ver }}"></script>
 <script>
 const G_PAGE = {
   globe: null,
   data: null,
   history: null,
+  _historyPromise: null,
+  detailCache: {},
+  _detailReqSeq: 0,
+  _voicesReqSeq: 0,
+  _spinnerFailsafe: null,
+  _playPending: false,
+  _renderedLang: null,
   activeIso: "EGY",
   activeTab: "risk",
   displayYear: 2026,
@@ -405,33 +452,86 @@ const G_PAGE = {
   drawerOpen: true,
   timelineOpen: true,
 
+  hideSpinner() {
+    if (this._spinnerFailsafe) {
+      clearTimeout(this._spinnerFailsafe);
+      this._spinnerFailsafe = null;
+    }
+    const el = document.getElementById("globe-spinner-overlay");
+    if (!el || el.classList.contains("is-hidden")) return;
+    el.classList.add("is-hidden");
+    setTimeout(() => {
+      if (el.classList.contains("is-hidden")) {
+        el.style.display = "none";
+      }
+    }, 240);
+  },
+
+  ensureHistory() {
+    if (this.history) return Promise.resolve(this.history);
+    if (this._historyPromise) return this._historyPromise;
+    this._historyPromise = ATLAS_CORE.api("/globe/history-2000-2026")
+      .then((hist) => {
+        this.history = hist || { years: [], by_year: {} };
+        return this.history;
+      })
+      .catch(() => {
+        this._historyPromise = null;
+        return { years: [], by_year: {} };
+      });
+    return this._historyPromise;
+  },
+
   async init() {
-    const loaderToken = window.ATLAS_LOADER ? window.ATLAS_LOADER.beginLongLoad(0, { minMs: 3400 }) : null;
+    this._spinnerFailsafe = setTimeout(() => this.hideSpinner(), 10000);
     try {
-      const [riskData, histData] = await Promise.all([
-        ATLAS_CORE.api("/globe/risk-data"),
-        ATLAS_CORE.api("/globe/history-2000-2026").catch(() => ({ years: [], by_year: {} })),
+      const params = new URLSearchParams(location.search);
+      const focusParam = (params.get("focus") || "EGY").toUpperCase();
+      const yearParam = params.get("year");
+      const drawerParam = params.get("drawer");
+      const tabParam = params.get("tab");
+      const geoUrl = "/static/web/data/countries_lite.geojson?v=" + encodeURIComponent(window.ATLAS_STATIC_VER || "1");
+
+      const [riskData, geoJson, focusDetail] = await Promise.all([
+        ATLAS_CORE.api("/globe/risk-data?lite=1"),
+        fetch(geoUrl).then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        }),
+        ATLAS_CORE.api("/globe/country/" + encodeURIComponent(focusParam)).catch(() => null),
       ]);
+
       this.data = riskData;
-      this.history = histData;
+      if (focusDetail && focusDetail.iso3) {
+        this.detailCache[String(focusDetail.iso3).toUpperCase()] = focusDetail;
+      }
+      this.activeIso = focusParam;
       this.populateDropdownAndTopList();
 
       this.globe = new window.VasturianoAtlasGlobe("vasturiano-globe", (iso) => {
         this.toggleDrawer(true);
         this.selectCountry(iso, false);
       });
-      await this.globe.init(this.data);
+      await this.globe.init(this.data, geoJson);
 
-      const params = new URLSearchParams(location.search);
-      const focusParam = (params.get("focus") || "EGY").toUpperCase();
       this.selectCountry(focusParam, focusParam !== "EGY");
-      if (params.get("drawer") === "closed") this.toggleDrawer(false);
-      if (params.get("tab")) this.switchTab(params.get("tab"));
-      if (params.get("year")) this.setYear(parseInt(params.get("year"), 10));
-    } finally {
-      if (loaderToken !== null && window.ATLAS_LOADER) {
-        window.ATLAS_LOADER.endLongLoad(loaderToken);
+      if (drawerParam === "closed") this.toggleDrawer(false);
+      if (tabParam) this.switchTab(tabParam);
+
+      this.hideSpinner();
+
+      if (yearParam) {
+        const parsedYr = parseInt(yearParam, 10);
+        if (Number.isFinite(parsedYr)) {
+          await this.setYear(parsedYr);
+        } else {
+          this.ensureHistory();
+        }
+      } else {
+        this.ensureHistory();
       }
+    } finally {
+      this.hideSpinner();
     }
   },
 
@@ -457,7 +557,7 @@ const G_PAGE = {
     if (tab === "voices") this.loadVoices(this.activeIso);
   },
 
-  setYear(yr) {
+  async setYear(yr) {
     const y = Math.max(2000, Math.min(2026, Number(yr) || 2026));
     this.displayYear = y;
     const slider = document.getElementById("globe-year-slider");
@@ -472,21 +572,44 @@ const G_PAGE = {
     document.querySelectorAll(".year-chip").forEach((el) => {
       el.classList.toggle("active", el.textContent.startsWith(String(y)));
     });
+    if (y >= 2026) {
+      if (this.globe) this.globe.setDisplayYear(2026, null);
+      return;
+    }
+    if (!this.history) {
+      const hist = await this.ensureHistory();
+      if (this.displayYear !== y) return;
+      const yrMap = hist?.by_year?.[String(y)] || null;
+      if (this.globe) this.globe.setDisplayYear(y, yrMap);
+      return;
+    }
     const yrMap = this.history?.by_year?.[String(y)] || null;
     if (this.globe) this.globe.setDisplayYear(y, yrMap);
   },
 
-  togglePlayYears() {
+  async togglePlayYears() {
     const btn = document.getElementById("btn-play-years");
     const ar = ATLAS_CORE.lang === "ar";
-    if (this.playTimer) {
-      clearInterval(this.playTimer);
-      this.playTimer = null;
+    if (this.playTimer || this._playPending) {
+      this._playPending = false;
+      if (this.playTimer) {
+        clearInterval(this.playTimer);
+        this.playTimer = null;
+      }
       if (btn) btn.textContent = ar ? "تشغيل ٢٠٠٠–٢٦" : "Play 2000–26";
       return;
     }
-    if (this.displayYear >= 2026) this.setYear(2000);
+    this._playPending = true;
     if (btn) btn.textContent = ar ? "إيقاف" : "Pause";
+    const hist = await this.ensureHistory();
+    if (!this._playPending) return;
+    if (!this.history || !Object.keys((hist && hist.by_year) || {}).length) {
+      this._playPending = false;
+      if (btn) btn.textContent = ATLAS_CORE.lang === "ar" ? "تشغيل ٢٠٠٠–٢٦" : "Play 2000–26";
+      return;
+    }
+    this._playPending = false;
+    if (this.displayYear >= 2026) this.setYear(2000);
     this.playTimer = setInterval(() => {
       if (this.displayYear >= 2026) {
         this.togglePlayYears();
@@ -503,7 +626,7 @@ const G_PAGE = {
     if (!bar) return;
     this.timelineOpen = typeof forceState === "boolean" ? forceState : !this.timelineOpen;
     bar.classList.toggle("collapsed", !this.timelineOpen);
-    if (!this.timelineOpen && this.playTimer) {
+    if (!this.timelineOpen && (this.playTimer || this._playPending)) {
       this.togglePlayYears();
     }
     const ar = ATLAS_CORE.lang === "ar";
@@ -547,16 +670,19 @@ const G_PAGE = {
   },
 
   selectCountry(iso, fly) {
-    if (fly && this.globe) this.globe.focusCountry(iso, false);
+    const targetIso = String(iso || "EGY").toUpperCase();
+    if (fly && this.globe) this.globe.focusCountry(targetIso, false);
     const sel = document.getElementById("globe-jump");
-    if (sel) sel.value = iso;
-    const rec = this.data?.countries?.find((c) => c.iso3 === iso);
+    if (sel) sel.value = targetIso;
+    const rec = this.data?.countries?.find((c) => c.iso3 === targetIso);
     if (!rec) return;
     const ar = ATLAS_CORE.lang === "ar";
-    if (this.activeIso !== iso && window.ATLAS_CORE && ATLAS_CORE.trackEvent) {
-      ATLAS_CORE.trackEvent("country_view", iso);
+    if (this.activeIso !== targetIso && window.ATLAS_CORE && ATLAS_CORE.trackEvent) {
+      ATLAS_CORE.trackEvent("country_view", targetIso);
     }
-    this.activeIso = iso;
+    this.activeIso = targetIso;
+    this._renderedLang = ATLAS_CORE.lang;
+    const reqId = ++this._detailReqSeq;
 
     document.getElementById("gd-name").textContent = `${rec.name} (${rec.iso3})`;
     document.getElementById("gd-region").textContent = `${rec.region} · #${rec.global_rank}`;
@@ -615,6 +741,60 @@ const G_PAGE = {
         : (ar ? `توقع ${fcY1}${cpi28Bit}` : `${fcY1} outlook${cpi28Bit}`);
     }
 
+    document.getElementById("gd-analytics-link").href = `/analytics/?country=${rec.iso3}`;
+    document.getElementById("gd-brief-link").href = `/brief/${rec.iso3}/`;
+
+    const cached = this.detailCache[targetIso];
+    if (cached) {
+      this.renderCountryDetail(cached);
+    } else {
+      this.renderCountryDetailLoading(ar);
+      ATLAS_CORE.api(`/globe/country/${encodeURIComponent(targetIso)}`)
+        .then((detail) => {
+          if (detail && detail.iso3) {
+            this.detailCache[String(detail.iso3).toUpperCase()] = detail;
+          }
+          if (reqId !== this._detailReqSeq || this.activeIso !== targetIso) return;
+          if (detail) {
+            this.renderCountryDetail(detail);
+            if (ATLAS_CORE.lang === "ar" && window.ATLAS_I18N_ENGINE) {
+              window.ATLAS_I18N_ENGINE.translateDOM("ar");
+            }
+          }
+        })
+        .catch(() => {
+          if (reqId !== this._detailReqSeq || this.activeIso !== targetIso) return;
+          this.renderCountryDetail(rec);
+        });
+    }
+
+    // Refresh Voices tab if active (or pre-render summary)
+    this.loadVoices(targetIso);
+
+    if (ar && window.ATLAS_I18N_ENGINE) window.ATLAS_I18N_ENGINE.translateDOM("ar");
+  },
+
+  renderCountryDetailLoading(ar) {
+    document.getElementById("gd-extra-strip").innerHTML = "";
+    document.getElementById("gd-corridors").innerHTML = "";
+    document.getElementById("gd-shap").innerHTML = `<div style="color:#94A3B8;font-size:0.78rem;">${ar ? "جاري تحميل محركات الضغط..." : "Loading pressure drivers..."}</div>`;
+    const storyHeading = document.getElementById("gd-story-heading");
+    if (storyHeading) {
+      storyHeading.textContent = ar ? "القصة منذ عام ٢٠٠٠" : "The Story Since 2000";
+    }
+    document.getElementById("gd-story-text").textContent = ar ? "جاري تحميل قصة الدولة..." : "Loading country story...";
+    const watchWrap = document.getElementById("gd-watch-wrap");
+    if (watchWrap) watchWrap.style.display = "none";
+    document.getElementById("gd-watch-text").textContent = "";
+    document.getElementById("gd-facing-text").textContent = ar ? "جاري تحميل التأثير اليومي..." : "Loading everyday impact...";
+    document.getElementById("gd-do-fam").textContent = ar ? "جاري التحميل..." : "Loading guidance...";
+    document.getElementById("gd-do-pol").textContent = ar ? "جاري التحميل..." : "Loading policy actions...";
+    document.getElementById("gd-timeline").innerHTML = `<div style="color:#94A3B8;font-size:0.78rem;">${ar ? "جاري تحميل المحطات التاريخية..." : "Loading key chapters..."}</div>`;
+    document.getElementById("gd-news").innerHTML = `<div style="color:#94A3B8;font-size:0.78rem;">${ar ? "جاري تحميل أحدث الأخبار..." : "Loading latest headlines..."}</div>`;
+  },
+
+  renderCountryDetail(rec) {
+    const ar = ATLAS_CORE.lang === "ar";
     const extraBits = [];
     if (rec.unemployment_pct != null) {
       extraBits.push(`<span class="pill" style="background:rgba(255,255,255,0.1);color:#E2E8F0;">${ar ? "البطالة" : "Unemployment"}: ${rec.unemployment_pct}%</span>`);
@@ -655,8 +835,6 @@ const G_PAGE = {
     const corrHtml = (rec.active_corridors || []).slice(0, 3)
       .map((cor) => `<span class="pill" style="background:rgba(249,115,22,0.18);color:#FDBA74;">${cleanCorridor(cor)}</span>`);
     document.getElementById("gd-corridors").innerHTML = chanHtml.concat(corrHtml).join("");
-    document.getElementById("gd-analytics-link").href = `/analytics/?country=${rec.iso3}`;
-    document.getElementById("gd-brief-link").href = `/brief/${rec.iso3}/`;
 
     // Plain-Language Risk Drivers (No Cryptic +0.312 SHAP Numbers!)
     const drivers = rec.top_drivers || [];
@@ -717,19 +895,24 @@ const G_PAGE = {
         <div style="font-weight:600;color:#F8FAFC;">${n.title}</div>
         <div style="font-size:0.68rem;color:#94A3B8;margin-top:3px;">${n.source}</div>
       </a>`).join("") || `<div style="color:#94A3B8;font-size:0.78rem;">${ar ? "لا توجد أخبار محلية محفوظة حالياً." : "No recent headlines cached yet for this country."}</div>`;
-
-    // Refresh Voices tab if active (or pre-render summary)
-    this.loadVoices(iso);
-
-    if (ar && window.ATLAS_I18N_ENGINE) window.ATLAS_I18N_ENGINE.translateDOM("ar");
   },
 
   async loadVoices(iso) {
+    const targetIso = String(iso || this.activeIso || "EGY").toUpperCase();
+    const voiceReqId = ++this._voicesReqSeq;
+    const ar = ATLAS_CORE.lang === "ar";
+    const sumEl = document.getElementById("gd-voices-summary");
+    const strEl = document.getElementById("gd-voices-stress");
+    const listEl = document.getElementById("gd-voices-list");
+    if (sumEl) sumEl.textContent = ar ? "جاري تحميل آراء السكان..." : "Loading resident voices...";
+    if (strEl) {
+      strEl.textContent = "-- / 5";
+      strEl.className = "pill pill-amber";
+    }
+    if (listEl) listEl.innerHTML = "";
     try {
-      const d = await ATLAS_CORE.api(`/macro/country/${iso}/stories`);
-      const ar = ATLAS_CORE.lang === "ar";
-      const sumEl = document.getElementById("gd-voices-summary");
-      const strEl = document.getElementById("gd-voices-stress");
+      const d = await ATLAS_CORE.api(`/macro/country/${encodeURIComponent(targetIso)}/stories`);
+      if (voiceReqId !== this._voicesReqSeq || this.activeIso !== targetIso) return;
       if (d.total_reports > 0) {
         sumEl.textContent = ar
           ? `${d.total_reports} تقارير ميدانية · أبرز ضغط: ${d.top_pain_label_ar}`
@@ -744,7 +927,7 @@ const G_PAGE = {
         strEl.className = "pill pill-neutral";
       }
 
-      document.getElementById("gd-voices-list").innerHTML = (d.stories || []).map((s) => `
+      listEl.innerHTML = (d.stories || []).map((s) => `
         <div class="voice-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
             <strong style="font-size:0.78rem;color:#F8FAFC;">${s.reporter_name}${s.city ? " · " + s.city : ""}</strong>
@@ -753,7 +936,22 @@ const G_PAGE = {
           <div style="font-size:0.78rem;color:#E2E8F0;line-height:1.5;">${ar ? s.story_ar : s.story}</div>
           <div style="font-size:0.66rem;color:#94A3B8;margin-top:5px;">${s.source_label}</div>
         </div>`).join("") || `<div style="color:#94A3B8;font-size:0.78rem;">${ar ? "استخدم النموذج أعلاه لإضافة صوتك من داخل هذه الدولة." : "Use the form above to add a real lived-experience story from this country."}</div>`;
-    } catch (e) {}
+    } catch (e) {
+      if (voiceReqId !== this._voicesReqSeq || this.activeIso !== targetIso) return;
+      const isAr = ATLAS_CORE.lang === "ar";
+      if (sumEl) {
+        sumEl.textContent = isAr
+          ? "تعذر تحميل تقارير السكان حالياً."
+          : "Resident voices are temporarily unavailable.";
+      }
+      if (strEl) {
+        strEl.textContent = "-- / 5";
+        strEl.className = "pill pill-neutral";
+      }
+      if (listEl) {
+        listEl.innerHTML = `<div style="color:#94A3B8;font-size:0.78rem;">${isAr ? "حاول إعادة تحديد الدولة لاحقاً أو شارك تقريرك أعلاه." : "Please retry selecting the country later or share a report above."}</div>`;
+      }
+    }
   },
 
   async submitVoice() {
@@ -784,10 +982,22 @@ const G_PAGE = {
 
 document.addEventListener("DOMContentLoaded", () => G_PAGE.init());
 window.addEventListener("atlas:lang", () => {
+  const cap = document.getElementById("globe-spinner-caption");
+  if (cap) {
+    cap.textContent = ATLAS_CORE.lang === "ar"
+      ? "جاري تحميل الكرة الأرضية ثلاثية الأبعاد..."
+      : "Loading 3D World Globe...";
+  }
   G_PAGE.toggleDrawer(G_PAGE.drawerOpen);
   G_PAGE.toggleTimeline(G_PAGE.timelineOpen);
   G_PAGE.setYear(G_PAGE.displayYear);
-  if (G_PAGE.activeIso) G_PAGE.selectCountry(G_PAGE.activeIso, false);
+  if (G_PAGE.activeIso && G_PAGE._renderedLang) {
+    if (G_PAGE._renderedLang !== ATLAS_CORE.lang) {
+      G_PAGE.selectCountry(G_PAGE.activeIso, false);
+    } else if (ATLAS_CORE.lang === "ar" && window.ATLAS_I18N_ENGINE) {
+      window.ATLAS_I18N_ENGINE.translateDOM("ar");
+    }
+  }
 });
 </script>
 {% endblock %}

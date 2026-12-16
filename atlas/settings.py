@@ -1,5 +1,7 @@
+import hashlib
 import importlib.util
 import os
+import subprocess
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -110,8 +112,45 @@ TIME_ZONE = 'UTC'
 USE_I18N = True
 USE_TZ = True
 
+def compute_whitenoise_max_age(debug: bool) -> int:
+    """Return 1-year static max-age in production and 0 in DEBUG mode."""
+    return 0 if debug else 31536000
+
+
+def _resolve_static_version(base_dir: Path) -> str:
+    """Compute a deploy-scoped alphanumeric static cache-busting token once at startup."""
+    env_ver = os.getenv("ATLAS_STATIC_VERSION", "").strip()
+    if env_ver:
+        return env_ver
+    try:
+        sha = subprocess.check_output(
+            ["git", "rev-parse", "--short=8", "HEAD"],
+            cwd=base_dir,
+            timeout=2,
+            stderr=subprocess.DEVNULL,
+        ).decode("utf-8", errors="ignore").strip()
+        if sha and sha.isalnum():
+            return sha
+    except (OSError, subprocess.SubprocessError):
+        pass
+    h = hashlib.sha256()
+    for rel in (
+        Path("apps/web/static/web/css/studio.css"),
+        Path("apps/web/static/web/js/core.js"),
+    ):
+        p = base_dir / rel
+        try:
+            st = p.stat()
+            h.update(f"{rel.as_posix()}:{st.st_mtime_ns}:{st.st_size};".encode("utf-8"))
+        except OSError:
+            h.update(f"{rel.as_posix()}:missing;".encode("utf-8"))
+    return h.hexdigest()[:8]
+
+
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+WHITENOISE_MAX_AGE = compute_whitenoise_max_age(DEBUG)
+ATLAS_STATIC_VERSION = _resolve_static_version(BASE_DIR)
 if importlib.util.find_spec('whitenoise'):
     STORAGES = {
         'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},

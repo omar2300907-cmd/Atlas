@@ -64,19 +64,67 @@
     openModal(id) { document.getElementById(id)?.classList.add("open"); },
     closeModal(id) { document.getElementById(id)?.classList.remove("open"); },
 
+    _i18nPromise: null,
+    _langSeq: 0,
+
+    ensureI18n() {
+      if (window.ATLAS_I18N_ENGINE) {
+        return Promise.resolve(window.ATLAS_I18N_ENGINE);
+      }
+      if (this._i18nPromise) {
+        return this._i18nPromise;
+      }
+      this._i18nPromise = new Promise((resolve) => {
+        const script = document.createElement("script");
+        script.src = `/static/web/js/i18n_full.js?v=${encodeURIComponent(window.ATLAS_STATIC_VER || "1")}`;
+        script.async = true;
+        script.onload = () => {
+          if (!window.ATLAS_I18N_ENGINE) {
+            this._i18nPromise = null;
+            script.remove();
+            resolve(null);
+            return;
+          }
+          resolve(window.ATLAS_I18N_ENGINE);
+        };
+        script.onerror = () => {
+          this._i18nPromise = null;
+          script.remove();
+          resolve(null);
+        };
+        (document.head || document.documentElement).appendChild(script);
+      });
+      return this._i18nPromise;
+    },
+
     applyLang(lang) {
       this.lang = lang || this.lang;
+      const seq = (this._langSeq = (this._langSeq || 0) + 1);
       localStorage.setItem("atlas_lang", this.lang);
       document.documentElement.lang = this.lang;
       document.documentElement.dir = this.lang === "ar" ? "rtl" : "ltr";
       const lbl = document.getElementById("lang-label");
       if (lbl) lbl.textContent = this.lang === "ar" ? "English" : "العربية";
+      this.syncAiButtonsLang(this.lang);
+      this.loadLiveBar().catch(() => {});
       if (window.ATLAS_I18N_ENGINE) {
         window.ATLAS_I18N_ENGINE.startObserver();
         window.ATLAS_I18N_ENGINE.translateDOM(this.lang);
+        window.dispatchEvent(new CustomEvent("atlas:lang", { detail: this.lang }));
+        return;
       }
-      this.syncAiButtonsLang(this.lang);
-      this.loadLiveBar().catch(() => {});
+      if (this.lang === "ar") {
+        this.ensureI18n().then((eng) => {
+          if (this.lang !== "ar") return;
+          if (seq !== this._langSeq) return;
+          if (eng) {
+            eng.startObserver();
+            eng.translateDOM("ar");
+          }
+          window.dispatchEvent(new CustomEvent("atlas:lang", { detail: this.lang }));
+        });
+        return;
+      }
       window.dispatchEvent(new CustomEvent("atlas:lang", { detail: this.lang }));
     },
 
@@ -1044,6 +1092,9 @@
         this.restoreSidebarState();
         const urlLang = new URLSearchParams(location.search).get("lang");
         if (urlLang === "ar" || urlLang === "en") this.lang = urlLang;
+        if (this.lang === "ar") {
+          await this.ensureI18n();
+        }
         this.applyLang(this.lang);
         this.applyMilestoneGating();
         await this.refreshSession();
