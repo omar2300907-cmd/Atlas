@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase
+from django.test import Client, TestCase, TransactionTestCase
 
 
 class StaticCachingTests(TestCase):
@@ -249,3 +249,136 @@ class GlobeApiSplitTests(TestCase):
         self.assertIsNone(v2_engines._GLOBE_CACHE_LITE)
         self.assertIsNone(v2_engines._GLOBE_CACHE_META)
         self.assertEqual(v2_engines._GLOBE_CACHE_BY_ISO, {})
+
+    def test_force_refresh_and_ttl_expiry_refresh_derived_caches_in_lockstep(self):
+        from apps.api.services import v2_engines
+
+        # Seed initial cache and verify generation consistency across force_refresh and TTL expiry
+        gen_state = {"val": 1}
+        with patch.object(v2_engines, "_load_mlops_status", side_effect=lambda: {"generation": gen_state["val"]}):
+            full_g1 = v2_engines.get_globe_risk_dataset()
+            lite_g1 = v2_engines.get_globe_risk_dataset_lite()
+            meta_g1 = v2_engines.get_globe_risk_meta()
+            self.assertEqual(full_g1["mlops_status"], {"generation": 1})
+            self.assertEqual(lite_g1["mlops_status"], {"generation": 1})
+            self.assertEqual(meta_g1["mlops_status"], {"generation": 1})
+
+            gen_state["val"] = 2
+            full_g2 = v2_engines.get_globe_risk_dataset(force_refresh=True)
+            lite_g2 = v2_engines.get_globe_risk_dataset_lite()
+            meta_g2 = v2_engines.get_globe_risk_meta()
+            self.assertEqual(full_g2["mlops_status"], {"generation": 2})
+            self.assertEqual(lite_g2["mlops_status"], {"generation": 2})
+            self.assertEqual(meta_g2["mlops_status"], {"generation": 2})
+
+            # Simulate TTL expiry: derived caches must refresh in lockstep with full cache
+            gen_state["val"] = 3
+            with v2_engines._GLOBE_CACHE_LOCK:
+                v2_engines._GLOBE_CACHE_TS = 0.0
+            full_g3 = v2_engines.get_globe_risk_dataset()
+            lite_g3 = v2_engines.get_globe_risk_dataset_lite()
+            meta_g3 = v2_engines.get_globe_risk_meta()
+            self.assertEqual(full_g3["mlops_status"], {"generation": 3})
+            self.assertEqual(lite_g3["mlops_status"], {"generation": 3})
+            self.assertEqual(meta_g3["mlops_status"], {"generation": 3})
+
+
+class GlobeCacheConcurrencyTests(TransactionTestCase):
+    def setUp(self):
+        from apps.api.services.v2_engines import invalidate_globe_cache
+        from apps.warehouse.models import Country
+
+        Country.objects.get_or_create(
+            iso3="EGY",
+            defaults={
+                "iso2": "EG",
+                "name": "Egypt",
+                "region": "Middle East & North Africa",
+                "income_group": "Lower middle income",
+                "capital": "Cairo",
+                "latitude": 30.04,
+                "longitude": 31.23,
+            },
+        )
+        invalidate_globe_cache()
+
+    def tearDown(self):
+        from apps.api.services.v2_engines import invalidate_globe_cache
+
+        invalidate_globe_cache()
+
+    def test_concurrent_globe_reads_invalidation_and_force_refresh_have_no_races(self):
+        import threading
+        from django.db import connections
+        from apps.api.services import v2_engines
+
+        errors = []
+        detail_results = []
+        lite_results = []
+        meta_results = []
+        results_lock = threading.Lock()
+        start_barrier = threading.Barrier(6)
+
+        def reader_worker(worker_id: int):
+            try:
+                start_barrier.wait(timeout=10)
+                for step in range(25):
+                    lite = v2_engines.get_globe_risk_dataset_lite()
+                    meta = v2_engines.get_globe_risk_meta()
+                    egy = v2_engines.get_globe_country_detail("EGY")
+                    full = v2_engines.get_globe_risk_dataset() if step % 5 == 0 else None
+                    with results_lock:
+                        lite_results.append(lite["total_countries"])
+                        meta_results.append(("mlops_status" in meta, meta["total_countries"]))
+                        detail_results.append(egy["iso3"] if isinstance(egy, dict) else None)
+                        if full is not None:
+                            self.assertEqual(full["total_countries"], lite["total_countries"])
+            except Exception as exc:
+                with results_lock:
+                    errors.append((f"reader-{worker_id}", repr(exc)))
+            finally:
+                connections.close_all()
+
+        def invalidator_worker():
+            try:
+                start_barrier.wait(timeout=10)
+                for _ in range(15):
+                    v2_engines.invalidate_globe_cache()
+            except Exception as exc:
+                with results_lock:
+                    errors.append(("invalidator", repr(exc)))
+            finally:
+                connections.close_all()
+
+        def refresher_worker():
+            try:
+                start_barrier.wait(timeout=10)
+                for _ in range(5):
+                    ds = v2_engines.get_globe_risk_dataset(force_refresh=True)
+                    lite = v2_engines.get_globe_risk_dataset_lite(force_refresh=True)
+                    with results_lock:
+                        self.assertGreater(ds["total_countries"], 150)
+                        self.assertGreater(lite["total_countries"], 150)
+            except Exception as exc:
+                with results_lock:
+                    errors.append(("refresher", repr(exc)))
+            finally:
+                connections.close_all()
+
+        threads = [
+            threading.Thread(target=reader_worker, args=(i,)) for i in range(4)
+        ] + [
+            threading.Thread(target=invalidator_worker),
+            threading.Thread(target=refresher_worker),
+        ]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=60)
+            self.assertFalse(t.is_alive(), "Concurrency worker thread timed out")
+
+        self.assertEqual(errors, [], f"Concurrent cache access raised errors: {errors}")
+        self.assertEqual(len(detail_results), 100)
+        self.assertTrue(all(iso == "EGY" for iso in detail_results), f"Got unexpected detail results: {set(detail_results)}")
+        self.assertTrue(all(cnt > 150 for cnt in lite_results))
+        self.assertTrue(all(has_mlops and cnt > 150 for has_mlops, cnt in meta_results))
