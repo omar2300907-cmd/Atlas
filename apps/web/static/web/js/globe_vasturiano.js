@@ -96,6 +96,7 @@
         existing.addEventListener("load", () => resolve(window.d3), { once: true });
         existing.addEventListener("error", (err) => {
           _d3LoadPromise = null;
+          existing.remove();
           reject(err);
         }, { once: true });
         return;
@@ -107,6 +108,7 @@
       script.onload = () => resolve(window.d3);
       script.onerror = (err) => {
         _d3LoadPromise = null;
+        script.remove();
         reject(err);
       };
       document.head.appendChild(script);

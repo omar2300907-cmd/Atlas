@@ -600,8 +600,13 @@ const G_PAGE = {
     }
     this._playPending = true;
     if (btn) btn.textContent = ar ? "إيقاف" : "Pause";
-    await this.ensureHistory();
+    const hist = await this.ensureHistory();
     if (!this._playPending) return;
+    if (!this.history || !Object.keys((hist && hist.by_year) || {}).length) {
+      this._playPending = false;
+      if (btn) btn.textContent = ATLAS_CORE.lang === "ar" ? "تشغيل ٢٠٠٠–٢٦" : "Play 2000–26";
+      return;
+    }
     this._playPending = false;
     if (this.displayYear >= 2026) this.setYear(2000);
     this.playTimer = setInterval(() => {
@@ -620,7 +625,7 @@ const G_PAGE = {
     if (!bar) return;
     this.timelineOpen = typeof forceState === "boolean" ? forceState : !this.timelineOpen;
     bar.classList.toggle("collapsed", !this.timelineOpen);
-    if (!this.timelineOpen && this.playTimer) {
+    if (!this.timelineOpen && (this.playTimer || this._playPending)) {
       this.togglePlayYears();
     }
     const ar = ATLAS_CORE.lang === "ar";
@@ -929,7 +934,22 @@ const G_PAGE = {
           <div style="font-size:0.78rem;color:#E2E8F0;line-height:1.5;">${ar ? s.story_ar : s.story}</div>
           <div style="font-size:0.66rem;color:#94A3B8;margin-top:5px;">${s.source_label}</div>
         </div>`).join("") || `<div style="color:#94A3B8;font-size:0.78rem;">${ar ? "استخدم النموذج أعلاه لإضافة صوتك من داخل هذه الدولة." : "Use the form above to add a real lived-experience story from this country."}</div>`;
-    } catch (e) {}
+    } catch (e) {
+      if (voiceReqId !== this._voicesReqSeq || this.activeIso !== targetIso) return;
+      const isAr = ATLAS_CORE.lang === "ar";
+      if (sumEl) {
+        sumEl.textContent = isAr
+          ? "تعذر تحميل تقارير السكان حالياً."
+          : "Resident voices are temporarily unavailable.";
+      }
+      if (strEl) {
+        strEl.textContent = "-- / 5";
+        strEl.className = "pill pill-neutral";
+      }
+      if (listEl) {
+        listEl.innerHTML = `<div style="color:#94A3B8;font-size:0.78rem;">${isAr ? "حاول إعادة تحديد الدولة لاحقاً أو شارك تقريرك أعلاه." : "Please retry selecting the country later or share a report above."}</div>`;
+      }
+    }
   },
 
   async submitVoice() {

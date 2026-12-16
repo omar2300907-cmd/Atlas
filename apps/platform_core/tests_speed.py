@@ -531,6 +531,22 @@ class GlobeFrontendOptimizationTests(TestCase):
         self.assertNotIn("beginLongLoad(0, { minMs: 3400 })", globe_html)
         self.assertNotIn("minMs: 3400", globe_html)
 
+        # Playback guards: never start 27-tick interval on failed history & cancel pending play on timeline close
+        self.assertRegex(
+            globe_html,
+            r"await\s+this\.ensureHistory\(\)[\s\S]{0,220}!\s*this\.history[\s\S]{0,120}by_year",
+        )
+        self.assertRegex(
+            globe_html,
+            r"toggleTimeline\s*\(\s*forceState\s*\)[\s\S]{0,500}this\.playTimer\s*\|\|\s*this\._playPending",
+        )
+
+        # Voices tab error handler clears loading placeholder with stale-request guard
+        self.assertRegex(
+            globe_html,
+            r"async\s+loadVoices\s*\([\s\S]*?catch\s*\([^)]*\)\s*\{[\s\S]{0,260}voiceReqId\s*!==\s*this\._voicesReqSeq[\s\S]{0,260}sumEl\.textContent",
+        )
+
         # Zero emojis across all modified frontend files
         emoji_re = self._emoji_re()
         for label, content in (
@@ -589,6 +605,7 @@ class GlobeFrontendOptimizationTests(TestCase):
         self.assertIn("hoverD === self.hoverFeature", js)
         self.assertIn("vendor/d3.min.js", js)
         self.assertRegex(js, r"async\s+init\s*\(\s*dataset\s*,\s*preloadedGeo")
+        self.assertRegex(js, r"onerror\s*=\s*\([^)]*\)\s*=>\s*\{[\s\S]{0,160}script\.remove\(\)")
 
     def test_atlas_loader_keeps_website_boot_but_excludes_globe_forced_lock(self):
         import re
