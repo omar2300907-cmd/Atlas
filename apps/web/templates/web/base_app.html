@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="{% static 'web/css/atlas_loader.css' %}?v={{ static_ver }}" />
   {% endif %}
   {% block extra_head %}{% endblock %}
-  <script>window.ATLAS_CONFIG = {{ milestone_json|safe }}; window.ATLAS_STATIC_VER = "{{ static_ver }}";</script>
+  <script>window.ATLAS_CONFIG = {{ milestone_json|safe }}; window.ATLAS_STATIC_VER = "{{ static_ver|escapejs }}";</script>
 </head>
 <body class="{% if active_page == 'globe' or active_page == 'news' or active_page == 'wallet_ask' %}is-fullscreen-page{% endif %}{% if active_page == 'wallet_ask' %} is-ask-studio{% endif %}">
   {% if active_page != 'globe' %}

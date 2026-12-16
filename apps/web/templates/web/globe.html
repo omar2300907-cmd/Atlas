@@ -444,6 +444,7 @@ const G_PAGE = {
   _voicesReqSeq: 0,
   _spinnerFailsafe: null,
   _playPending: false,
+  _renderedLang: null,
   activeIso: "EGY",
   activeTab: "risk",
   displayYear: 2026,
@@ -680,6 +681,7 @@ const G_PAGE = {
       ATLAS_CORE.trackEvent("country_view", targetIso);
     }
     this.activeIso = targetIso;
+    this._renderedLang = ATLAS_CORE.lang;
     const reqId = ++this._detailReqSeq;
 
     document.getElementById("gd-name").textContent = `${rec.name} (${rec.iso3})`;
@@ -989,7 +991,13 @@ window.addEventListener("atlas:lang", () => {
   G_PAGE.toggleDrawer(G_PAGE.drawerOpen);
   G_PAGE.toggleTimeline(G_PAGE.timelineOpen);
   G_PAGE.setYear(G_PAGE.displayYear);
-  if (G_PAGE.activeIso) G_PAGE.selectCountry(G_PAGE.activeIso, false);
+  if (G_PAGE.activeIso && G_PAGE._renderedLang) {
+    if (G_PAGE._renderedLang !== ATLAS_CORE.lang) {
+      G_PAGE.selectCountry(G_PAGE.activeIso, false);
+    } else if (ATLAS_CORE.lang === "ar" && window.ATLAS_I18N_ENGINE) {
+      window.ATLAS_I18N_ENGINE.translateDOM("ar");
+    }
+  }
 });
 </script>
 {% endblock %}

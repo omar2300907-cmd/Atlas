@@ -72,6 +72,19 @@ class StaticCachingTests(TestCase):
         self.assertIn(f"atlas_loader.js?v={ver}", brief_body)
         self.assertIn(f"i18n_full.js?v={ver}", brief_body)
 
+    def test_pricing_template_emits_static_ver(self):
+        ver = settings.ATLAS_STATIC_VERSION
+        resp = Client().get("/pricing/")
+        self.assertEqual(resp.status_code, 200)
+        body = resp.content.decode("utf-8")
+        self.assertIn(f"studio.css?v={ver}", body)
+        self.assertNotIn("studio.css?v=9", body)
+        pricing_tpl = (
+            Path(settings.BASE_DIR) / "apps" / "web" / "templates" / "web" / "pricing.html"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("?v=9", pricing_tpl)
+        self.assertIn("studio.css' %}?v={{ static_ver }}", pricing_tpl)
+
 
 class GlobeApiSplitTests(TestCase):
     @classmethod
@@ -547,6 +560,16 @@ class GlobeFrontendOptimizationTests(TestCase):
             r"async\s+loadVoices\s*\([\s\S]*?catch\s*\([^)]*\)\s*\{[\s\S]{0,260}voiceReqId\s*!==\s*this\._voicesReqSeq[\s\S]{0,260}sumEl\.textContent",
         )
 
+        # Cold-boot Arabic guard: track _renderedLang in selectCountry and guard atlas:lang listener
+        self.assertRegex(
+            globe_html,
+            r"selectCountry\s*\([^)]*\)[\s\S]{0,600}this\._renderedLang\s*=\s*ATLAS_CORE\.lang",
+        )
+        self.assertRegex(
+            globe_html,
+            r'addEventListener\(\s*["\']atlas:lang["\'][\s\S]{0,800}G_PAGE\._renderedLang\s*!==\s*ATLAS_CORE\.lang[\s\S]{0,180}G_PAGE\.selectCountry\([\s\S]{0,180}translateDOM\(\s*["\']ar["\']\s*\)',
+        )
+
         # Zero emojis across all modified frontend files
         emoji_re = self._emoji_re()
         for label, content in (
@@ -728,6 +751,23 @@ class SiteWideAssetLoadingTests(TestCase):
         self.assertIn("detailCache", an)
         self.assertIn("_loadSeq", an)
         self.assertNotRegex(an, r'ATLAS_CORE\.api\(\s*["\']/globe/risk-data["\']')
+        self.assertRegex(
+            an,
+            r"async\s+init\s*\(\s*\)\s*\{[\s\S]{0,160}await\s+ATLAS_CORE\.bootShared\(\)",
+        )
+        self.assertIn("encodeURIComponent(targetIso)", an)
+        self.assertRegex(
+            an,
+            r"/globe/country/\$\{\s*encodeURIComponent\(targetIso\)\s*\}",
+        )
+        self.assertRegex(
+            an,
+            r"loadCountry\s*\(\s*iso\s*\)[\s\S]{0,260}this\._renderedLang\s*=\s*ATLAS_CORE\.lang",
+        )
+        self.assertRegex(
+            an,
+            r'addEventListener\(\s*["\']atlas:lang["\'][\s\S]{0,180}!\s*AN\._renderedLang\s*\|\|\s*AN\._renderedLang\s*===\s*ATLAS_CORE\.lang',
+        )
 
         tr = (base / "trust.html").read_text(encoding="utf-8")
         self.assertIn("/globe/risk-data?meta_only=1", tr)
@@ -743,12 +783,14 @@ class SiteWideAssetLoadingTests(TestCase):
 
         self.assertIsNone(re.search(r'<script[^>]+i18n_full\.js', landing_tpl))
         self.assertIsNone(re.search(r'<script[^>]+i18n_full\.js', base_tpl))
+        self.assertIn('window.ATLAS_STATIC_VER = "{{ static_ver|escapejs }}"', base_tpl)
+        self.assertIn('window.ATLAS_STATIC_VER = "{{ static_ver|escapejs }}"', landing_tpl)
 
         landing_resp = Client().get("/")
         self.assertEqual(landing_resp.status_code, 200)
         self.assertIsNone(re.search(r'<script[^>]+i18n_full\.js', landing_resp.content.decode("utf-8")))
 
-        # Verify ensureI18n() idempotency, static version cache-busting, and error cleanup
+        # Verify ensureI18n() idempotency, static version cache-busting, and onload/onerror cleanup
         self.assertRegex(core_js, r"ensureI18n\s*\(\s*\)\s*\{")
         self.assertIn("window.ATLAS_I18N_ENGINE", core_js)
         self.assertIn("_i18nPromise", core_js)
@@ -756,7 +798,17 @@ class SiteWideAssetLoadingTests(TestCase):
         self.assertIn("/static/web/js/i18n_full.js?v=", core_js)
         self.assertRegex(
             core_js,
-            r"ensureI18n[\s\S]{0,700}onerror[\s\S]{0,160}_i18nPromise\s*=\s*null[\s\S]{0,120}script\.remove\(\)",
+            r"ensureI18n[\s\S]{0,500}script\.onload[\s\S]{0,240}!\s*window\.ATLAS_I18N_ENGINE[\s\S]{0,120}_i18nPromise\s*=\s*null",
+        )
+        self.assertRegex(
+            core_js,
+            r"ensureI18n[\s\S]{0,900}onerror[\s\S]{0,160}_i18nPromise\s*=\s*null[\s\S]{0,120}script\.remove\(\)",
+        )
+
+        # Verify bootShared() awaits ensureI18n() for Arabic cold boot before applyLang()
+        self.assertRegex(
+            core_js,
+            r'bootShared\s*\(\s*\)[\s\S]{0,700}if\s*\(\s*this\.lang\s*===\s*["\']ar["\']\s*\)\s*\{[\s\S]{0,120}await\s+this\.ensureI18n\(\)[\s\S]{0,120}\}[\s\S]{0,60}this\.applyLang\(\s*this\.lang\s*\)',
         )
 
         # Verify applyLang() sets RTL immediately and lazy-loads + applies translation + dispatches atlas:lang for Arabic
@@ -769,11 +821,13 @@ class SiteWideAssetLoadingTests(TestCase):
             r'this\.ensureI18n\(\)\.then[\s\S]{0,240}if\s*\(\s*this\.lang\s*!==\s*["\']ar["\']\s*\)\s*return[\s\S]{0,240}startObserver\(\)[\s\S]{0,120}translateDOM\([\s\S]{0,180}dispatchEvent\(\s*new\s+CustomEvent\(\s*["\']atlas:lang["\']',
         )
 
-        # Zero emojis in all Task 5 modified templates and JS
+        # Zero emojis in all modified templates and JS
         emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
         for rel in (
             "apps/web/templates/web/base_app.html",
             "apps/web/templates/web/landing.html",
+            "apps/web/templates/web/pricing.html",
+            "apps/web/templates/web/globe.html",
             "apps/web/static/web/js/core.js",
             "apps/web/templates/web/overview.html",
             "apps/web/templates/web/analytics.html",

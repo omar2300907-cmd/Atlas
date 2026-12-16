@@ -78,7 +78,15 @@
         const script = document.createElement("script");
         script.src = `/static/web/js/i18n_full.js?v=${encodeURIComponent(window.ATLAS_STATIC_VER || "1")}`;
         script.async = true;
-        script.onload = () => resolve(window.ATLAS_I18N_ENGINE || null);
+        script.onload = () => {
+          if (!window.ATLAS_I18N_ENGINE) {
+            this._i18nPromise = null;
+            script.remove();
+            resolve(null);
+            return;
+          }
+          resolve(window.ATLAS_I18N_ENGINE);
+        };
         script.onerror = () => {
           this._i18nPromise = null;
           script.remove();
@@ -1084,6 +1092,9 @@
         this.restoreSidebarState();
         const urlLang = new URLSearchParams(location.search).get("lang");
         if (urlLang === "ar" || urlLang === "en") this.lang = urlLang;
+        if (this.lang === "ar") {
+          await this.ensureI18n();
+        }
         this.applyLang(this.lang);
         this.applyMilestoneGating();
         await this.refreshSession();

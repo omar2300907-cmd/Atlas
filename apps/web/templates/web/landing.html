@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="{% static 'web/css/studio.css' %}?v={{ static_ver }}" />
   <link rel="stylesheet" href="{% static 'web/css/atlas_loader.css' %}?v={{ static_ver }}" />
-  <script>window.ATLAS_CONFIG = {{ milestone_json|safe }}; window.ATLAS_STATIC_VER = "{{ static_ver }}";</script>
+  <script>window.ATLAS_CONFIG = {{ milestone_json|safe }}; window.ATLAS_STATIC_VER = "{{ static_ver|escapejs }}";</script>
   <script type="importmap">
     {
       "imports": {
