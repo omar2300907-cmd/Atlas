@@ -60,7 +60,7 @@ class StaticCachingTests(TestCase):
         self.assertIn(f"galaxy_card.css?v={ver}", app_body)
         self.assertIn(f"atlas_loader.css?v={ver}", app_body)
         self.assertIn(f"atlas_loader.js?v={ver}", app_body)
-        self.assertIn(f"i18n_full.js?v={ver}", app_body)
+        self.assertNotIn(f"i18n_full.js?v={ver}", app_body)
         self.assertIn(f"core.js?v={ver}", app_body)
         self.assertIn(f"galaxy_card.js?v={ver}", app_body)
         self.assertIn(f'window.ATLAS_STATIC_VER = "{ver}"', app_body)
@@ -620,4 +620,166 @@ class GlobeFrontendOptimizationTests(TestCase):
         self.assertIn("isGlobePage", js)
         self.assertNotRegex(js, r"isWebsiteBoot\s*\|\|\s*isGlobePage")
         self.assertRegex(js, r"else\s+if\s*\(\s*isGlobePage\s*\)[\s\S]{0,240}hide\(true\)")
+
+
+class SiteWideAssetLoadingTests(TestCase):
+    def _authed_client(self, username: str) -> Client:
+        User = get_user_model()
+        user, _ = User.objects.get_or_create(username=username)
+        client = Client()
+        client.force_login(user)
+        return client
+
+    def test_globe_page_omits_unused_chart_galaxy_triangle_loader_and_sync_i18n(self):
+        import re
+
+        client = self._authed_client("sitewide_globe_tester")
+        resp = client.get("/globe/")
+        self.assertEqual(resp.status_code, 200)
+        body = resp.content.decode("utf-8")
+
+        for forbidden in (
+            "chart.umd.min.js",
+            "galaxy_card.css",
+            "galaxy_card.js",
+            "atlas_loader.css",
+            "atlas_loader.js",
+            'id="atlas-page-loader"',
+        ):
+            self.assertNotIn(forbidden, body, f"/globe/ should omit {forbidden}")
+
+        self.assertIsNone(
+            re.search(r'<script[^>]+i18n_full\.js', body),
+            "/globe/ must not emit synchronous i18n_full.js script tag",
+        )
+        self.assertIn('id="globe-spinner-overlay"', body)
+
+    def test_chart_and_galaxy_pages_include_only_what_they_need(self):
+        import re
+
+        client = self._authed_client("sitewide_matrix_tester")
+        ver = settings.ATLAS_STATIC_VERSION
+
+        # Overview: needs Chart.js + galaxy_card + atlas_loader (no sync i18n)
+        ov_resp = client.get("/app/")
+        self.assertEqual(ov_resp.status_code, 200)
+        ov = ov_resp.content.decode("utf-8")
+        self.assertIn("chart.umd.min.js", ov)
+        self.assertIn(f"galaxy_card.css?v={ver}", ov)
+        self.assertIn(f"galaxy_card.js?v={ver}", ov)
+        self.assertIn(f"atlas_loader.css?v={ver}", ov)
+        self.assertIn(f"atlas_loader.js?v={ver}", ov)
+        self.assertIn('id="atlas-page-loader"', ov)
+        self.assertIsNone(re.search(r'<script[^>]+i18n_full\.js', ov))
+
+        # Analytics & Indexes: need Chart.js + atlas_loader, NO galaxy_card, NO sync i18n
+        for route in ("/analytics/", "/indexes/"):
+            resp = client.get(route)
+            self.assertEqual(resp.status_code, 200)
+            html = resp.content.decode("utf-8")
+            self.assertIn("chart.umd.min.js", html, f"{route} needs chart.umd.min.js")
+            self.assertIn(f"atlas_loader.css?v={ver}", html, f"{route} needs atlas_loader.css")
+            self.assertNotIn("galaxy_card.css", html, f"{route} should omit galaxy_card.css")
+            self.assertNotIn("galaxy_card.js", html, f"{route} should omit galaxy_card.js")
+            self.assertIsNone(re.search(r'<script[^>]+i18n_full\.js', html), f"{route} should omit sync i18n")
+
+        # Admin: needs Chart.js + galaxy_card + atlas_loader
+        adm_resp = client.get("/admin-panel/")
+        self.assertEqual(adm_resp.status_code, 200)
+        adm = adm_resp.content.decode("utf-8")
+        self.assertIn("chart.umd.min.js", adm)
+        self.assertIn(f"galaxy_card.css?v={ver}", adm)
+        self.assertIn(f"galaxy_card.js?v={ver}", adm)
+        self.assertIn(f"atlas_loader.css?v={ver}", adm)
+        self.assertIsNone(re.search(r'<script[^>]+i18n_full\.js', adm))
+
+        # Wallet galaxy pages: need galaxy_card + atlas_loader, NO Chart.js
+        for route in ("/wallet/inflation/", "/wallet/seasonal/", "/wallet/telegram/"):
+            resp = client.get(route)
+            self.assertEqual(resp.status_code, 200)
+            html = resp.content.decode("utf-8")
+            self.assertIn(f"galaxy_card.css?v={ver}", html, f"{route} needs galaxy_card.css")
+            self.assertIn(f"galaxy_card.js?v={ver}", html, f"{route} needs galaxy_card.js")
+            self.assertIn(f"atlas_loader.css?v={ver}", html, f"{route} needs atlas_loader.css")
+            self.assertNotIn("chart.umd.min.js", html, f"{route} should omit chart.umd.min.js")
+            self.assertIsNone(re.search(r'<script[^>]+i18n_full\.js', html))
+
+        # Lightweight pages (ask, news, market, trust): NO Chart.js, NO galaxy_card, NO sync i18n
+        for route in ("/wallet/ask/", "/news/", "/market/", "/trust/"):
+            resp = client.get(route)
+            self.assertEqual(resp.status_code, 200)
+            html = resp.content.decode("utf-8")
+            self.assertNotIn("chart.umd.min.js", html, f"{route} should omit chart.umd.min.js")
+            self.assertNotIn("galaxy_card.css", html, f"{route} should omit galaxy_card.css")
+            self.assertNotIn("galaxy_card.js", html, f"{route} should omit galaxy_card.js")
+            self.assertIn(f"atlas_loader.css?v={ver}", html, f"{route} keeps atlas_loader.css")
+            self.assertIsNone(re.search(r'<script[^>]+i18n_full\.js', html))
+
+    def test_slim_api_consumers_never_fetch_full_globe_blob(self):
+        base = Path(settings.BASE_DIR) / "apps" / "web" / "templates" / "web"
+
+        ov = (base / "overview.html").read_text(encoding="utf-8")
+        self.assertIn("/globe/country/", ov)
+        self.assertNotRegex(ov, r'ATLAS_CORE\.api\(\s*["\']/globe/risk-data["\']')
+
+        an = (base / "analytics.html").read_text(encoding="utf-8")
+        self.assertIn("/globe/risk-data?lite=1", an)
+        self.assertIn("/globe/country/", an)
+        self.assertIn("detailCache", an)
+        self.assertIn("_loadSeq", an)
+        self.assertNotRegex(an, r'ATLAS_CORE\.api\(\s*["\']/globe/risk-data["\']')
+
+        tr = (base / "trust.html").read_text(encoding="utf-8")
+        self.assertIn("/globe/risk-data?meta_only=1", tr)
+        self.assertNotRegex(tr, r'ATLAS_CORE\.api\(\s*["\']/globe/risk-data["\']')
+
+    def test_core_js_lazy_loads_i18n_for_arabic_without_sync_tag(self):
+        import re
+
+        base = Path(settings.BASE_DIR)
+        landing_tpl = (base / "apps" / "web" / "templates" / "web" / "landing.html").read_text(encoding="utf-8")
+        base_tpl = (base / "apps" / "web" / "templates" / "web" / "base_app.html").read_text(encoding="utf-8")
+        core_js = (base / "apps" / "web" / "static" / "web" / "js" / "core.js").read_text(encoding="utf-8")
+
+        self.assertIsNone(re.search(r'<script[^>]+i18n_full\.js', landing_tpl))
+        self.assertIsNone(re.search(r'<script[^>]+i18n_full\.js', base_tpl))
+
+        landing_resp = Client().get("/")
+        self.assertEqual(landing_resp.status_code, 200)
+        self.assertIsNone(re.search(r'<script[^>]+i18n_full\.js', landing_resp.content.decode("utf-8")))
+
+        # Verify ensureI18n() idempotency, static version cache-busting, and error cleanup
+        self.assertRegex(core_js, r"ensureI18n\s*\(\s*\)\s*\{")
+        self.assertIn("window.ATLAS_I18N_ENGINE", core_js)
+        self.assertIn("_i18nPromise", core_js)
+        self.assertIn("ATLAS_STATIC_VER", core_js)
+        self.assertIn("/static/web/js/i18n_full.js?v=", core_js)
+        self.assertRegex(
+            core_js,
+            r"ensureI18n[\s\S]{0,700}onerror[\s\S]{0,160}_i18nPromise\s*=\s*null[\s\S]{0,120}script\.remove\(\)",
+        )
+
+        # Verify applyLang() sets RTL immediately and lazy-loads + applies translation + dispatches atlas:lang for Arabic
+        self.assertRegex(
+            core_js,
+            r'applyLang\s*\(\s*lang\s*\)[\s\S]{0,900}this\.lang\s*===\s*["\']ar["\'][\s\S]{0,200}this\.ensureI18n\(\)\.then',
+        )
+        self.assertRegex(
+            core_js,
+            r'this\.ensureI18n\(\)\.then[\s\S]{0,240}if\s*\(\s*this\.lang\s*!==\s*["\']ar["\']\s*\)\s*return[\s\S]{0,240}startObserver\(\)[\s\S]{0,120}translateDOM\([\s\S]{0,180}dispatchEvent\(\s*new\s+CustomEvent\(\s*["\']atlas:lang["\']',
+        )
+
+        # Zero emojis in all Task 5 modified templates and JS
+        emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+        for rel in (
+            "apps/web/templates/web/base_app.html",
+            "apps/web/templates/web/landing.html",
+            "apps/web/static/web/js/core.js",
+            "apps/web/templates/web/overview.html",
+            "apps/web/templates/web/analytics.html",
+            "apps/web/templates/web/trust.html",
+        ):
+            content = (base / rel).read_text(encoding="utf-8")
+            self.assertIsNone(emoji_re.search(content), f"Emoji detected in {rel}")
+
 

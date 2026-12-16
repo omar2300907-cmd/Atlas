@@ -11,14 +11,20 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="{% static 'web/css/studio.css' %}?v={{ static_ver }}" />
+  {% if active_page == 'overview' or active_page == 'admin' or active_page == 'wallet_inflation' or active_page == 'wallet_seasonal' or active_page == 'wallet_telegram' %}
   <link rel="stylesheet" href="{% static 'web/css/galaxy_card.css' %}?v={{ static_ver }}" />
+  {% endif %}
+  {% if active_page != 'globe' %}
   <link rel="stylesheet" href="{% static 'web/css/atlas_loader.css' %}?v={{ static_ver }}" />
+  {% endif %}
   {% block extra_head %}{% endblock %}
   <script>window.ATLAS_CONFIG = {{ milestone_json|safe }}; window.ATLAS_STATIC_VER = "{{ static_ver }}";</script>
 </head>
 <body class="{% if active_page == 'globe' or active_page == 'news' or active_page == 'wallet_ask' %}is-fullscreen-page{% endif %}{% if active_page == 'wallet_ask' %} is-ask-studio{% endif %}">
+  {% if active_page != 'globe' %}
   {% include "web/_atlas_loader.html" %}
   <script src="{% static 'web/js/atlas_loader.js' %}?v={{ static_ver }}"></script>
+  {% endif %}
   <!-- Hidden SVG Crystal Glass Refraction Filter (White BT) — 100% offline data-URI lens map -->
   <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;">
     <defs>
@@ -315,10 +321,13 @@
   </section>
   {% endif %}
 
+  {% if active_page == 'overview' or active_page == 'analytics' or active_page == 'indexes' or active_page == 'admin' %}
   <script src="{% static 'web/vendor/chart.umd.min.js' %}"></script>
-  <script src="{% static 'web/js/i18n_full.js' %}?v={{ static_ver }}"></script>
+  {% endif %}
   <script src="{% static 'web/js/core.js' %}?v={{ static_ver }}"></script>
+  {% if active_page == 'overview' or active_page == 'admin' or active_page == 'wallet_inflation' or active_page == 'wallet_seasonal' or active_page == 'wallet_telegram' %}
   <script src="{% static 'web/js/galaxy_card.js' %}?v={{ static_ver }}"></script>
+  {% endif %}
   <script>document.addEventListener("DOMContentLoaded", () => ATLAS_CORE.bootShared());</script>
   {% block extra_scripts %}{% endblock %}
 </body>

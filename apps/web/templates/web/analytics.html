@@ -325,8 +325,10 @@
 {% block extra_scripts %}
 <script>
 const AN = {
-  iso: new URLSearchParams(location.search).get("country") || "EGY",
+  iso: (new URLSearchParams(location.search).get("country") || "EGY").toUpperCase(),
   globeMap: {},
+  detailCache: {},
+  _loadSeq: 0,
   chart: null,
   unempChart: null,
   gdpPcChart: null,
@@ -345,7 +347,7 @@ const AN = {
     </article>`;
   },
   async init() {
-    const globe = await ATLAS_CORE.api("/globe/risk-data");
+    const globe = await ATLAS_CORE.api("/globe/risk-data?lite=1");
     this.globeMap = {};
     for (const c of (globe.countries || [])) this.globeMap[c.iso3] = c;
     const sel = document.getElementById("an-country");
@@ -417,22 +419,31 @@ const AN = {
     if (sec === "watch") { this.loadWatchlists(); this.loadPeers(); this.runCompare(); }
   },
   async loadCountry(iso) {
-    this.iso = iso.toUpperCase();
-    if (window.ATLAS_CORE && ATLAS_CORE.trackEvent) ATLAS_CORE.trackEvent("country_view", this.iso);
-    document.getElementById("an-pdf").href = `/brief/${this.iso}/`;
-    document.getElementById("an-brief-inline").href = `/brief/${this.iso}/`;
+    const targetIso = String(iso || "EGY").toUpperCase();
+    this.iso = targetIso;
+    const reqId = (this._loadSeq = (this._loadSeq || 0) + 1);
+    if (window.ATLAS_CORE && ATLAS_CORE.trackEvent) ATLAS_CORE.trackEvent("country_view", targetIso);
+    document.getElementById("an-pdf").href = `/brief/${targetIso}/`;
+    document.getElementById("an-brief-inline").href = `/brief/${targetIso}/`;
 
-    const [hist, shap, fe, rec, mh] = await Promise.all([
-      ATLAS_CORE.api(`/nowcast/history/${this.iso}`),
-      ATLAS_CORE.api(`/shap/${this.iso}`),
-      ATLAS_CORE.ms >= 80 ? ATLAS_CORE.api(`/macro/food-energy/${this.iso}`).catch(() => null) : Promise.resolve(null),
-      ATLAS_CORE.api(`/recommendations/for-me?country=${this.iso}&limit=4`).catch(() => null),
-      ATLAS_CORE.api(`/forecast/multi-horizon/${this.iso}`).catch(() => null),
+    const [hist, shap, fe, rec, mh, detail] = await Promise.all([
+      ATLAS_CORE.api(`/nowcast/history/${targetIso}`),
+      ATLAS_CORE.api(`/shap/${targetIso}`),
+      ATLAS_CORE.ms >= 80 ? ATLAS_CORE.api(`/macro/food-energy/${targetIso}`).catch(() => null) : Promise.resolve(null),
+      ATLAS_CORE.api(`/recommendations/for-me?country=${targetIso}&limit=4`).catch(() => null),
+      ATLAS_CORE.api(`/forecast/multi-horizon/${targetIso}`).catch(() => null),
+      this.detailCache[targetIso]
+        ? Promise.resolve(this.detailCache[targetIso])
+        : ATLAS_CORE.api(`/globe/country/${targetIso}`).catch(() => null),
     ]);
+    if (detail && detail.iso3) {
+      this.detailCache[String(detail.iso3).toUpperCase()] = detail;
+    }
+    if (reqId !== this._loadSeq) return;
     const ar = ATLAS_CORE.lang === "ar";
     this.renderRecs(rec, ar);
     this.renderMidas(mh, ar);
-    const grec = this.globeMap[this.iso] || {};
+    const grec = Object.assign({}, this.globeMap[targetIso] || {}, detail || {});
     const r = shap.crisis_risk || {};
     const curYr = hist.current_year || grec.current_year || 2026;
     const fcY1 = hist.forecast_year || grec.forecast_year || (curYr + 1);

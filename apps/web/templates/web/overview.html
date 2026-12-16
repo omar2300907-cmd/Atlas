@@ -217,9 +217,9 @@ const OV = {
         body: JSON.stringify({ city: prof?.city || "Cairo", monthly_salary: sal, currency: cur, monthly_rent: rent, family_size: prof?.family_size || 4 }),
       }),
       ATLAS_CORE.ms >= 80 ? ATLAS_CORE.api(`/personal/daily-brief?country_iso3=${iso}`).catch(() => null) : Promise.resolve(null),
-      ATLAS_CORE.api("/globe/risk-data").catch(() => ({ countries: [] })),
+      ATLAS_CORE.api(`/globe/country/${iso}`).catch(() => ({})),
     ]);
-    const grec = (globe.countries || []).find((c) => c.iso3 === iso) || {};
+    const grec = globe || {};
     this.cache = { u, prof, iso, sal, rent, cur, risk, live, hist, wealth, brief, grec };
     this.render();
   },
