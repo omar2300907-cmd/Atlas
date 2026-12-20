@@ -22,6 +22,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -827,10 +828,10 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str, role: str = "cod
     if gemini_key:
         if role == "orchestrator":
             primary_g = (os.getenv("ATLAS_GEMINI_ORCHESTRATOR_MODEL") or "gemini-3.6-flash").strip()
-            defaults = [primary_g, "gemini-3.6-flash", "gemini-3-flash-preview", "gemini-3.5-flash", "gemini-3.1-flash-lite"]
+            defaults = [primary_g, "gemini-3.6-flash", "gemini-3-flash-preview", "gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash"]
         else:
             primary_g = (os.getenv("ATLAS_GEMINI_MODEL") or "gemini-3.1-flash-lite").strip()
-            defaults = [primary_g, "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3-flash-preview"]
+            defaults = [primary_g, "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3-flash-preview", "gemini-2.5-flash"]
 
         model_chain: List[str] = []
         for m in defaults:
@@ -857,26 +858,34 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str, role: str = "cod
                 headers={"Content-Type": "application/json", "User-Agent": "ATLAS-Autonomous-Engineer/1.0"},
                 method="POST",
             )
-            try:
-                with urllib.request.urlopen(req, timeout=60) as resp:
-                    raw_body = resp.read().decode("utf-8", errors="replace").strip()
-                if not raw_body:
-                    errors.append(f"Gemini ({g_model}) returned empty HTTP body.")
-                    continue
-                data = json.loads(raw_body)
-                txt = _extract_gemini_text(data)
-                if txt:
-                    return txt
-                errors.append(f"Gemini ({g_model}) returned empty candidate content.")
-            except urllib.error.HTTPError as http_exc:
-                err_body = http_exc.read().decode("utf-8", errors="replace")[:240]
-                err_txt = f"Gemini ({g_model}) HTTP {http_exc.code}: {err_body}"
-                errors.append(err_txt)
-                print(f"[warn] {err_txt}", file=sys.stderr)
-            except Exception as gem_exc:
-                err_txt = f"Gemini ({g_model}) failed: {gem_exc}"
-                errors.append(err_txt)
-                print(f"[warn] {err_txt}", file=sys.stderr)
+            for attempt in range(2):
+                try:
+                    with urllib.request.urlopen(req, timeout=90) as resp:
+                        raw_body = resp.read().decode("utf-8", errors="replace").strip()
+                    if not raw_body:
+                        errors.append(f"Gemini ({g_model}) returned empty HTTP body.")
+                        break
+                    data = json.loads(raw_body)
+                    txt = _extract_gemini_text(data)
+                    if txt:
+                        return txt
+                    errors.append(f"Gemini ({g_model}) returned empty candidate content.")
+                    break
+                except urllib.error.HTTPError as http_exc:
+                    err_body = http_exc.read().decode("utf-8", errors="replace")[:240]
+                    err_txt = f"Gemini ({g_model}) HTTP {http_exc.code}: {err_body}"
+                    if http_exc.code in (429, 503) and attempt == 0:
+                        print(f"[warn] Transient {err_txt}; retrying once in 2s...", file=sys.stderr)
+                        time.sleep(2.0)
+                        continue
+                    errors.append(err_txt)
+                    print(f"[warn] {err_txt}", file=sys.stderr)
+                    break
+                except Exception as gem_exc:
+                    err_txt = f"Gemini ({g_model}) failed: {gem_exc}"
+                    errors.append(err_txt)
+                    print(f"[warn] {err_txt}", file=sys.stderr)
+                    break
     else:
         err_txt = "GEMINI_API_KEY secret is not set in workflow env"
         errors.append(err_txt)
@@ -1324,12 +1333,31 @@ def run_autonomous_engineer_cli(
     ui_only = bool(payload.get("ui_only"))
     pre_snapshot = _snapshot_context_files(repo_context, root) if use_3_stage else {}
 
+    def _call_and_apply_json_patch(sys_prompt: str, usr_prompt: str) -> Dict[str, Any]:
+        last_exc: Optional[Exception] = None
+        cur_usr = usr_prompt
+        for attempt in range(2):
+            raw = call_cloud_coding_llm(sys_prompt, cur_usr)
+            try:
+                return apply_structured_patch(raw, repo_root=root, dry_run=dry_run, ui_only=ui_only)
+            except (json.JSONDecodeError, ValueError) as exc:
+                last_exc = exc
+                if attempt == 0:
+                    print(f"[warn] Coder returned malformed/truncated JSON ({exc}); retrying once...", file=sys.stderr)
+                    cur_usr = (
+                        usr_prompt
+                        + "\n\nCRITICAL JSON RETRY: Your previous JSON response was truncated or unterminated. "
+                        "Return strictly valid, compact JSON with minimal surgical edits and closed strings."
+                    )
+                    continue
+                raise last_exc
+        raise last_exc or RuntimeError("Failed to parse coder JSON patch")
+
     def _run_worker_with_skip_retry(cur_payload: Dict[str, Any], cur_ctx: List[Dict[str, str]]) -> Dict[str, Any]:
         sys_p, usr_p = build_engineer_prompt(
             mode=mode, payload=cur_payload, learnings=learnings, repo_context=cur_ctx
         )
-        raw = call_cloud_coding_llm(sys_p, usr_p)
-        res = apply_structured_patch(raw, repo_root=root, dry_run=dry_run, ui_only=ui_only)
+        res = _call_and_apply_json_patch(sys_p, usr_p)
 
         if not dry_run and not res.get("applied") and res.get("skipped_edits"):
             skipped = res["skipped_edits"]
@@ -1371,8 +1399,7 @@ def run_autonomous_engineer_cli(
             sys_p2, usr_p2 = build_engineer_prompt(
                 mode=mode, payload=retry_payload, learnings=learnings, repo_context=retry_ctx
             )
-            raw2 = call_cloud_coding_llm(sys_p2, usr_p2)
-            res = apply_structured_patch(raw2, repo_root=root, dry_run=dry_run, ui_only=ui_only)
+            res = _call_and_apply_json_patch(sys_p2, usr_p2)
             res["retried_after_skip"] = True
         return res
 

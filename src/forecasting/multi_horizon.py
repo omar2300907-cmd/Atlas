@@ -42,7 +42,14 @@ COUNTRY_FX_SYMBOL = {
     "GBR": ("GBPUSD=X", "GBP / USD"),
     "DEU": ("EURUSD=X", "EUR / USD"),
     "FRA": ("EURUSD=X", "EUR / USD"),
+    "ITA": ("EURUSD=X", "EUR / USD"),
+    "ESP": ("EURUSD=X", "EUR / USD"),
+    "NLD": ("EURUSD=X", "EUR / USD"),
+    "USA": ("EURUSD=X", "EUR / USD (Global USD Benchmark)"),
 }
+
+# USD-pegged economies where EURUSD=X must NOT be logged as local country fx_rate
+USD_PEGGED_ISOS = {"SAU", "ARE", "QAT", "BHR", "OMN", "KWT", "JOR"}
 
 
 def _safe_band(low: float, mid: float, high: float) -> Tuple[float, float, float]:
@@ -91,12 +98,10 @@ def _compute_news_activity_signal(country_iso3: str) -> Dict[str, Any]:
     """
     from apps.platform_core.models import NewsSourceConfig
     from apps.realtime.models import NewsHeadline
+    from src.forecasting.truth_auditor import match_news_source_config
 
     iso = (country_iso3 or "EGY").upper()
-    weights = {
-        s.name.lower(): max(0.3, min(1.8, float(s.empirical_trust_weight or 1.0)))
-        for s in NewsSourceConfig.objects.all()
-    }
+    all_configs = list(NewsSourceConfig.objects.all())
     cutoff = timezone.now() - timedelta(days=7)
     qs = NewsHeadline.objects.filter(is_relevant=True, published_at__gte=cutoff).order_by("-published_at")
     local_rows = list(qs.filter(location__icontains=iso)[:12])
@@ -125,7 +130,8 @@ def _compute_news_activity_signal(country_iso3: str) -> Dict[str, Any]:
     for r in rows[:12]:
         ids.append(r.id)
         title_l = (r.title or "").lower()
-        w = weights.get((r.source or "").lower(), 1.0)
+        matched_cfg = match_news_source_config(r.source or "", configs=all_configs)
+        w = max(0.3, min(1.8, float(matched_cfg.empirical_trust_weight or 1.0))) if matched_cfg else 1.0
         pos = sum(1 for kw in POSITIVE_ECON_WORDS if kw in title_l)
         neg = sum(1 for kw in NEGATIVE_ECON_WORDS if kw in title_l)
         tone = (pos - neg) / max(1.0, pos + neg)
@@ -148,6 +154,7 @@ def _compute_news_activity_signal(country_iso3: str) -> Dict[str, Any]:
 def _baseline_macro(country_iso3: str) -> Dict[str, float]:
     from apps.warehouse.models import MacroObservation
     from src.early_warning.chronic_hardship import load_chronic_dossiers
+    from src.forecasting.truth_auditor import extract_country_risk_score
 
     iso = (country_iso3 or "EGY").upper()
     dossiers = (load_chronic_dossiers() or {}).get("countries", {})
@@ -156,7 +163,7 @@ def _baseline_macro(country_iso3: str) -> Dict[str, float]:
 
     gdp = imf.get("gdp_growth_2025") or imf.get("gdp_growth_2026")
     cpi = imf.get("cpi_2025") or imf.get("cpi_2026")
-    risk = dos.get("chronic_hardship_score") or dos.get("composite_risk_score")
+    risk = extract_country_risk_score(dos)
 
     if gdp is None:
         ob = MacroObservation.objects.filter(country__iso3=iso, indicator__indicator_code="NY.GDP.MKTP.KD.ZG", value__isnull=False).order_by("-year").first()
@@ -297,6 +304,8 @@ def generate_multi_horizon_forecasts(
     Generates synchronized Hourly, Daily, Monthly (+ MIDAS Real-Time GDP), and Annual
     forecasts for any ATLAS economy, stamping deduplicated rows into ForecastPredictionLog.
     """
+    from src.forecasting.truth_auditor import get_learned_band_multiplier
+
     iso = (country_iso3 or "EGY").upper()
     now = timezone.now()
     base = _baseline_macro(iso)
@@ -305,7 +314,8 @@ def generate_multi_horizon_forecasts(
 
     gc_price, gc_chg = _latest_commodity("GC=F")
     bz_price, bz_chg = _latest_commodity("BZ=F")
-    fx_sym, fx_label = COUNTRY_FX_SYMBOL.get(iso, ("EGP=X" if iso == "EGY" else "EURUSD=X", "USD / FX"))
+    has_floating_fx = iso in COUNTRY_FX_SYMBOL and iso not in USD_PEGGED_ISOS
+    fx_sym, fx_label = COUNTRY_FX_SYMBOL.get(iso, ("EGP=X" if iso == "EGY" else "EURUSD=X", "EUR / USD"))
     fx_price, fx_chg = _latest_commodity(fx_sym)
 
     gc_base = gc_price or 3050.0
@@ -324,17 +334,15 @@ def generate_multi_horizon_forecasts(
 
     news_tilt = -news_sig["score"]  # + when stress news rises (pushes gold/oil/FX stress up)
 
-    # 1. HOURLY (target +2h)
+    # 1. HOURLY (target +2h) — closed-loop band widths calibrated from Truth Auditor lessons
+    gold_mult = get_learned_band_multiplier(iso, gold_metric, "hourly", mark_applied=persist)
     gold_mid = gold_base * (1.0 + 0.0012 * (gc_chg / 2.0 + news_tilt))
-    gold_hw = max(gold_base * 0.006, gold_base * (0.004 + 0.002 * abs(gc_chg)))
+    gold_hw = max(gold_base * 0.006, gold_base * (0.004 + 0.002 * abs(gc_chg))) * gold_mult
     g_lo, g_md, g_hi = _safe_band(gold_mid - gold_hw, gold_mid, gold_mid + gold_hw)
 
-    fx_mid = fx_base * (1.0 + 0.0008 * (fx_chg / 2.0 + 0.5 * news_tilt))
-    fx_hw = max(fx_base * 0.004, fx_base * (0.003 + 0.0015 * abs(fx_chg)))
-    f_lo, f_md, f_hi = _safe_band(fx_mid - fx_hw, fx_mid, fx_mid + fx_hw)
-
+    oil_mult = get_learned_band_multiplier(iso, "brent_oil", "hourly", mark_applied=persist)
     oil_mid = bz_base * (1.0 + 0.0025 * (bz_chg / 2.0 + news_tilt))
-    oil_hw = max(0.75, bz_base * (0.012 + 0.003 * abs(bz_chg)))
+    oil_hw = max(0.75, bz_base * (0.012 + 0.003 * abs(bz_chg))) * oil_mult
     o_lo, o_md, o_hi = _safe_band(oil_mid - oil_hw, oil_mid, oil_mid + oil_hw)
 
     hourly = [
@@ -351,7 +359,13 @@ def generate_multi_horizon_forecasts(
             "news_signal_direction": news_sig["price_pressure_direction"],
             "model_version": "atlas-mh-hourly-v1",
         },
-        {
+    ]
+    if has_floating_fx:
+        fx_mult = get_learned_band_multiplier(iso, "fx_rate", "hourly", mark_applied=persist)
+        fx_mid = fx_base * (1.0 + 0.0008 * (fx_chg / 2.0 + 0.5 * news_tilt))
+        fx_hw = max(fx_base * 0.004, fx_base * (0.003 + 0.0015 * abs(fx_chg))) * fx_mult
+        f_lo, f_md, f_hi = _safe_band(fx_mid - fx_hw, fx_mid, fx_mid + fx_hw)
+        hourly.append({
             "horizon": "hourly",
             "target_metric": "fx_rate",
             "label": f"FX Rate ({fx_label})",
@@ -363,26 +377,27 @@ def generate_multi_horizon_forecasts(
             "target_due_at": (now + timedelta(hours=2)).isoformat(),
             "news_signal_direction": news_sig["price_pressure_direction"],
             "model_version": "atlas-mh-hourly-v1",
-        },
-        {
-            "horizon": "hourly",
-            "target_metric": "brent_oil",
-            "label": "Brent Crude Oil (USD/bbl)",
-            "unit": "USD/bbl",
-            "baseline_value": round(bz_base, 2),
-            "predicted_low": o_lo,
-            "predicted_mid": o_md,
-            "predicted_high": o_hi,
-            "target_due_at": (now + timedelta(hours=2)).isoformat(),
-            "news_signal_direction": news_sig["price_pressure_direction"],
-            "model_version": "atlas-mh-hourly-v1",
-        },
-    ]
+        })
+    hourly.append({
+        "horizon": "hourly",
+        "target_metric": "brent_oil",
+        "label": "Brent Crude Oil (USD/bbl)",
+        "unit": "USD/bbl",
+        "baseline_value": round(bz_base, 2),
+        "predicted_low": o_lo,
+        "predicted_mid": o_md,
+        "predicted_high": o_hi,
+        "target_due_at": (now + timedelta(hours=2)).isoformat(),
+        "news_signal_direction": news_sig["price_pressure_direction"],
+        "model_version": "atlas-mh-hourly-v1",
+    })
 
     # 2. DAILY (target +24h)
+    risk_mult = get_learned_band_multiplier(iso, "country_risk", "daily", mark_applied=persist)
     risk_base = base["risk_baseline"]
     risk_mid = max(5.0, min(98.0, risk_base + 2.4 * news_tilt + 0.35 * max(0.0, bz_chg)))
-    r_lo, r_md, r_hi = _safe_band(max(0.0, risk_mid - 4.5), risk_mid, min(100.0, risk_mid + 4.5))
+    risk_hw = 4.5 * risk_mult
+    r_lo, r_md, r_hi = _safe_band(max(0.0, risk_mid - risk_hw), risk_mid, min(100.0, risk_mid + risk_hw))
 
     basket_base = round(base["cpi_baseline"] / 12.0, 2)
     basket_mid = basket_base + 0.25 * news_tilt + 0.08 * max(-2.0, min(3.0, bz_chg))
@@ -418,8 +433,9 @@ def generate_multi_horizon_forecasts(
     ]
 
     # 3. MONTHLY (target +30d): MIDAS Real-Time GDP Proxy + Monthly Annualized CPI Nowcast
+    cpi_mult = get_learned_band_multiplier(iso, "cpi_monthly", "monthly", mark_applied=persist)
     cpi_mid = base["cpi_baseline"] + 0.9 * news_tilt + 0.15 * max(-3.0, min(5.0, bz_chg))
-    cpi_hw = max(1.2, abs(cpi_mid) * 0.14)
+    cpi_hw = max(1.2, abs(cpi_mid) * 0.14) * cpi_mult
     c_lo, c_md, c_hi = _safe_band(cpi_mid - cpi_hw, cpi_mid, cpi_mid + cpi_hw)
 
     monthly = [

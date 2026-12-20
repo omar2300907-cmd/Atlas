@@ -2082,7 +2082,7 @@ def internal_behavior_summary(request):
     return {
         "page_dropoff": (ds.get("markov_flow") or {}).get("page_dropoff", [])[:8],
         "anomalies": (ds.get("anomalies") or {}).get("anomalies", [])[:5],
-        "learnings": get_relevant_agent_learnings(limit=15),
+        "learnings": get_relevant_agent_learnings(limit=15, mark_applied=True),
     }
 
 

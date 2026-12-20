@@ -91,8 +91,11 @@ def get_relevant_agent_learnings(
     scope_key: Optional[str] = None,
     lesson_types: Optional[List[str]] = None,
     limit: int = 12,
+    mark_applied: bool = False,
 ) -> List[Dict[str, Any]]:
     """Retrieves highest-confidence learned rules (prioritizing matching scope + global avoid_patterns)."""
+    from django.db.models import F
+
     qs = AgentLearningMemory.objects.filter(is_active=True)
     if lesson_types:
         qs = qs.filter(lesson_type__in=lesson_types)
@@ -107,6 +110,11 @@ def get_relevant_agent_learnings(
             )
         )
     chosen = rows[:limit]
+    if mark_applied and chosen:
+        chosen_ids = [m.id for m in chosen]
+        AgentLearningMemory.objects.filter(id__in=chosen_ids).update(times_applied=F("times_applied") + 1)
+        for m in chosen:
+            m.times_applied = int(m.times_applied or 0) + 1
     return [
         {
             "id": m.id,
