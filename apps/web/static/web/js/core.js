@@ -832,37 +832,34 @@
     toggleSidebar(forceOpen) {
       const side = document.getElementById("app-sidebar");
       const bd = document.getElementById("sidebar-backdrop");
-      const isMobile = window.innerWidth <= 960;
-      if (isMobile) {
-        const nextOpen = typeof forceOpen === "boolean" ? forceOpen : !side?.classList.contains("open");
-        side?.classList.toggle("open", nextOpen);
-        bd?.classList.toggle("open", nextOpen);
-        document.body.style.overflow = nextOpen ? "hidden" : "";
-      } else {
-        const nextCollapsed = typeof forceOpen === "boolean" ? !forceOpen : !document.body.classList.contains("sidebar-collapsed");
-        document.body.classList.toggle("sidebar-collapsed", nextCollapsed);
-        localStorage.setItem("atlas_sidebar_collapsed", nextCollapsed ? "1" : "0");
+      const toggleBtn = document.getElementById("btn-sidebar-toggle");
+      const nextOpen = typeof forceOpen === "boolean" ? forceOpen : !side?.classList.contains("open");
+      side?.classList.toggle("open", nextOpen);
+      bd?.classList.toggle("open", nextOpen);
+      document.body.classList.toggle("sidebar-collapsed", !nextOpen);
+      document.body.style.overflow = nextOpen && window.innerWidth <= 960 ? "hidden" : "";
+      if (toggleBtn) {
+        toggleBtn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+        toggleBtn.classList.toggle("is-open", nextOpen);
       }
-      setTimeout(() => window.dispatchEvent(new Event("resize")), 260);
     },
 
     restoreSidebarState() {
-      if (window.innerWidth > 960 && localStorage.getItem("atlas_sidebar_collapsed") === "1") {
-        document.body.classList.add("sidebar-collapsed");
+      // Sidebar starts closed by default across desktop & mobile until opened by the user
+      document.body.classList.add("sidebar-collapsed");
+      document.getElementById("app-sidebar")?.classList.remove("open");
+      document.getElementById("sidebar-backdrop")?.classList.remove("open");
+      const toggleBtn = document.getElementById("btn-sidebar-toggle");
+      if (toggleBtn) {
+        toggleBtn.setAttribute("aria-expanded", "false");
+        toggleBtn.classList.remove("is-open");
       }
       if (!this._sidebarEscBound) {
         this._sidebarEscBound = true;
         document.addEventListener("keydown", (ev) => {
-          if (ev.key === "Escape" && window.innerWidth <= 960) {
+          if (ev.key === "Escape") {
             const side = document.getElementById("app-sidebar");
             if (side?.classList.contains("open")) this.toggleSidebar(false);
-          }
-        });
-        window.addEventListener("resize", () => {
-          if (window.innerWidth > 960) {
-            document.getElementById("app-sidebar")?.classList.remove("open");
-            document.getElementById("sidebar-backdrop")?.classList.remove("open");
-            document.body.style.overflow = "";
           }
         });
       }

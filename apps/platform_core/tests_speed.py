@@ -884,6 +884,11 @@ class SiteWideAssetLoadingTests(TestCase):
             self.assertIn("vendor/three/three.module.js", html, f"{route} must use local vendored Three.js")
             self.assertNotIn("cdn.jsdelivr.net/npm/three", html, f"{route} must not reference external jsDelivr CDN")
 
+        # Workspace shell must start with sidebar closed by default
+        app_html = client.get("/app/").content.decode("utf-8")
+        self.assertIn("sidebar-collapsed", app_html)
+        self.assertIn('aria-expanded="false"', app_html)
+
         # 3. Verify static module exists and has zero emojis & shadowMap optimization
         wp_js = (Path(settings.BASE_DIR) / "apps" / "web" / "static" / "web" / "js" / "mercury_wallpaper.js").read_text(encoding="utf-8")
         self.assertIn("shadowMap.autoUpdate = false", wp_js)
