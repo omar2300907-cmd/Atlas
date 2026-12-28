@@ -1073,7 +1073,9 @@
         } catch (e) {}
       }
       document.addEventListener("pointermove", (e) => {
-        const card = e.target && e.target.closest ? e.target.closest(".atlas-kpi-card, .metric-tile") : null;
+        const card = e.target && e.target.closest
+          ? e.target.closest(".atlas-kpi-card, .metric-tile, .track-glare, .galaxy-card, .studio-card, .atlas-chart-shell")
+          : null;
         if (!card) return;
         const r = card.getBoundingClientRect();
         if (!r.width || !r.height) return;

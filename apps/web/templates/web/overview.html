@@ -4,186 +4,356 @@
 <div class="page-wrap">
   <div class="page-head">
     <div>
+      <div class="hero-kicker"><span class="hero-kicker-dot"></span>ATLAS · DAILY ECONOMIC PULSE</div>
       <h1 class="page-title" id="ov-greeting">Hello, Welcome to ATLAS</h1>
       <p class="page-sub" id="ov-sub">Today's economic pulse and your family budget at a glance</p>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-      <a href="/globe/" class="btn-90 btn-90-black"><span class="liquid"></span><span class="button_text">Open 3D World Globe</span></a>
+      <a href="/globe/" class="btn-titanium">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle><path d="M2 12h20"></path>
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+        </svg>
+        <span>Open 3D World Globe</span>
+      </a>
       <a href="/market/" class="btn-glass">Grocery Market</a>
       <a href="/news/" class="btn-glass">News &amp; Bills</a>
     </div>
   </div>
 
-  <!-- Morning Story Banner (Monochrome Black Galaxy & Liquid Chrome) + 4 Clean Shortcut Tiles -->
-  <div class="ov-hero-grid">
-    <div class="atlas-3d-stage atlas-3d-stage--compact" style="margin-bottom:58px;">
-      <section class="atlas-3d-card">
-        <header class="card-head" style="margin-bottom:0;align-items:center;">
-          <div class="head-copy">
-            <span class="kicker">
-              <span class="kicker-dot"></span>
-              Today's Morning Brief
-            </span>
-            <h2 style="font-size:1.38rem;">Daily Economy &amp; Wallet Summary</h2>
-            <p id="ov-brief-snippet" class="subtitle" style="max-width:440px;">Loading today's top story, live gold price, and budget check...</p>
+  <!-- MAIN BENTO GRID: Octagonal 3D Refractive-Rim Hero (7 cols) + 2x2 Chamfered Cosmic Galaxy Shortcuts (5 cols) -->
+  <section class="ov-hero-grid">
+    <div class="card-shadow-wrap">
+      <div class="refractive-rim-outer">
+        <article class="card-glass-body" id="heroGlassBody">
+          <div class="hero-card-content">
+            <div>
+              <div class="hero-top-row">
+                <span class="brief-pill">
+                  <span class="brief-pill-dot"></span>
+                  <span class="brief-pill-text">Today's Morning Brief</span>
+                </span>
+
+                <div class="metric-chips-row">
+                  <div class="metric-chip">
+                    <span class="dot-emerald"></span>
+                    <span class="chip-lbl">Inflation ·</span>
+                    <span class="chip-val" id="ov-hero-cpi-chip">--%</span>
+                  </div>
+                  <div class="metric-chip">
+                    <span class="dot-amber-soft"></span>
+                    <span class="chip-lbl">21K Gold ·</span>
+                    <span class="chip-val-gold" id="ov-hero-gold-chip">--</span>
+                  </div>
+                </div>
+              </div>
+
+              <h2 class="brief-title">Daily Economy &amp; Wallet Summary</h2>
+              <p id="ov-brief-snippet" class="brief-desc">Loading today's top story, live gold price, and budget check...</p>
+            </div>
+
+            <div class="hero-bottom-row">
+              <div class="reels-btn-shell">
+                <a href="/news/" class="reels-btn">
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="M4 2.5v11l9-5.5-9-5.5z" />
+                  </svg>
+                  <span>Open Reels</span>
+                </a>
+              </div>
+
+              <div class="buffer-box">
+                <div class="buffer-head">
+                  <span class="buffer-title">50 / 25 / 25 Wealth Guard Buffer</span>
+                  <span class="shock-badge"><span class="dot-emerald"></span>3-Month Shock Ready</span>
+                </div>
+
+                <div class="progress-track">
+                  <div class="progress-seg seg-core" tabindex="0" aria-label="50% Core Liquidity">
+                    <span class="seg-tooltip">50% Core Liquidity</span>
+                  </div>
+                  <div class="progress-seg seg-hedge" tabindex="0" aria-label="25% Inflation Hedge / Gold">
+                    <span class="seg-tooltip">25% Inflation Hedge / Gold</span>
+                  </div>
+                  <div class="progress-seg seg-growth" tabindex="0" aria-label="25% Pantry &amp; Reserve Buffer">
+                    <span class="seg-tooltip">25% Pantry Buffer (Max 1m)</span>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
-          <nav class="tool-dock" aria-label="Quick reels">
-            <a href="/news/" class="dock-btn dock-btn--accent">Open Reels</a>
-          </nav>
-        </header>
+        </article>
+      </div>
+    </div>
+
+    <!-- 2x2 Chamfered Cosmic Galaxy Shortcut Cards -->
+    <div class="shortcut-grid">
+      <div class="chamfer-card-frame">
+        <a href="/globe/" class="galaxy-card track-glare">
+          <canvas class="starfield-canvas" aria-hidden="true"></canvas>
+          <div class="galaxy-facets" aria-hidden="true"></div>
+          <div class="shortcut-top card-fg">
+            <div class="icon-well">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.5"></circle><path d="M2.5 12h19"></path>
+                <path d="M12 2.5a14.5 14.5 0 0 1 3.8 9.5 14.5 14.5 0 0 1-3.8 9.5 14.5 14.5 0 0 1-3.8-9.5 14.5 14.5 0 0 1 3.8-9.5z"></path>
+              </svg>
+            </div>
+            <span class="diag-arrow" aria-hidden="true">↗</span>
+          </div>
+          <div class="shortcut-meta card-fg"><h3>3D World Globe</h3><p>222 country stories</p></div>
+        </a>
+      </div>
+
+      <div class="chamfer-card-frame">
+        <a href="/market/" class="galaxy-card track-glare">
+          <canvas class="starfield-canvas" aria-hidden="true"></canvas>
+          <div class="galaxy-facets" aria-hidden="true"></div>
+          <div class="shortcut-top card-fg">
+            <div class="icon-well">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="9" cy="20" r="1.4"></circle><circle cx="18" cy="20" r="1.4"></circle>
+                <path d="M2.5 3.5h3l2.2 11.2a1.6 1.6 0 0 0 1.6 1.3h8.8a1.6 1.6 0 0 0 1.5-1.2L21 7.5H6.3"></path>
+              </svg>
+            </div>
+            <span class="diag-arrow" aria-hidden="true">↗</span>
+          </div>
+          <div class="shortcut-meta card-fg"><h3>Smart Basket</h3><p>Monthly grocery plan</p></div>
+        </a>
+      </div>
+
+      <div class="chamfer-card-frame">
+        <a href="/analytics/" class="galaxy-card track-glare">
+          <canvas class="starfield-canvas" aria-hidden="true"></canvas>
+          <div class="galaxy-facets" aria-hidden="true"></div>
+          <div class="shortcut-top card-fg">
+            <div class="icon-well">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 19h18"></path><path d="M5 15l4.5-4.5 3.5 3 6-7"></path><path d="M15.5 6.5H19V10"></path>
+              </svg>
+            </div>
+            <span class="diag-arrow" aria-hidden="true">↗</span>
+          </div>
+          <div class="shortcut-meta card-fg"><h3>Country Analytics</h3><p>Forecasts &amp; What-If</p></div>
+        </a>
+      </div>
+
+      <div class="chamfer-card-frame">
+        <a href="/wallet/ask/" class="galaxy-card track-glare" data-min-ms="80">
+          <canvas class="starfield-canvas" aria-hidden="true"></canvas>
+          <div class="galaxy-facets" aria-hidden="true"></div>
+          <div class="shortcut-top card-fg">
+            <div class="icon-well">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+                <path d="M12 8.5v4"></path><path d="M10 10.5h4"></path>
+              </svg>
+            </div>
+            <span class="diag-arrow" aria-hidden="true">↗</span>
+          </div>
+          <div class="shortcut-meta card-fg"><h3>Ask ATLAS AI</h3><p>Plain-language answers</p></div>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 CHAMFERED OCTAGONAL STARDUST KPI CARDS -->
+  <section class="atlas-kpi-grid" style="margin-bottom:22px;">
+    <div class="kpi-frame">
+      <article class="atlas-kpi-card kpi-card track-glare">
+        <div class="kpi-stardust" aria-hidden="true"></div>
+        <div class="kpi-head">
+          <span class="kpi-title">Country Economic Pressure</span>
+          <span class="kpi-badge"><span class="dot-amber"></span><span id="ov-risk-tier">High</span></span>
+        </div>
+        <div class="kpi-num" id="ov-risk-val">--%</div>
+        <div class="kpi-viz">
+          <div class="pressure-bars" id="ov-pressure-bars" aria-label="Country pressure meter">
+            <span class="p-bar active-silver" style="height:34%;"></span>
+            <span class="p-bar active-silver" style="height:48%;"></span>
+            <span class="p-bar active-amber" style="height:62%;"></span>
+            <span class="p-bar active-amber" style="height:76%;"></span>
+            <span class="p-bar" style="height:88%;"></span>
+            <span class="p-bar" style="height:100%;"></span>
+          </div>
+        </div>
+        <div class="kpi-foot"><span id="ov-risk-sub">Overall stress level</span></div>
+      </article>
+    </div>
+
+    <div class="kpi-frame">
+      <article class="atlas-kpi-card kpi-card track-glare">
+        <div class="kpi-stardust" aria-hidden="true"></div>
+        <div class="kpi-head">
+          <span class="kpi-title" id="ov-gdp-label">GDP: 2026 → 2027</span>
+          <span class="kpi-badge"><span class="dot-mint"></span>Economy</span>
+        </div>
+        <div class="kpi-num kpi-num--compact" id="ov-gdp-val">--%</div>
+        <div class="kpi-viz">
+          <svg class="spark-svg" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="ovGdpFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#34d399" stop-opacity="0.36" />
+                <stop offset="100%" stop-color="#34d399" stop-opacity="0.0" />
+              </linearGradient>
+            </defs>
+            <path d="M 2 27 C 36 26, 64 23, 98 19 C 132 15, 162 11, 194 6 L 194 34 L 2 34 Z" fill="url(#ovGdpFill)" />
+            <path d="M 2 27 C 36 26, 64 23, 98 19 C 132 15, 162 11, 194 6" fill="none" stroke="#34d399" stroke-width="2.2" stroke-linecap="round" />
+            <circle cx="194" cy="6" r="3.4" fill="#6ee7b7" />
+            <circle cx="194" cy="6" r="6.8" fill="#34d399" opacity="0.26" />
+          </svg>
+        </div>
+        <div class="kpi-foot"><span id="ov-gdp-sub">Now vs. next year</span></div>
+      </article>
+    </div>
+
+    <div class="kpi-frame">
+      <article class="atlas-kpi-card kpi-card track-glare">
+        <div class="kpi-stardust" aria-hidden="true"></div>
+        <div class="kpi-head">
+          <span class="kpi-title" id="ov-cpi-label">Inflation: 2026 → 2027</span>
+          <span class="kpi-badge"><span class="dot-ice"></span>Prices</span>
+        </div>
+        <div class="kpi-num kpi-num--compact" id="ov-cpi-val">--%</div>
+        <div class="kpi-viz">
+          <svg class="spark-svg" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="ovInfFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.34" />
+                <stop offset="100%" stop-color="#60a5fa" stop-opacity="0.0" />
+              </linearGradient>
+            </defs>
+            <path d="M 2 7 C 38 9, 72 14, 108 19 C 142 23, 168 26, 194 28 L 194 34 L 2 34 Z" fill="url(#ovInfFill)" />
+            <path d="M 2 7 C 38 9, 72 14, 108 19 C 142 23, 168 26, 194 28" fill="none" stroke="#60a5fa" stroke-width="2.2" stroke-linecap="round" />
+            <circle cx="194" cy="28" r="3.4" fill="#93c5fd" />
+            <circle cx="194" cy="28" r="6.8" fill="#60a5fa" opacity="0.26" />
+          </svg>
+        </div>
+        <div class="kpi-foot"><span id="ov-cpi-sub">Expected next-year range</span></div>
+      </article>
+    </div>
+
+    <div class="kpi-frame">
+      <article class="atlas-kpi-card kpi-card track-glare">
+        <div class="kpi-stardust" aria-hidden="true"></div>
+        <div class="kpi-head">
+          <span class="kpi-title">Monthly Spending Room</span>
+          <span class="kpi-badge"><span class="dot-gold"></span><span id="ov-gold-pill">21K Gold</span></span>
+        </div>
+        <div class="kpi-num kpi-num--compact" id="ov-disp-val">--</div>
+        <div class="kpi-viz">
+          <div class="eq-bars" aria-label="Monthly spending room histogram">
+            <span class="eq-bar" style="height:44%;"></span>
+            <span class="eq-bar" style="height:62%;"></span>
+            <span class="eq-bar" style="height:52%;"></span>
+            <span class="eq-bar" style="height:76%;"></span>
+            <span class="eq-bar" style="height:68%;"></span>
+            <span class="eq-bar" style="height:86%;"></span>
+            <span class="eq-bar gold-peak" style="height:100%;"></span>
+          </div>
+        </div>
+        <div class="kpi-foot"><span id="ov-fx-sub">After rent &amp; fixed bills</span></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- BOTTOM CHARTS ROW: 14px Chamfered Stardust Chart Cards + Vivid Neon Series + Ask AI -->
+  <div class="ov-main-grid">
+    <div class="chart-frame">
+      <section class="atlas-chart-shell chart-card track-glare">
+        <div class="kpi-stardust" aria-hidden="true"></div>
+        <div class="chart-header">
+          <div>
+            <span class="chart-kicker">Inflation Trajectory &amp; ML Forecast</span>
+            <h3 class="chart-title studio-card-title" id="ov-chart-title" style="margin:0 0 4px;">How Prices Changed Through 2026 &amp; 2027–2028 Forecast</h3>
+            <div class="chart-sub" id="ov-chart-sub">Official inflation history through today plus our 2027 and 2028 predicted pace</div>
+          </div>
+          <div class="chart-actions">
+            <a href="/analytics/" class="btn-glass btn-sm">Full Analytics</a>
+          </div>
+        </div>
+
+        <div class="neon-key">
+          <span class="neon-key-item"><span class="neon-swatch swatch-blue"></span>Official History</span>
+          <span class="neon-key-item"><span class="neon-swatch swatch-green"></span>Current Year</span>
+          <span class="neon-key-item"><span class="neon-swatch swatch-orange"></span>ML Forecast</span>
+        </div>
+
+        <div style="height:260px;"><canvas id="ov-bar-chart"></canvas></div>
+
+        <div class="insight-panel" id="ov-gap-strip">
+          <div>
+            <div class="insight-kicker" id="ov-gap-title">Reading This Chart</div>
+            <p class="insight-copy" id="ov-gap-summary"></p>
+          </div>
+          <span class="ai-btn-wrapper" data-no-i18n="1">
+            <button type="button" class="ai-btn ai-btn-sm" id="ov-explain-chart-btn" onclick="OV.explainChart()"
+              data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل" data-no-i18n="1">
+              <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path>
+              </svg>
+              <span class="txt-wrapper">
+                <span class="txt-sizer">Thinking</span>
+                <span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span>
+                <span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span>
+              </span>
+            </button>
+          </span>
+        </div>
+
+        <div class="chart-ai-box" id="ov-chart-ai-box">
+          <div class="chart-ai-head">
+            <span class="chart-ai-label" id="ov-chart-ai-head">ATLAS AI · Plain-Language Chart Guide</span>
+            <button type="button" class="chart-ai-close" onclick="document.getElementById('ov-chart-ai-box').style.display='none'" aria-label="Close explanation">&times;</button>
+          </div>
+          <p class="chart-ai-text" id="ov-chart-ai-text"></p>
+        </div>
       </section>
     </div>
 
-    <div class="grid-2" style="gap:12px;">
-      <a href="/globe/" class="studio-card" style="padding:16px;display:flex;align-items:center;gap:12px;">
-        <span class="pill pill-blue" style="padding:9px;"><svg class="svg-ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/></svg></span>
-        <div><strong style="font-size:0.9rem;">3D World Globe</strong><div class="muted" style="font-size:0.76rem;">222 country stories</div></div>
-      </a>
-      <a href="/market/" class="studio-card" style="padding:16px;display:flex;align-items:center;gap:12px;">
-        <span class="pill pill-green" style="padding:9px;"><svg class="svg-ic" viewBox="0 0 24 24"><path d="M6 6h15l-1.5 9h-12z"/></svg></span>
-        <div><strong style="font-size:0.9rem;">Smart Basket</strong><div class="muted" style="font-size:0.76rem;">Monthly grocery plan</div></div>
-      </a>
-      <a href="/analytics/" class="studio-card" style="padding:16px;display:flex;align-items:center;gap:12px;">
-        <span class="pill pill-amber" style="padding:9px;"><svg class="svg-ic" viewBox="0 0 24 24"><path d="M3 3v18h18M7 15l4-4 3 3 5-7"/></svg></span>
-        <div><strong style="font-size:0.9rem;">Country Analytics</strong><div class="muted" style="font-size:0.76rem;">Forecasts &amp; What-If</div></div>
-      </a>
-      <a href="/wallet/ask/" class="studio-card" style="padding:16px;display:flex;align-items:center;gap:12px;" data-min-ms="80">
-        <span class="pill pill-neutral" style="padding:9px;"><svg class="svg-ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/></svg></span>
-        <div><strong style="font-size:0.9rem;">Ask ATLAS AI</strong><div class="muted" style="font-size:0.76rem;">Plain-language answers</div></div>
-      </a>
+    <div class="chart-frame">
+      <section class="atlas-chart-shell chart-card track-glare">
+        <div class="kpi-stardust" aria-hidden="true"></div>
+        <div class="chart-header">
+          <div>
+            <span class="chart-kicker">Household Wealth Guard</span>
+            <h3 class="chart-title studio-card-title" style="margin:0 0 4px;">Suggested Savings Split</h3>
+            <div class="chart-sub">Balanced safety plan (1-month pantry limit)</div>
+          </div>
+          <div class="chart-actions">
+            <a href="/market/" class="btn-glass btn-sm">Customize</a>
+          </div>
+        </div>
+
+        <div style="height:185px;display:flex;justify-content:center;"><canvas id="ov-donut-chart"></canvas></div>
+        <div id="ov-donut-legend" class="donut-legend"></div>
+
+        <div class="chart-foot-bar">
+          <span class="muted">Anti-Panic Guard active (max 1-month staples)</span>
+          <span class="ai-btn-wrapper" data-no-i18n="1">
+            <button type="button" class="ai-btn ai-btn-sm" id="ov-donut-ai-btn" onclick="OV.explainDonut()"
+              data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل" data-no-i18n="1">
+              <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path>
+              </svg>
+              <span class="txt-wrapper">
+                <span class="txt-sizer">Thinking</span>
+                <span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span>
+                <span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span>
+              </span>
+            </button>
+          </span>
+        </div>
+
+        <div class="chart-ai-box" id="ov-donut-ai-box">
+          <div class="chart-ai-head">
+            <span class="chart-ai-label">ATLAS AI · Savings Split Guide</span>
+            <button type="button" class="chart-ai-close" onclick="document.getElementById('ov-donut-ai-box').style.display='none'" aria-label="Close explanation">&times;</button>
+          </div>
+          <p class="chart-ai-text"></p>
+        </div>
+      </section>
     </div>
-  </div>
-
-  <!-- 4 Clean Obsidian Starlight KPI Cards: Pressure, Current vs Predicted GDP, Current vs Predicted Inflation, Your Monthly Room -->
-  <section class="atlas-kpi-grid" style="margin-bottom:22px;">
-    <article class="atlas-kpi-card">
-      <div class="kpi-head">
-        <span class="kpi-title">Country Economic Pressure</span>
-        <span class="kpi-badge kpi-badge--bright" id="ov-risk-tier">High</span>
-      </div>
-      <div class="kpi-num" id="ov-risk-val">--%</div>
-      <div class="kpi-foot">
-        <span id="ov-risk-sub">Overall stress level</span>
-        <div class="spark-bars"><span style="height:10px" class="soft"></span><span style="height:14px" class="soft"></span><span style="height:18px"></span><span style="height:22px"></span><span style="height:26px"></span></div>
-      </div>
-    </article>
-
-    <article class="atlas-kpi-card">
-      <div class="kpi-head">
-        <span class="kpi-title" id="ov-gdp-label">GDP: 2026 → 2027</span>
-        <span class="kpi-badge">Economy</span>
-      </div>
-      <div class="kpi-num kpi-num--compact" id="ov-gdp-val">--%</div>
-      <div class="kpi-foot">
-        <span id="ov-gdp-sub">Now vs. next year</span>
-        <div class="spark-bars"><span style="height:12px" class="soft"></span><span style="height:15px"></span><span style="height:17px"></span><span style="height:20px"></span><span style="height:22px"></span></div>
-      </div>
-    </article>
-
-    <article class="atlas-kpi-card">
-      <div class="kpi-head">
-        <span class="kpi-title" id="ov-cpi-label">Inflation: 2026 → 2027</span>
-        <span class="kpi-badge">Prices</span>
-      </div>
-      <div class="kpi-num kpi-num--compact" id="ov-cpi-val">--%</div>
-      <div class="kpi-foot">
-        <span id="ov-cpi-sub">Expected next-year range</span>
-        <div class="spark-bars"><span style="height:24px" class="soft"></span><span style="height:26px"></span><span style="height:20px"></span><span style="height:16px"></span><span style="height:14px"></span></div>
-      </div>
-    </article>
-
-    <article class="atlas-kpi-card">
-      <div class="kpi-head">
-        <span class="kpi-title">Monthly Spending Room</span>
-        <span class="kpi-badge" id="ov-gold-pill">21K Gold</span>
-      </div>
-      <div class="kpi-num kpi-num--compact" id="ov-disp-val">--</div>
-      <div class="kpi-foot">
-        <span id="ov-fx-sub">After rent &amp; fixed bills</span>
-        <div class="spark-bars"><span style="height:18px"></span><span style="height:18px"></span><span style="height:19px"></span><span style="height:20px"></span><span style="height:20px"></span></div>
-      </div>
-    </article>
-  </section>
-
-  <!-- Main Inflation Trend Chart + Savings Split Side-by-Side (Obsidian Starlight + Neon Series + Ask AI) -->
-  <div class="ov-main-grid">
-    <section class="atlas-chart-shell">
-      <div class="chart-header">
-        <div>
-          <span class="chart-kicker">Inflation Trajectory &amp; ML Forecast</span>
-          <h3 class="chart-title studio-card-title" id="ov-chart-title" style="margin:0 0 4px;">How Prices Changed Through 2026 &amp; 2027–2028 Forecast</h3>
-          <div class="chart-sub" id="ov-chart-sub">Official inflation history through today plus our 2027 and 2028 predicted pace</div>
-        </div>
-        <div class="chart-actions">
-          <a href="/analytics/" class="btn-glass btn-sm">Full Analytics</a>
-        </div>
-      </div>
-      <div style="height:270px;"><canvas id="ov-bar-chart"></canvas></div>
-      <div class="insight-panel" id="ov-gap-strip">
-        <div>
-          <div class="insight-kicker" id="ov-gap-title">Reading This Chart</div>
-          <p class="insight-copy" id="ov-gap-summary"></p>
-        </div>
-        <span class="ai-btn-wrapper" data-no-i18n="1">
-          <button type="button" class="ai-btn ai-btn-sm" id="ov-explain-chart-btn" onclick="OV.explainChart()"
-            data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل" data-no-i18n="1">
-            <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path>
-            </svg>
-            <span class="txt-wrapper">
-              <span class="txt-sizer">Thinking</span>
-              <span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span>
-              <span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span>
-            </span>
-          </button>
-        </span>
-      </div>
-      <div class="chart-ai-box" id="ov-chart-ai-box">
-        <div class="chart-ai-head">
-          <span class="chart-ai-label" id="ov-chart-ai-head">ATLAS AI · Plain-Language Chart Guide</span>
-          <button type="button" class="chart-ai-close" onclick="document.getElementById('ov-chart-ai-box').style.display='none'" aria-label="Close explanation">&times;</button>
-        </div>
-        <p class="chart-ai-text" id="ov-chart-ai-text"></p>
-      </div>
-    </section>
-
-    <section class="atlas-chart-shell">
-      <div class="chart-header">
-        <div>
-          <span class="chart-kicker">Household Wealth Guard</span>
-          <h3 class="chart-title studio-card-title" style="margin:0 0 4px;">Suggested Savings Split</h3>
-          <div class="chart-sub">Balanced safety plan (1-month pantry limit)</div>
-        </div>
-        <div class="chart-actions">
-          <a href="/market/" class="btn-glass btn-sm">Customize</a>
-        </div>
-      </div>
-      <div style="height:190px;display:flex;justify-content:center;"><canvas id="ov-donut-chart"></canvas></div>
-      <div id="ov-donut-legend" style="margin-top:14px;display:flex;flex-direction:column;gap:9px;font-size:0.84rem;"></div>
-      <div class="chart-foot-bar">
-        <span class="muted">Anti-Panic Guard active (max 1-month staples)</span>
-        <span class="ai-btn-wrapper" data-no-i18n="1">
-          <button type="button" class="ai-btn ai-btn-sm" id="ov-donut-ai-btn" onclick="OV.explainDonut()"
-            data-en-idle="Ask AI" data-en-busy="Thinking" data-ar-idle="اسأل الذكاء" data-ar-busy="جاري التحليل" data-no-i18n="1">
-            <svg class="ai-btn-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path>
-            </svg>
-            <span class="txt-wrapper">
-              <span class="txt-sizer">Thinking</span>
-              <span class="txt-1"><span class="ai-btn-letter">A</span><span class="ai-btn-letter">s</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter is-space">&nbsp;</span><span class="ai-btn-letter">A</span><span class="ai-btn-letter">I</span></span>
-              <span class="txt-2"><span class="ai-btn-letter">T</span><span class="ai-btn-letter">h</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">k</span><span class="ai-btn-letter">i</span><span class="ai-btn-letter">n</span><span class="ai-btn-letter">g</span></span>
-            </span>
-          </button>
-        </span>
-      </div>
-      <div class="chart-ai-box" id="ov-donut-ai-box">
-        <div class="chart-ai-head">
-          <span class="chart-ai-label">ATLAS AI · Savings Split Guide</span>
-          <button type="button" class="chart-ai-close" onclick="document.getElementById('ov-donut-ai-box').style.display='none'" aria-label="Close explanation">&times;</button>
-        </div>
-        <p class="chart-ai-text"></p>
-      </div>
-    </section>
   </div>
 
   <div class="nfr-footer">
@@ -236,10 +406,20 @@ const OV = {
       ? `${iso === "EGY" ? "مصر" : (grec.name || iso)} · ${(prof?.city || "Cairo") === "Cairo" ? "القاهرة" : (prof?.city || "Cairo")} · ملخص الاقتصاد وميزانية الأسرة اليوم`
       : `${grec.name || iso} · ${prof?.city || "Cairo"} · Today's economy and family budget at a glance`;
 
-    const effRisk = grec.effective_realtime_risk_pct ?? risk.effective_realtime_risk_pct;
+    const effRisk = Number(grec.effective_realtime_risk_pct ?? risk.effective_realtime_risk_pct ?? 0);
     document.getElementById("ov-risk-val").textContent = `${effRisk}%`;
     document.getElementById("ov-risk-tier").textContent = grec.threat_band || risk.risk_tier;
     document.getElementById("ov-risk-sub").textContent = ar ? (grec.status_badge_ar || "مستوى الضغط العام") : (grec.status_badge_en || "Overall country stress");
+
+    // Light the 6-bar pressure meter dynamically to match live country risk %
+    const pBars = document.querySelectorAll("#ov-pressure-bars .p-bar");
+    const litCount = Math.max(1, Math.min(6, Math.round((effRisk / 100) * 6)));
+    pBars.forEach((bar, idx) => {
+      bar.classList.remove("active-silver", "active-amber");
+      if (idx < litCount) {
+        bar.classList.add(idx < 2 ? "active-silver" : "active-amber");
+      }
+    });
 
     const curYr = hist.current_year || grec.current_year || 2026;
     const fcY1 = hist.forecast_year || grec.forecast_year || (curYr + 1);
@@ -260,12 +440,15 @@ const OV = {
     const curGdp = grec.current_gdp_pct ?? hist.current_gdp_pct;
     const predGdp = grec.predicted_gdp_pct ?? hist.predicted_gdp_pct;
     const predGdp2 = grec.predicted_gdp_2028_pct ?? hist.predicted_gdp_2028_pct;
-    document.getElementById("ov-gdp-val").textContent = (curGdp != null && predGdp != null)
-      ? `${Number(curGdp).toFixed(1)}% → ${Number(predGdp).toFixed(1)}%`
-      : (predGdp != null ? `${Number(predGdp).toFixed(1)}%` : "--");
+    const gdpEl = document.getElementById("ov-gdp-val");
+    if (curGdp != null && predGdp != null) {
+      gdpEl.innerHTML = `${Number(curGdp).toFixed(1)}% <span class="arrow-dim">→</span> <span class="accent-mint">${Number(predGdp).toFixed(1)}%</span>`;
+    } else {
+      gdpEl.textContent = predGdp != null ? `${Number(predGdp).toFixed(1)}%` : "--";
+    }
     document.getElementById("ov-gdp-sub").textContent = [
       grec.predicted_gdp_range
-        ? (ar ? `نطاق ${fcY1}: ${grec.predicted_gdp_range[0]}%–${grec.predicted_gdp_range[1]}%` : `${fcY1} range: ${grec.predicted_gdp_range[0]}% to ${grec.predicted_gdp_range[1]}%`)
+        ? (ar ? `نطاق ${fcY1}: ${grec.predicted_gdp_range[0]}%–${grec.predicted_gdp_range[1]}%` : `${fcY1} range: ${grec.predicted_gdp_range[0]}%–${grec.predicted_gdp_range[1]}%`)
         : (ar ? `نمو ${curYr} مقابل ${fcY1}` : `${curYr} vs. ${fcY1} growth`),
       predGdp2 != null ? `${fcY2}: ${Number(predGdp2).toFixed(1)}%` : null,
     ].filter(Boolean).join(" · ");
@@ -273,15 +456,24 @@ const OV = {
     const curCpi = grec.current_cpi_pct ?? hist.current_cpi_pct;
     const predCpi = grec.predicted_cpi_pct ?? hist.predicted_cpi_pct;
     const predCpi2 = grec.predicted_cpi_2028_pct ?? hist.predicted_cpi_2028_pct ?? (cfc2 ? Number(cfc2.forecast.toFixed(1)) : null);
-    document.getElementById("ov-cpi-val").textContent = (curCpi != null && predCpi != null)
-      ? `${Number(curCpi).toFixed(1)}% → ${Number(predCpi).toFixed(1)}%`
-      : (cfc ? `${cfc.forecast.toFixed(1)}%` : "--");
+    const cpiEl = document.getElementById("ov-cpi-val");
+    if (curCpi != null && predCpi != null) {
+      cpiEl.innerHTML = `${Number(curCpi).toFixed(1)}% <span class="arrow-dim">→</span> <span class="accent-ice">${Number(predCpi).toFixed(1)}%</span>`;
+    } else {
+      cpiEl.textContent = cfc ? `${cfc.forecast.toFixed(1)}%` : "--";
+    }
     document.getElementById("ov-cpi-sub").textContent = [
       cfc ? (ar ? `نطاق ${fcY1}: ${cfc.lower_90.toFixed(1)}–${cfc.upper_90.toFixed(1)}%` : `${fcY1} range: ${cfc.lower_90.toFixed(1)}–${cfc.upper_90.toFixed(1)}%`) : null,
       predCpi2 != null ? `${fcY2}: ${Number(predCpi2).toFixed(1)}%` : null,
     ].filter(Boolean).join(" · ");
 
-    document.getElementById("ov-disp-val").textContent = `${Math.round(sal - rent).toLocaleString()} ${curLbl}`;
+    // Live Hero Metric Chips
+    const heroCpiChip = document.getElementById("ov-hero-cpi-chip");
+    const heroGoldChip = document.getElementById("ov-hero-gold-chip");
+    if (heroCpiChip) heroCpiChip.textContent = curCpi != null ? `${Number(curCpi).toFixed(1)}%` : "--%";
+    if (heroGoldChip) heroGoldChip.textContent = live.gold_21k_gram ? `${Number(live.gold_21k_gram).toLocaleString()} ${curLbl}/g` : "--";
+
+    document.getElementById("ov-disp-val").innerHTML = `${Math.round(sal - rent).toLocaleString()} <span class="unit-sub">${curLbl}</span>`;
     document.getElementById("ov-gold-pill").textContent = ar ? `ذهب ٢١: ${live.gold_21k_gram}` : `21K: ${live.gold_21k_gram} ${curLbl}`;
     document.getElementById("ov-fx-sub").textContent = `${live.fx_pair} ${live.fx_rate} · ${ar ? "برنت" : "Oil"} $${live.brent_oil_usd}`;
 
@@ -290,15 +482,15 @@ const OV = {
       document.getElementById("ov-brief-snippet").textContent = ar ? arBrief : brief.points_en[0] + " " + brief.points_en[2];
     }
 
-    // Clean Rounded Column Chart: History through 2026 (Now) + 2027 & 2028 Forecasts
+    // Vivid Neon Column Chart: History through Current Year + 2-Year Forecasts
     const cpiHist = (hist.cpi_history || []).filter((x) => Number(x.year) <= curYr).slice(-11);
     if (!cpiHist.some((x) => Number(x.year) === curYr) && curCpi != null) {
       cpiHist.push({ year: curYr, value: Number(curCpi), is_current_year: true });
     }
     const labels = [
       ...cpiHist.map((x) => (Number(x.year) === curYr ? (ar ? `${x.year} (الآن)` : `${x.year} (Now)`) : String(x.year))),
-      ar ? `توقع ${fcY1}` : `${fcY1} Forecast`,
-      ar ? `توقع ${fcY2}` : `${fcY2} Forecast`,
+      ar ? `توقع ${fcY1}` : `${fcY1}F`,
+      ar ? `توقع ${fcY2}` : `${fcY2}F`,
     ];
     const vals = [
       ...cpiHist.map((x) => x.value),
@@ -329,7 +521,7 @@ const OV = {
           }),
           borderWidth: 1,
           borderRadius: 7,
-          maxBarThickness: 32,
+          maxBarThickness: 28,
         }],
       },
       options: {
@@ -342,7 +534,6 @@ const OV = {
       },
     });
 
-    // Accurate Plain-Language Reading specifically for THIS Inflation Bar Chart (Obsidian Insight Panel)
     const ovStrip = document.getElementById("ov-gap-strip");
     const ovTitle = document.getElementById("ov-gap-title");
     const ovSum = document.getElementById("ov-gap-summary");
@@ -353,10 +544,10 @@ const OV = {
       const p2Str = predCpi2 != null ? `${Number(predCpi2).toFixed(1)}%` : "--";
       ovSum.innerHTML = ar
         ? `الأعمدة الزرقاء المضيئة تعرض التضخم السنوي الرسمي، والعمود الأخضر يبرز عام ${curYr} (${curStr})، والأعمدة البرتقالية تعرض توقعات أطلس لعامي ${fcY1} (${p1Str}) و${fcY2} (${p2Str}). حتى عندما تتباطأ الأعمدة، تظل الأسعار أعلى من السنوات السابقة. <a href="/analytics/?country=${iso}" style="text-decoration:underline;font-weight:700;color:#38BDF8;">افتح التحليلات الكاملة</a>.`
-        : `Neon blue bars track official annual inflation, neon green highlights ${curYr} (${curStr}), and neon orange bars show ATLAS forecasts for ${fcY1} (${p1Str}) and ${fcY2} (${p2Str}). Even when bars ease down, everyday prices stay elevated. <a href="/analytics/?country=${iso}" style="text-decoration:underline;font-weight:700;color:#38BDF8;">Open Full Analytics</a> for GDP gap, unemployment, debt, and reserves.`;
+        : `Electric blue bars track official annual inflation, neon green highlights ${curYr} (${curStr}), and vibrant orange bars show ATLAS forecasts for ${fcY1} (${p1Str}) and ${fcY2} (${p2Str}). Even when bars ease down, everyday prices stay elevated. <a href="/analytics/?country=${iso}" style="text-decoration:underline;font-weight:700;color:#38BDF8;">Open Full Analytics</a>.`;
     }
 
-    // Neon Savings Split Donut Chart on Obsidian Stage
+    // Neon Savings Split Donut Chart + Chamfered Dark Legend Pills
     if (this.donutChart) this.donutChart.destroy();
     this.donutChart = new Chart(document.getElementById("ov-donut-chart"), {
       type: "doughnut",
@@ -367,9 +558,9 @@ const OV = {
         datasets: [{
           data: [wealth.liquid_currency_buffer_amount, wealth.gold_amount, wealth.bulk_buying_buffer_amount],
           backgroundColor: [N.blue, N.orange, N.green],
-          borderColor: "#06080c",
-          borderWidth: 2,
-          cutout: "66%",
+          borderColor: "#070b14",
+          borderWidth: 3,
+          cutout: "68%",
         }],
       },
       options: {
@@ -379,9 +570,9 @@ const OV = {
       },
     });
     document.getElementById("ov-donut-legend").innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;"><span><span class="ov-legend-dot" style="background:${N.blue};box-shadow:0 0 8px ${N.blue};"></span>${ar ? "سيولة طوارئ" : "Emergency Cash"}</span><strong>50% · ${Math.round(wealth.liquid_currency_buffer_amount).toLocaleString()} ${curLbl}</strong></div>
-      <div style="display:flex;justify-content:space-between;align-items:center;"><span><span class="ov-legend-dot" style="background:${N.orange};box-shadow:0 0 8px ${N.orange};"></span>${ar ? "مدخرات ذهب" : "Gold Savings"}</span><strong>25% · ${Math.round(wealth.gold_amount).toLocaleString()} ${curLbl}</strong></div>
-      <div style="display:flex;justify-content:space-between;align-items:center;"><span><span class="ov-legend-dot" style="background:${N.green};box-shadow:0 0 8px ${N.green};"></span>${ar ? "مخزون سلع (حد شهر)" : "Pantry Buffer (Max 1m)"}</span><strong>25% · ${Math.round(wealth.bulk_buying_buffer_amount).toLocaleString()} ${curLbl}</strong></div>`;
+      <div class="donut-row"><span><span class="ov-legend-dot" style="background:${N.blue};box-shadow:0 0 8px ${N.blue};"></span>${ar ? "سيولة طوارئ" : "Emergency Cash"}</span><strong>50% · ${Math.round(wealth.liquid_currency_buffer_amount).toLocaleString()} ${curLbl}</strong></div>
+      <div class="donut-row"><span><span class="ov-legend-dot" style="background:${N.orange};box-shadow:0 0 8px ${N.orange};"></span>${ar ? "مدخرات ذهب" : "Gold Savings"}</span><strong>25% · ${Math.round(wealth.gold_amount).toLocaleString()} ${curLbl}</strong></div>
+      <div class="donut-row"><span><span class="ov-legend-dot" style="background:${N.green};box-shadow:0 0 8px ${N.green};"></span>${ar ? "مخزون سلع (حد شهر)" : "Pantry Buffer (Max 1m)"}</span><strong>25% · ${Math.round(wealth.bulk_buying_buffer_amount).toLocaleString()} ${curLbl}</strong></div>`;
     if (ar && window.ATLAS_I18N_ENGINE) window.ATLAS_I18N_ENGINE.translateDOM("ar");
   },
   async explainChart() {

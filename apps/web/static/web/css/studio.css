@@ -2209,3 +2209,250 @@ body[data-theme="midnight-steel"] .ms-subpanel {
   border-radius: 12px;
   color: var(--ink);
 }
+
+
+/* ==========================================================================
+   ATLAS OCTAGONAL CHAMFERED GALAXY & STARDUST CARD SYSTEM (Site-Wide Upgrade)
+   Applies the exact 14px chamfered octagonal silhouette, metallic bevel rim,
+   upper-right stardust & pointer glare across Overview, Analytics, Indexes,
+   Market, Trust, Wallet, Lab, Org, Pricing & Admin Control.
+   ========================================================================== */
+body[data-theme="midnight-steel"] .hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(210, 226, 248, 0.84);
+  margin-bottom: 6px;
+}
+body[data-theme="midnight-steel"] .hero-kicker-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #cfe6fc;
+  box-shadow: 0 0 8px rgba(186, 230, 253, 0.85);
+}
+body[data-theme="midnight-steel"] .btn-titanium {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
+  background: linear-gradient(180deg, #e2e8f0 0%, #bac5d4 100%);
+  color: #080d18 !important;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 10px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  text-decoration: none;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+body[data-theme="midnight-steel"] .btn-titanium:hover {
+  transform: translateY(-1.5px);
+  filter: brightness(1.06);
+}
+
+/* 7/5 Bento Grid for Overview Hero + 2x2 Galaxy Shortcuts */
+body[data-theme="midnight-steel"] .ov-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 18px;
+  align-items: stretch;
+  margin-bottom: 22px;
+}
+@media (max-width: 1120px) {
+  body[data-theme="midnight-steel"] .ov-hero-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Explicit 14px Chamfered Metallic Frame Wrappers (.kpi-frame, .chart-frame) */
+body[data-theme="midnight-steel"] .kpi-frame,
+body[data-theme="midnight-steel"] .chart-frame {
+  position: relative;
+  display: flex;
+  padding: 1px;
+  background: var(--kpi-rim);
+  clip-path: polygon(
+    14px 0, calc(100% - 14px) 0,
+    100% 14px, 100% calc(100% - 14px),
+    calc(100% - 14px) 100%, 14px 100%,
+    0 calc(100% - 14px), 0 14px
+  );
+  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.65));
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.24s ease;
+}
+body[data-theme="midnight-steel"] .kpi-frame:hover {
+  transform: translateY(-2.5px);
+  filter: drop-shadow(0 22px 34px rgba(0, 0, 0, 0.76)) drop-shadow(0 0 14px rgba(114, 178, 224, 0.14));
+}
+
+body[data-theme="midnight-steel"] .kpi-frame > .atlas-kpi-card,
+body[data-theme="midnight-steel"] .kpi-frame > .kpi-card,
+body[data-theme="midnight-steel"] .chart-frame > .atlas-chart-shell,
+body[data-theme="midnight-steel"] .chart-frame > .chart-card {
+  flex: 1;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  clip-path: polygon(
+    13px 0, calc(100% - 13px) 0,
+    100% 13px, 100% calc(100% - 13px),
+    calc(100% - 13px) 100%, 13px 100%,
+    0 calc(100% - 13px), 0 13px
+  );
+  transform: none !important;
+}
+
+/* Site-Wide 14px Octagonal Chamfer Silhouette on ALL Midnight Steel Cards */
+body[data-theme="midnight-steel"] .studio-card,
+body[data-theme="midnight-steel"] .atlas-kpi-card,
+body[data-theme="midnight-steel"] .metric-tile,
+body[data-theme="midnight-steel"] .atlas-chart-shell,
+body[data-theme="midnight-steel"] .idx-card,
+body[data-theme="midnight-steel"] .product-card,
+body[data-theme="midnight-steel"] .season-card,
+body[data-theme="midnight-steel"] .pr-card {
+  position: relative;
+  border-radius: 0 !important;
+  clip-path: polygon(
+    14px 0, calc(100% - 14px) 0,
+    100% 14px, 100% calc(100% - 14px),
+    calc(100% - 14px) 100%, 14px 100%,
+    0 calc(100% - 14px), 0 14px
+  );
+  border: 1px solid rgba(186, 214, 242, 0.20);
+  border-top-color: rgba(214, 232, 248, 0.42);
+  --mx: 50%;
+  --my: 0%;
+}
+
+/* Subtle Chamfer Stardust & Pointer Glare on Standalone Cards */
+body[data-theme="midnight-steel"] .studio-card::after,
+body[data-theme="midnight-steel"] .atlas-chart-shell::after,
+body[data-theme="midnight-steel"] .idx-card::after,
+body[data-theme="midnight-steel"] .season-card::after,
+body[data-theme="midnight-steel"] .pr-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background-image:
+    radial-gradient(280px circle at var(--mx) var(--my), rgba(196, 224, 248, 0.08), transparent 65%),
+    radial-gradient(1.4px 1.4px at 90% 16%, rgba(235, 244, 255, 0.65) 0%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 84% 9%, rgba(164, 214, 248, 0.58) 0%, transparent 100%),
+    radial-gradient(1.3px 1.3px at 94% 26%, rgba(148, 184, 224, 0.52) 0%, transparent 100%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0%, transparent 24%);
+}
+body[data-theme="midnight-steel"] .studio-card > *,
+body[data-theme="midnight-steel"] .atlas-chart-shell > *,
+body[data-theme="midnight-steel"] .idx-card > *,
+body[data-theme="midnight-steel"] .season-card > *,
+body[data-theme="midnight-steel"] .pr-card > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* Stardust Layer & Rich KPI Micro-Visualizations */
+body[data-theme="midnight-steel"] .kpi-stardust {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background-image:
+    radial-gradient(1.4px 1.4px at 88% 18%, rgba(235, 244, 255, 0.72) 0%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 80% 10%, rgba(164, 214, 248, 0.68) 0%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 93% 30%, rgba(148, 184, 224, 0.62) 0%, transparent 100%),
+    radial-gradient(1.1px 1.1px at 74% 24%, rgba(255, 255, 255, 0.45) 0%, transparent 100%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.055) 0%, transparent 24%);
+}
+
+body[data-theme="midnight-steel"] .kpi-card {
+  padding: 17px 19px 15px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 168px;
+}
+body[data-theme="midnight-steel"] .kpi-card .kpi-num {
+  font-size: clamp(21px, 1.95vw, 26px);
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+body[data-theme="midnight-steel"] .kpi-card .kpi-foot {
+  border-top: none;
+  padding-top: 0;
+  font-size: 11.5px;
+}
+body[data-theme="midnight-steel"] .kpi-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+body[data-theme="midnight-steel"] .dot-amber { width: 6px; height: 6px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 7px rgba(245, 158, 11, 0.85); flex-shrink: 0; }
+body[data-theme="midnight-steel"] .dot-mint  { width: 6px; height: 6px; border-radius: 50%; background: #34d399; box-shadow: 0 0 7px rgba(52, 211, 153, 0.85); flex-shrink: 0; }
+body[data-theme="midnight-steel"] .dot-ice   { width: 6px; height: 6px; border-radius: 50%; background: #60a5fa; box-shadow: 0 0 7px rgba(96, 165, 250, 0.85); flex-shrink: 0; }
+body[data-theme="midnight-steel"] .dot-gold  { width: 6px; height: 6px; border-radius: 50%; background: #e5c158; box-shadow: 0 0 7px rgba(229, 193, 88, 0.85); flex-shrink: 0; }
+
+body[data-theme="midnight-steel"] .arrow-dim   { color: rgba(148, 163, 184, 0.6); font-weight: 500; font-size: 0.82em; }
+body[data-theme="midnight-steel"] .accent-mint { color: #6ee7b7; }
+body[data-theme="midnight-steel"] .accent-ice  { color: #93c5fd; }
+body[data-theme="midnight-steel"] .unit-sub    { font-size: 13.5px; font-weight: 600; color: rgba(203, 213, 225, 0.74); }
+
+body[data-theme="midnight-steel"] .kpi-viz { height: 34px; display: flex; align-items: flex-end; }
+body[data-theme="midnight-steel"] .pressure-bars { width: 100%; height: 32px; display: flex; align-items: flex-end; gap: 7px; padding-top: 2px; }
+body[data-theme="midnight-steel"] .p-bar { flex: 1; border-radius: 4px 4px 2px 2px; background: rgba(255, 255, 255, 0.08); }
+body[data-theme="midnight-steel"] .p-bar.active-silver { background: linear-gradient(180deg, #e2e8f0 0%, #94a3b8 70%, rgba(148, 163, 184, 0.25) 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65); }
+body[data-theme="midnight-steel"] .p-bar.active-amber  { background: linear-gradient(180deg, #fbbf24 0%, #d97706 72%, rgba(217, 119, 6, 0.30) 100%); box-shadow: 0 0 10px rgba(245, 158, 11, 0.36); }
+body[data-theme="midnight-steel"] .spark-svg { width: 100%; height: 34px; overflow: visible; }
+body[data-theme="midnight-steel"] .eq-bars { width: 100%; height: 32px; display: flex; align-items: flex-end; gap: 7px; padding-top: 3px; }
+body[data-theme="midnight-steel"] .eq-bar { flex: 1; border-radius: 4px 4px 2px 2px; background: linear-gradient(180deg, #f0f7ff 0%, #94a3b8 58%, rgba(148, 163, 184, 0.22) 100%); }
+body[data-theme="midnight-steel"] .eq-bar.gold-peak { background: linear-gradient(180deg, #fef08a 0%, #d4af37 60%, rgba(212, 175, 55, 0.28) 100%); box-shadow: 0 0 12px rgba(229, 193, 88, 0.34); }
+
+/* Chart Neon Legend Key & Styled Donut Legend Pills */
+body[data-theme="midnight-steel"] .neon-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 12px;
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+body[data-theme="midnight-steel"] .neon-key-item { display: inline-flex; align-items: center; gap: 6px; }
+body[data-theme="midnight-steel"] .neon-swatch { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+body[data-theme="midnight-steel"] .swatch-blue   { background: #38BDF8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.72); }
+body[data-theme="midnight-steel"] .swatch-green  { background: #22FF88; box-shadow: 0 0 8px rgba(34, 255, 136, 0.72); }
+body[data-theme="midnight-steel"] .swatch-orange { background: #FF7A1A; box-shadow: 0 0 8px rgba(255, 122, 26, 0.72); }
+
+body[data-theme="midnight-steel"] .donut-legend {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.8px;
+  font-variant-numeric: tabular-nums;
+}
+body[data-theme="midnight-steel"] .donut-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(7, 11, 19, 0.64);
+  border: 1px solid rgba(148, 174, 204, 0.14);
+  color: var(--ink-secondary);
+}
+body[data-theme="midnight-steel"] .donut-row strong { color: #f4f7fb; }
