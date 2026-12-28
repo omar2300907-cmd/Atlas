@@ -1775,7 +1775,7 @@ body[data-theme="midnight-steel"] {
   background: radial-gradient(ellipse 78% 60% at 50% 42%, rgba(2, 4, 8, 0.18) 0%, rgba(2, 3, 6, 0.72) 100%);
 }
 
-body[data-theme="midnight-steel"] .app-shell {
+body[data-theme="midnight-steel"] .workspace {
   position: relative;
   z-index: 2;
 }
@@ -2469,9 +2469,9 @@ body[data-theme="midnight-steel"].sidebar-collapsed .app-shell {
 
 body[data-theme="midnight-steel"] .sidebar-backdrop {
   z-index: 90;
-  background: rgba(2, 4, 9, 0.54);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(2, 4, 9, 0.44);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
 }
 
 body[data-theme="midnight-steel"] .sidebar,

@@ -884,10 +884,12 @@ class SiteWideAssetLoadingTests(TestCase):
             self.assertIn("vendor/three/three.module.js", html, f"{route} must use local vendored Three.js")
             self.assertNotIn("cdn.jsdelivr.net/npm/three", html, f"{route} must not reference external jsDelivr CDN")
 
-        # Workspace shell must start with sidebar closed by default
+        # Workspace shell must start with sidebar closed by default and never trap .sidebar inside .app-shell stacking context
         app_html = client.get("/app/").content.decode("utf-8")
         self.assertIn("sidebar-collapsed", app_html)
         self.assertIn('aria-expanded="false"', app_html)
+        studio_css = (Path(settings.BASE_DIR) / "apps" / "web" / "static" / "web" / "css" / "studio.css").read_text(encoding="utf-8")
+        self.assertNotRegex(studio_css, r'body\[data-theme="midnight-steel"\]\s*\.app-shell\s*\{[^}]*z-index\s*:')
 
         # 3. Verify static module exists and has zero emojis & shadowMap optimization
         wp_js = (Path(settings.BASE_DIR) / "apps" / "web" / "static" / "web" / "js" / "mercury_wallpaper.js").read_text(encoding="utf-8")
