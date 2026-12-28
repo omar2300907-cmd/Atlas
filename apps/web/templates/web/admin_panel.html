@@ -17,45 +17,45 @@
     .agent-tree-grid { grid-template-columns: 1fr; }
   }
   .t2-card {
-    background: #F8FAFC; border: 1px solid var(--hairline); border-radius: 14px; padding: 14px;
+    background: rgba(7, 11, 19, 0.68); border: 1px solid var(--hairline); border-radius: 14px; padding: 14px;
   }
   .t2-head {
     display: flex; justify-content: space-between; align-items: center; gap: 8px;
     padding-bottom: 8px; border-bottom: 1px solid var(--hairline); margin-bottom: 10px;
   }
   .t3-node {
-    background: #FFFFFF; border: 1px solid var(--hairline); border-radius: 10px;
-    padding: 9px 11px; margin-top: 8px; font-size: 0.8rem;
+    background: rgba(12, 19, 32, 0.72); border: 1px solid var(--hairline); border-radius: 10px;
+    padding: 9px 11px; margin-top: 8px; font-size: 0.8rem; color: var(--ink);
   }
   .prop-tabs {
     display: inline-flex; gap: 6px; padding: 4px; border-radius: 999px;
-    background: rgba(15, 23, 42, 0.06); margin-bottom: 14px; flex-wrap: wrap;
+    background: rgba(7, 11, 19, 0.72); border: 1px solid rgba(186, 214, 242, 0.14); margin-bottom: 14px; flex-wrap: wrap;
   }
   .prop-tab {
-    border: none; background: transparent; color: var(--muted); font-size: 0.78rem;
+    border: none; background: transparent; color: #98a6b8; font-size: 0.78rem;
     font-weight: 600; padding: 6px 13px; border-radius: 999px; cursor: pointer;
   }
-  .prop-tab.active { background: #0D1117; color: #FFFFFF; }
+  .prop-tab.active { background: linear-gradient(180deg, #e2e8f0 0%, #bac5d4 100%); color: #080d18; }
   .prop-card {
     border: 1px solid var(--hairline); border-radius: 14px; padding: 14px 16px;
-    margin-bottom: 10px; background: #FFFFFF;
+    margin-bottom: 10px; background: rgba(7, 11, 19, 0.72); color: var(--ink);
   }
-  .prop-card.sev-critical { border-inline-start: 4px solid #DC2626; }
-  .prop-card.sev-high { border-inline-start: 4px solid #D97706; }
-  .prop-card.sev-medium { border-inline-start: 4px solid #0284C7; }
-  .prop-card.sev-low { border-inline-start: 4px solid #64748B; }
-  .sev-pill-critical { background: rgba(220,38,38,0.12); color: #B91C1C; }
-  .sev-pill-high { background: rgba(217,119,6,0.14); color: #B45309; }
-  .sev-pill-medium { background: rgba(2,132,199,0.12); color: #0369A1; }
-  .sev-pill-low { background: rgba(100,116,139,0.12); color: #475569; }
+  .prop-card.sev-critical { border-inline-start: 4px solid #f87171; }
+  .prop-card.sev-high { border-inline-start: 4px solid #fbbf24; }
+  .prop-card.sev-medium { border-inline-start: 4px solid #38bdf8; }
+  .prop-card.sev-low { border-inline-start: 4px solid #94a3b8; }
+  .sev-pill-critical { background: rgba(248,113,113,0.16); color: #fca5a5; }
+  .sev-pill-high { background: rgba(245,158,11,0.16); color: #fcd34d; }
+  .sev-pill-medium { background: rgba(56,189,248,0.16); color: #7dd3fc; }
+  .sev-pill-low { background: rgba(148,163,184,0.14); color: #cbd5e1; }
   .adm-collapse-btn {
     display: inline-flex; align-items: center; gap: 5px;
     padding: 5px 11px; border-radius: 999px;
-    border: 1px solid var(--hairline); background: #F8FAFC;
+    border: 1px solid rgba(186, 214, 242, 0.18); background: rgba(12, 19, 32, 0.76);
     color: var(--ink); font-size: 0.74rem; font-weight: 600;
     cursor: pointer; flex-shrink: 0; transition: background 0.15s ease, border-color 0.15s ease;
   }
-  .adm-collapse-btn:hover { background: #E2E8F0; border-color: #94A3B8; }
+  .adm-collapse-btn:hover { background: rgba(28, 48, 76, 0.72); border-color: rgba(214, 232, 248, 0.36); }
   .adm-collapse-btn svg { width: 13px; height: 13px; transition: transform 0.18s ease; }
   .adm-card-collapsed > :not(.studio-card-head) { display: none !important; }
   .adm-card-collapsed .studio-card-head { margin-bottom: 0 !important; }
@@ -115,9 +115,9 @@
           <button type="button" class="btn-glass btn-sm" onclick="ADM.load()">Refresh</button>
         </div>
       </div>
-      <div id="adm-style-studio-bar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:11px 13px;border:1px solid var(--hairline);border-radius:12px;background:#F3F2EE;margin-bottom:14px;">
+      <div id="adm-style-studio-bar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:11px 13px;border:1px solid var(--hairline);border-radius:12px;background:rgba(7,11,19,0.72);margin-bottom:14px;">
         <div style="flex:1 1 200px;min-width:180px;">
-          <div style="font-size:0.68rem;letter-spacing:0.08em;text-transform:uppercase;color:#141518;font-weight:700;" id="style-studio-lbl">Component-by-Component Style Upgrade · Warm Stone · Deep Obsidian · Quiet Mercury</div>
+          <div style="font-size:0.68rem;letter-spacing:0.08em;text-transform:uppercase;color:#7dd3fc;font-weight:700;" id="style-studio-lbl">Component-by-Component Style Upgrade · Warm Stone · Deep Obsidian · Quiet Mercury</div>
           <div class="muted" style="font-size:0.75rem;" id="style-studio-sub">Pick one component to refine with ATLAS Style DNA; its PR pauses right below for Approve or No / Cancel.</div>
         </div>
         <select id="adm-style-comp" style="min-width:210px;max-width:270px;padding:6px 10px;font-size:0.8rem;"></select>
@@ -242,7 +242,7 @@
           </div>
         </section>
 
-        <div style="border:1px solid var(--hairline);border-radius:14px;padding:16px;background:#FFFFFF;">
+        <div style="border:1px solid var(--hairline);border-radius:14px;padding:16px;background:rgba(7,11,19,0.68);">
           <strong style="font-size:0.9rem;display:block;margin-bottom:4px;">Role Engagement Breakdown</strong>
           <div class="muted" style="font-size:0.76rem;margin-bottom:10px;">Which page each user group stays on longest</div>
           <div class="table-wrap" style="max-height:245px;overflow-y:auto;">
@@ -256,7 +256,7 @@
 
       <!-- Row 3: Most Liked Posts Leaderboard + K-Means Behavioral Clusters & Insights -->
       <div class="grid-2" style="gap:16px;">
-        <div style="border:1px solid var(--hairline);border-radius:14px;padding:16px;background:#FFFFFF;">
+        <div style="border:1px solid var(--hairline);border-radius:14px;padding:16px;background:rgba(7,11,19,0.68);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
             <div>
               <strong style="font-size:0.9rem;">Most Liked News Reels &amp; Posts</strong>
@@ -273,7 +273,7 @@
           </div>
         </div>
 
-        <div style="border:1px solid var(--hairline);border-radius:14px;padding:16px;background:#F8FAFC;">
+        <div style="border:1px solid var(--hairline);border-radius:14px;padding:16px;background:rgba(7,11,19,0.68);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
             <div>
               <strong style="font-size:0.9rem;">Data Science Insights &amp; K-Means Personas</strong>
@@ -320,7 +320,7 @@
           </div>
         </section>
 
-        <div style="border:1px solid var(--hairline);border-radius:14px;padding:16px;background:#FFFFFF;">
+        <div style="border:1px solid var(--hairline);border-radius:14px;padding:16px;background:rgba(7,11,19,0.68);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
             <div>
               <strong style="font-size:0.9rem;">Behavioral Anomalies → 24/7 Agent Feedback Loop</strong>
@@ -329,7 +329,7 @@
             <span class="pill pill-neutral" id="ds-anom-pill">Normal</span>
           </div>
           <div id="ds-anom-list" style="margin-bottom:12px;"></div>
-          <div style="padding:11px 13px;border-radius:10px;background:#F8FAFC;border:1px solid var(--hairline);font-size:0.78rem;line-height:1.55;color:var(--ink-muted);">
+          <div style="padding:11px 13px;border-radius:10px;background:rgba(12,19,32,0.74);border:1px solid var(--hairline);font-size:0.78rem;line-height:1.55;color:var(--ink-muted);">
             <strong style="color:var(--ink);display:block;margin-bottom:2px;">Closed-Loop Recommender &amp; Autonomous Priority Active</strong>
             User country explorations power the hybrid Collaborative Filtering recommender on <code>/analytics/</code>, liked reel topics personalize <code>/news/</code>, and 24h Z-score surges trigger automatic news refreshes inside <strong>ATLAS-Director</strong>.
           </div>
@@ -1009,7 +1009,7 @@ const ADM = {
       return;
     }
     el.innerHTML = flags.map((f) => `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--hairline);border-radius:11px;margin-bottom:8px;background:#FFFFFF;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--hairline);border-radius:11px;margin-bottom:8px;background:rgba(7,11,19,0.72);">
         <div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
             <code style="font-size:0.8rem;font-weight:700;">${esc(f.key)}</code>
@@ -1046,7 +1046,7 @@ const ADM = {
     }
     el.innerHTML = rows.map((m) => {
       const cls = m.lesson_type === "avoid_pattern" ? "sev-pill-critical" : (m.lesson_type === "winning_pattern" ? "pill-green" : (m.lesson_type === "forecasting_rule" ? "pill-amber" : "pill-blue"));
-      return `<div style="padding:9px 11px;border:1px solid var(--hairline);border-radius:10px;margin-bottom:7px;background:#FFFFFF;">
+      return `<div style="padding:9px 11px;border:1px solid var(--hairline);border-radius:10px;margin-bottom:7px;background:rgba(7,11,19,0.72);">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
           <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
             <span class="pill ${cls}" style="font-size:0.66rem;text-transform:uppercase;">${esc(m.lesson_type.replace("_", " "))}</span>
@@ -1427,7 +1427,7 @@ const ADM = {
     // Automated Insights + K-Means Clusters + Funnel
     const ins = ar ? (ds.insights_ar || []) : (ds.insights_en || []);
     document.getElementById("ds-insights-list").innerHTML = ins.map((txt) =>
-      `<div style="padding:8px 11px;border-radius:10px;background:#FFFFFF;border:1px solid var(--hairline);font-size:0.8rem;line-height:1.5;margin-bottom:6px;">${txt}</div>`
+      `<div style="padding:8px 11px;border-radius:10px;background:rgba(12,19,32,0.76);border:1px solid var(--hairline);font-size:0.8rem;line-height:1.5;margin-bottom:6px;">${txt}</div>`
     ).join("");
 
     const cl = ds.clustering || {};
@@ -1438,7 +1438,7 @@ const ADM = {
     }
     if (cl.status === "ready" && (cl.clusters || []).length) {
       document.getElementById("ds-clusters-box").innerHTML = cl.clusters.map((c) => `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:9px;background:#FFFFFF;border:1px solid var(--hairline);margin-bottom:5px;font-size:0.78rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:9px;background:rgba(12,19,32,0.76);border:1px solid var(--hairline);margin-bottom:5px;font-size:0.78rem;">
           <div><strong>${ar ? c.name_ar : c.name_en}</strong> <span class="muted">(${c.sessions} sessions · ${c.avg_dwell_sec}s avg · ${c.avg_pages} pages)</span></div>
           <span class="pill pill-blue">${c.share_pct}%</span>
         </div>`).join("");
@@ -1662,7 +1662,7 @@ const ADM = {
           <span class="pill sev-pill-${a.severity || "medium"}" style="font-size:0.68rem;">${a.type === "country_interest_surge" ? (ar ? "قفزة اهتمام" : "Surge") : (ar ? "خروج مرتفع" : "Drop-Off")}</span>
         </div>
         <div class="muted" style="font-size:0.76rem;">${ar ? a.action_ar : a.action_en}</div>
-      </div>`).join("") || `<div style="padding:12px;border-radius:10px;background:#ECFDF5;border:1px solid #A7F3D0;color:#065F46;font-size:0.8rem;">${ar ? "لا توجد قفزات سلوكية غير معتادة أو معدلات خروج حرجة خلال آخر ٢٤ ساعة." : "No abnormal country interest surges or critical page drop-off spikes detected in the last 24 hours."}</div>`;
+      </div>`).join("") || `<div style="padding:12px;border-radius:10px;background:rgba(52,211,153,0.12);border:1px solid rgba(52,211,153,0.30);color:#6ee7b7;font-size:0.8rem;">${ar ? "لا توجد قفزات سلوكية غير معتادة أو معدلات خروج حرجة خلال آخر ٢٤ ساعة." : "No abnormal country interest surges or critical page drop-off spikes detected in the last 24 hours."}</div>`;
   },
   async exportBehaviorCsv() {
     const days = document.getElementById("ds-days")?.value || "30";

@@ -36,11 +36,11 @@
     </div>
     <section class="atlas-kpi-grid" id="tr-mh-grid" style="margin-bottom:16px;"></section>
     <div class="grid-2" style="gap:16px;">
-      <div style="border:1px solid var(--hairline);border-radius:12px;padding:14px;background:#F8FAFC;">
+      <div style="border:1px solid var(--hairline);border-radius:12px;padding:14px;background:rgba(7,11,19,0.68);">
         <strong style="font-size:0.86rem;display:block;margin-bottom:8px;" id="tr-src-title">Empirical News Source Credibility Leaderboard</strong>
         <div id="tr-src-list"></div>
       </div>
-      <div style="border:1px solid var(--hairline);border-radius:12px;padding:14px;background:#F8FAFC;">
+      <div style="border:1px solid var(--hairline);border-radius:12px;padding:14px;background:rgba(7,11,19,0.68);">
         <strong style="font-size:0.86rem;display:block;margin-bottom:8px;" id="tr-recent-fc-title">Recent Automated Multi-Horizon Audits</strong>
         <div id="tr-recent-fc-list"></div>
       </div>
@@ -135,19 +135,19 @@ const TRUST = {
       <span class="pill pill-neutral">${ar ? "آخر تحقق في السجل:" : "Last Ledger Verification:"} ${this.fmtDateOnly(f.track_record_last_verified_date, ar)}</span>`;
 
     document.getElementById("tr-ts-grid").innerHTML = `
-      <div style="padding:12px 14px;border-radius:12px;background:#F8FAFC;border:1px solid var(--hairline);">
+      <div style="padding:12px 14px;border-radius:12px;background:rgba(7,11,19,0.68);border:1px solid var(--hairline);">
         <div class="muted" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;">${ar ? "آخر تحديث للموقع" : "Last Website Refresh"}</div>
         <div style="font-weight:700;font-size:0.88rem;margin-top:4px;color:var(--ink);">${webTs}</div>
       </div>
-      <div style="padding:12px 14px;border-radius:12px;background:#F8FAFC;border:1px solid var(--hairline);">
+      <div style="padding:12px 14px;border-radius:12px;background:rgba(7,11,19,0.68);border:1px solid var(--hairline);">
         <div class="muted" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;">${ar ? "آخر مزامنة للأسواق" : "Markets &amp; Gold Sync"}</div>
         <div style="font-weight:700;font-size:0.88rem;margin-top:4px;color:var(--ink);">${mktTs}</div>
       </div>
-      <div style="padding:12px 14px;border-radius:12px;background:#F8FAFC;border:1px solid var(--hairline);">
+      <div style="padding:12px 14px;border-radius:12px;background:rgba(7,11,19,0.68);border:1px solid var(--hairline);">
         <div class="muted" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;">${ar ? "آخر مزامنة للأخبار" : "Live News Feed Sync"}</div>
         <div style="font-weight:700;font-size:0.88rem;margin-top:4px;color:var(--ink);">${newsTs}</div>
       </div>
-      <div style="padding:12px 14px;border-radius:12px;background:#F8FAFC;border:1px solid var(--hairline);">
+      <div style="padding:12px 14px;border-radius:12px;background:rgba(7,11,19,0.68);border:1px solid var(--hairline);">
         <div class="muted" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;">${ar ? "آخر معايرة للنماذج" : "ML Models Calibrated"}</div>
         <div style="font-weight:700;font-size:0.88rem;margin-top:4px;color:var(--ink);">${mlTs}</div>
       </div>`;

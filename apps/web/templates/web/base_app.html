@@ -1,10 +1,10 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="en" dir="ltr">
+<html lang="en" dir="ltr" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0D1117" />
+  <meta name="theme-color" content="#020304" />
   <link rel="manifest" href="/manifest.json" />
   <title>{% block title %}ATLAS — Economic Intelligence{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,14 +17,30 @@
   {% if active_page != 'globe' %}
   <link rel="stylesheet" href="{% static 'web/css/atlas_loader.css' %}?v={{ static_ver }}" />
   {% endif %}
+  {% if active_page != 'globe' and active_page != 'wallet_ask' %}
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "{% static 'web/vendor/three/three.module.js' %}",
+        "three/addons/": "{% static 'web/vendor/three/addons/' %}"
+      }
+    }
+  </script>
+  {% endif %}
   {% block extra_head %}{% endblock %}
   <script>window.ATLAS_CONFIG = {{ milestone_json|safe }}; window.ATLAS_STATIC_VER = "{{ static_ver|escapejs }}";</script>
 </head>
-<body class="{% if active_page == 'globe' or active_page == 'news' or active_page == 'wallet_ask' %}is-fullscreen-page{% endif %}{% if active_page == 'wallet_ask' %} is-ask-studio{% endif %}">
+<body data-theme="midnight-steel" class="{% if active_page == 'globe' or active_page == 'news' or active_page == 'wallet_ask' %}is-fullscreen-page{% endif %}{% if active_page == 'wallet_ask' %} is-ask-studio{% endif %}">
   {% if active_page != 'globe' %}
   {% include "web/_atlas_loader.html" %}
   <script src="{% static 'web/js/atlas_loader.js' %}?v={{ static_ver }}"></script>
   {% endif %}
+  {% if active_page != 'globe' and active_page != 'wallet_ask' %}
+  <!-- Fixed-Angle 3D CNC ATLAS Emblem + Smoked Mercury Global Wallpaper -->
+  <div id="mercury-bg-viewport" aria-hidden="true"></div>
+  <div class="mercury-bg-vignette" aria-hidden="true"></div>
+  {% endif %}
+
   <!-- Hidden SVG Crystal Glass Refraction Filter (White BT) — 100% offline data-URI lens map -->
   <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;">
     <defs>
@@ -36,6 +52,7 @@
       </filter>
     </defs>
   </svg>
+
   <div class="sidebar-backdrop" id="sidebar-backdrop" onclick="ATLAS_CORE.toggleSidebar(false)"></div>
   <div class="app-shell">
     <!-- CLEAN DARK OBSIDIAN SIDEBAR (Collapsible Desktop + Mobile Drawer, Zero Emojis) -->
@@ -125,16 +142,16 @@
         <div class="user-chip">
           <div class="user-avatar" id="side-user-avatar">AT</div>
           <div style="min-width:0;">
-            <div id="side-user-name" style="font-size:0.83rem;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Guest Visitor</div>
-            <div id="side-user-role" style="font-size:0.68rem;color:#8A99A8;letter-spacing:0.06em;">NOT SIGNED IN</div>
+            <div id="side-user-name" class="user-chip-name">Guest Visitor</div>
+            <div id="side-user-role" class="user-chip-role">NOT SIGNED IN</div>
           </div>
         </div>
-        <button id="btn-return-admin" class="btn-glass-on-dark btn-sm" style="display:none;width:100%;margin-bottom:6px;color:#7DD3FC;border-color:rgba(125,211,252,0.45);" onclick="ATLAS_CORE.returnToAdmin()">Return to Admin</button>
+        <button id="btn-return-admin" class="btn-glass-on-dark btn-sm sidebar-return-btn" style="display:none;width:100%;margin-bottom:6px;" onclick="ATLAS_CORE.returnToAdmin()">Return to Admin</button>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button class="btn-glass-on-dark btn-sm" style="flex:1;" id="btn-open-auth-modal" onclick="ATLAS_CORE.openAuthModal()">Sign In / Account</button>
           <button class="btn-glass-on-dark btn-sm" onclick="ATLAS_CORE.logout()" title="Sign Out">Exit</button>
         </div>
-        <button class="btn-glass-on-dark btn-sm" style="width:100%;margin-top:6px;color:#FCA5A5;border-color:rgba(248,113,113,0.28);" onclick="ATLAS_CORE.deleteMyData()">Delete My Data</button>
+        <button class="btn-glass-on-dark btn-sm sidebar-danger-btn" style="width:100%;margin-top:6px;" onclick="ATLAS_CORE.deleteMyData()">Delete My Data</button>
       </div>
     </aside>
 
@@ -150,7 +167,7 @@
             <span class="ticker-pill"><strong id="lb-fx">USD/EGP --</strong></span>
             <a href="/indexes/" class="ticker-pill" title="Open Market Indexes"><strong id="lb-gold">21K --</strong></a>
             <a href="/indexes/" class="ticker-pill" title="Open Market Indexes"><strong id="lb-oil">Brent --</strong></a>
-            <span class="ticker-pill" id="lb-weather" style="max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Syncing live market bar...</span>
+            <span class="ticker-pill ticker-pill-muted" id="lb-weather" style="max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Syncing live market bar...</span>
           </div>
         </div>
         <div>
@@ -184,7 +201,7 @@
 
       <div id="modal-google-slot" style="display:flex;justify-content:center;margin-bottom:12px;"></div>
 
-      <div id="mauth-tabs-row" style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;">
+      <div id="mauth-tabs-row" class="mauth-segment">
         <button type="button" class="btn-glass-dark btn-sm" id="mauth-tab-pass" onclick="ATLAS_CORE.switchModalAuth('pass')">Password</button>
         <button type="button" class="btn-glass btn-sm" id="mauth-tab-otp" onclick="ATLAS_CORE.switchModalAuth('otp')">Email Code</button>
         <button type="button" class="btn-glass btn-sm" id="mauth-tab-reg" onclick="ATLAS_CORE.switchModalAuth('reg')">Create Account</button>
@@ -211,11 +228,11 @@
       </div>
 
       <div id="mauth-pane-google-onboard" style="display:none;">
-        <div style="padding:10px 12px;border-radius:10px;background:#ECFDF5;border:1px solid #A7F3D0;margin-bottom:12px;font-size:0.8rem;color:#065F46;">
+        <div class="atlas-notice-box">
           <strong id="mgo-welcome">Google Account Connected</strong>
-          <div style="font-size:0.75rem;margin-top:2px;">Complete your quick household details to personalize ATLAS.</div>
+          <div class="atlas-notice-sub">Complete your quick household details to personalize ATLAS.</div>
         </div>
-        <div class="form-group"><label class="field-label">Verified Google Email</label><input id="mgo-email" type="email" readonly style="background:#F3F4F6;color:#374151;" /></div>
+        <div class="form-group"><label class="field-label">Verified Google Email</label><input id="mgo-email" type="email" readonly class="input-readonly" /></div>
         <div class="grid-2" style="gap:10px;">
           <div class="form-group"><label class="field-label">Country</label>
             <select id="mgo-iso"><option value="EGY" selected>Egypt (EGY)</option><option value="SAU">Saudi Arabia</option><option value="ARE">UAE</option><option value="JOR">Jordan</option><option value="MAR">Morocco</option><option value="TUR">Turkiye</option><option value="USA">United States</option><option value="GBR">United Kingdom</option></select>
@@ -240,7 +257,7 @@
         <button type="button" class="btn-glass btn-sm" onclick="ATLAS_CORE.closeModal('modal-bug-report')">Close</button>
       </div>
       <p class="muted" style="margin-top:0;font-size:0.83rem;">Every report gets a tracked Bug ID, records the exact page you are viewing, appears in the Admin Bug Log, and alerts ATLAS Support by email.</p>
-      <div style="padding:9px 12px;border-radius:10px;background:#F4F4F0;border:1px solid var(--hairline);margin-bottom:12px;font-size:0.78rem;display:flex;justify-content:space-between;gap:8px;align-items:center;">
+      <div class="bug-page-strip">
         <span class="muted" style="font-weight:600;">Detected Page</span>
         <strong id="bug-page-display" style="font-family:monospace;font-size:0.76rem;">--</strong>
       </div>
@@ -259,9 +276,9 @@
       </div>
       <div class="form-group">
         <label class="field-label" for="bug-desc">What happened? *</label>
-        <textarea id="bug-desc" rows="4" placeholder="Describe what you clicked and what went wrong..." style="width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--hairline-strong);font-family:inherit;font-size:0.86rem;resize:vertical;"></textarea>
+        <textarea id="bug-desc" rows="4" placeholder="Describe what you clicked and what went wrong..." style="resize:vertical;"></textarea>
       </div>
-      <div id="bug-submit-feedback" style="display:none;padding:10px 12px;border-radius:10px;background:#ECFDF5;border:1px solid #A7F3D0;color:#065F46;font-size:0.8rem;font-weight:600;margin-bottom:10px;"></div>
+      <div id="bug-submit-feedback" class="atlas-notice-box" style="display:none;margin-bottom:10px;font-weight:600;"></div>
       <button type="button" id="bug-submit-btn" class="btn-glass-dark" style="width:100%;" onclick="ATLAS_CORE.submitBugReport()">Submit Bug Report</button>
     </div>
   </div>
@@ -296,12 +313,12 @@
         </div>
         <div>
           <div style="font-weight:700;font-size:0.88rem;line-height:1.2;">ATLAS AI</div>
-          <div style="font-size:0.7rem;color:#9CA3AF;" id="atlas-bot-sub">Live Economy &amp; Wallet Guide</div>
+          <div style="font-size:0.7rem;color:#98A6B8;" id="atlas-bot-sub">Live Economy &amp; Wallet Guide</div>
         </div>
       </div>
       <div style="display:flex;gap:6px;align-items:center;">
-        <button type="button" onclick="ATLAS_CORE.bot.clear()" style="background:rgba(255,255,255,0.1);border:none;color:#E5E7EB;border-radius:8px;padding:4px 8px;font-size:0.72rem;cursor:pointer;">Clear</button>
-        <button type="button" onclick="ATLAS_CORE.bot.toggle(false)" style="background:none;border:none;color:#9CA3AF;font-size:1.2rem;cursor:pointer;line-height:1;padding:0 4px;" aria-label="Close">&times;</button>
+        <button type="button" class="atlas-bot-clear-btn" onclick="ATLAS_CORE.bot.clear()">Clear</button>
+        <button type="button" class="atlas-bot-close-btn" onclick="ATLAS_CORE.bot.toggle(false)" aria-label="Close">&times;</button>
       </div>
     </header>
     <div class="atlas-bot-msgs" id="atlas-bot-msgs">
@@ -329,6 +346,11 @@
   <script src="{% static 'web/js/galaxy_card.js' %}?v={{ static_ver }}"></script>
   {% endif %}
   <script>document.addEventListener("DOMContentLoaded", () => ATLAS_CORE.bootShared());</script>
+
+  {% if active_page != 'globe' and active_page != 'wallet_ask' %}
+  <!-- Global Fixed-Angle 3D Smoked Mercury + CNC ATLAS Emblem Wallpaper (Cached Local Module) -->
+  <script type="module" src="{% static 'web/js/mercury_wallpaper.js' %}?v={{ static_ver }}"></script>
+  {% endif %}
   {% block extra_scripts %}{% endblock %}
 </body>
 </html>

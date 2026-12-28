@@ -1,37 +1,182 @@
 /* ==========================================================================
-   ATLAS Monochrome Black Galaxy & Liquid Chrome 3D Card System
-   Reusable across Hero Cards (Wallet, Overview, Admin Mission Control)
+   ATLAS Midnight Steel · 3D Refractive Rim & Chamfered Galaxy Card System
+   Locked to Midnight Steel (Obsidian + Brushed Silver + Quiet Ice-Blue)
+   Designed to float over the Global Fixed-Angle 3D Smoked Mercury Wallpaper
    ========================================================================== */
 
+@property --rim-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@property --sheen-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+/* ==========================================================================
+   A. OCTAGONAL 3D REFRACTIVE RIM HERO & CHAMFERED GALAXY CARDS
+   ========================================================================== */
+.card-shadow-wrap {
+  width: 100%;
+  display: flex;
+  filter: drop-shadow(0 26px 50px rgba(0, 0, 0, 0.68)) drop-shadow(0 4px 14px rgba(0, 0, 0, 0.42));
+}
+
+.refractive-rim-outer {
+  position: relative;
+  width: 100%;
+  display: flex;
+  padding: 2px;
+  clip-path: polygon(
+    20px 0%, calc(100% - 20px) 0%,
+    100% 20px, 100% calc(100% - 20px),
+    calc(100% - 20px) 100%, 20px 100%,
+    0% calc(100% - 20px), 0% 20px
+  );
+  background: conic-gradient(
+    from var(--rim-angle) at 50% 50%,
+    var(--rim-c1) 0deg,
+    var(--rim-c2) 42deg,
+    var(--rim-c3) 82deg,
+    var(--rim-c4) 135deg,
+    var(--rim-c5) 195deg,
+    var(--rim-c6) 245deg,
+    var(--rim-c4) 305deg,
+    var(--rim-c1) 360deg
+  );
+  animation: atlasRotateRim 10s linear infinite;
+}
+
+@keyframes atlasRotateRim {
+  to { --rim-angle: 360deg; }
+}
+
+.card-glass-body {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 24px 26px;
+  clip-path: polygon(
+    19px 0%, calc(100% - 19px) 0%,
+    100% 19px, 100% calc(100% - 19px),
+    calc(100% - 19px) 100%, 19px 100%,
+    0% calc(100% - 19px), 0% 19px
+  );
+  background: var(--hero-bg);
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  overflow: hidden;
+  color: var(--ink);
+}
+
+.card-glass-body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(ellipse 62% 48% at 14% 0%, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 45%, transparent 72%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.07) 0%, transparent 28%, transparent 74%, rgba(114, 178, 224, 0.05) 100%);
+}
+
+.chamfer-card-frame {
+  position: relative;
+  display: flex;
+  padding: 1px;
+  background: var(--galaxy-rim);
+  clip-path: polygon(
+    14px 0, calc(100% - 14px) 0,
+    100% 14px, 100% calc(100% - 14px),
+    calc(100% - 14px) 100%, 14px 100%,
+    0 calc(100% - 14px), 0 14px
+  );
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.68));
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), filter 0.26s ease;
+}
+
+.chamfer-card-frame:hover {
+  transform: translateY(-3px);
+  filter: drop-shadow(0 24px 38px rgba(0, 0, 0, 0.80)) drop-shadow(0 0 18px rgba(114, 178, 224, 0.18));
+}
+
+.galaxy-card {
+  position: relative;
+  flex: 1;
+  border: none;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  cursor: pointer;
+  text-align: start;
+  min-height: 136px;
+  background: var(--galaxy-bg);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  clip-path: polygon(
+    13px 0, calc(100% - 13px) 0,
+    100% 13px, 100% calc(100% - 13px),
+    calc(100% - 13px) 100%, 13px 100%,
+    0 calc(100% - 13px), 0 13px
+  );
+  overflow: hidden;
+  --mx: 50%;
+  --my: 0%;
+  color: var(--ink);
+}
+
+.galaxy-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(280px circle at var(--mx) var(--my), var(--galaxy-glare), transparent 64%);
+  opacity: 0;
+  transition: opacity 0.28s ease;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.galaxy-card:hover::before { opacity: 1; }
+
+/* ==========================================================================
+   B. EXISTING 3D GALAXY STAGE & CARDS (Wallet, Overview, Admin Mission Control)
+   ========================================================================== */
 .atlas-3d-stage {
   --mx: 50%;
   --my: 50%;
-  perspective: 1400px;
+  perspective: 1450px;
   padding: 6px 2px 0;
-  margin-bottom: 108px;
+  margin-bottom: 92px;
   position: relative;
   z-index: 2;
 }
 
 .atlas-3d-stage--compact {
-  margin-bottom: 68px;
+  margin-bottom: 58px;
 }
 
 .atlas-3d-card {
   position: relative;
   transform-style: preserve-3d;
-  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
   padding: 30px 32px 34px;
-  border-radius: 26px;
-  color: #f4f4f6;
+  border-radius: 24px;
+  color: #eaeff6;
 }
 
 .atlas-3d-stage--compact .atlas-3d-card {
   padding: 24px 26px 28px;
-  border-radius: 22px;
+  border-radius: 20px;
 }
 
-/* Z = 0: Pure Black Galaxy Base (Monochrome Cosmic Dust + Deep Void) */
+/* Z = 0: Frosted Midnight Steel Chassis */
 .card-chassis {
   position: absolute;
   inset: 0;
@@ -39,18 +184,19 @@
   overflow: hidden;
   transform: translateZ(0px);
   background:
-    radial-gradient(ellipse 80% 60% at 18% 14%, rgba(255, 255, 255, 0.065) 0%, transparent 58%),
-    radial-gradient(ellipse 75% 65% at 84% 72%, rgba(210, 216, 228, 0.05) 0%, transparent 60%),
-    radial-gradient(ellipse 50% 45% at 52% 38%, rgba(255, 255, 255, 0.035) 0%, transparent 65%),
-    linear-gradient(180deg, #050608 0%, #030406 72%, #020305 100%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-bottom-color: transparent;
+    radial-gradient(ellipse 82% 62% at 16% 12%, rgba(28, 76, 128, 0.26) 0%, transparent 58%),
+    radial-gradient(ellipse 74% 64% at 86% 74%, rgba(56, 148, 206, 0.14) 0%, transparent 62%),
+    linear-gradient(165deg, rgba(11, 17, 29, 0.80) 0%, rgba(5, 8, 15, 0.90) 100%);
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  border: 1px solid rgba(186, 214, 242, 0.16);
+  border-top-color: rgba(214, 232, 248, 0.36);
+  border-bottom: none;
   box-shadow:
-    0 34px 66px -14px rgba(0, 0, 0, 0.42),
-    0 14px 28px -10px rgba(0, 0, 0, 0.24);
+    inset 0 1px 0 rgba(214, 232, 248, 0.18),
+    0 32px 62px -16px rgba(0, 0, 0, 0.62);
 }
 
-/* Monochrome starfield painted once on load */
 .galaxy-canvas {
   position: absolute;
   inset: 0;
@@ -60,20 +206,18 @@
   pointer-events: none;
 }
 
-/* Subtle silver-white specular light on hover */
 .card-sheen {
   position: absolute;
   inset: -1px;
   background: radial-gradient(
     480px circle at var(--mx) var(--my),
-    rgba(255, 255, 255, 0.11),
-    rgba(255, 255, 255, 0.03) 40%,
+    rgba(196, 224, 248, 0.13),
+    rgba(28, 76, 128, 0.04) 42%,
     transparent 70%
   );
   pointer-events: none;
 }
 
-/* Brushed chrome rim highlight */
 .card-rim {
   position: absolute;
   inset: 0;
@@ -81,8 +225,8 @@
   padding: 1.25px;
   background: radial-gradient(
     420px circle at var(--mx) var(--my),
-    rgba(255, 255, 255, 0.65),
-    rgba(255, 255, 255, 0.16) 45%,
+    rgba(214, 232, 248, 0.56),
+    rgba(114, 178, 224, 0.18) 48%,
     transparent 78%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -91,25 +235,29 @@
   pointer-events: none;
 }
 
-/* Z = 4px: Monochrome Liquid Mercury / Black Latex Drips */
 .liquid-skirt {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(100% - 22px);
+  top: calc(100% - 24px);
   width: 100%;
-  height: 128px;
-  transform: translateZ(4px);
+  height: 120px;
+  transform: translateZ(4px) scaleY(1);
+  transform-origin: top center;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
   overflow: visible;
 }
 
+.atlas-3d-stage:hover .liquid-skirt {
+  transform: translateZ(7px) scaleY(1.04);
+}
+
 .atlas-3d-stage--compact .liquid-skirt {
-  top: calc(100% - 16px);
+  top: calc(100% - 18px);
   height: 82px;
 }
 
-/* Z = 22px: Header */
 .atlas-3d-card .card-head {
   position: relative;
   transform: translateZ(22px);
@@ -130,7 +278,7 @@
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #d4d7de;
+  color: #8cb6dc;
   margin-bottom: 8px;
 }
 
@@ -138,8 +286,8 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.85);
+  background: #7dd3fc;
+  box-shadow: 0 0 9px rgba(125, 211, 252, 0.75);
 }
 
 .atlas-3d-card .head-copy h1,
@@ -149,7 +297,7 @@
   font-size: clamp(22px, 2.35vw, 30px);
   font-weight: 700;
   letter-spacing: -0.025em;
-  color: #ffffff;
+  color: #f4f7fb;
 }
 
 .atlas-3d-card .subtitle {
@@ -157,10 +305,10 @@
   max-width: 60ch;
   font-size: 14px;
   line-height: 1.56;
-  color: rgba(235, 237, 242, 0.74);
+  color: #98a6b8;
 }
 
-/* Floating Monochrome Tool Dock */
+/* Floating Midnight Steel Tool Dock */
 .tool-dock {
   transform: translateZ(20px);
   display: flex;
@@ -168,9 +316,9 @@
   gap: 6px;
   padding: 5px;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(24, 26, 30, 0.9), rgba(6, 7, 9, 0.95));
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-top-color: rgba(255, 255, 255, 0.34);
+  background: linear-gradient(180deg, rgba(13, 21, 35, 0.88), rgba(5, 8, 15, 0.94));
+  border: 1px solid rgba(186, 214, 242, 0.16);
+  border-top-color: rgba(214, 232, 248, 0.34);
   box-shadow: 0 14px 28px rgba(0, 0, 0, 0.5);
   flex-shrink: 0;
   align-items: center;
@@ -182,7 +330,7 @@
   justify-content: center;
   border: none;
   background: transparent;
-  color: #b8bcc4;
+  color: #a9b8ca;
   font-size: 12.5px;
   font-weight: 600;
   padding: 8px 14px;
@@ -193,24 +341,24 @@
 }
 
 .dock-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: rgba(196, 224, 248, 0.11);
+  color: #f4f7fb;
   transform: translateY(-1px);
 }
 
 .dock-btn--accent {
-  background: linear-gradient(180deg, #ffffff 0%, #dedfe3 100%);
-  color: #08090c !important;
+  background: linear-gradient(180deg, #e2e8f0 0%, #bac5d4 100%);
+  color: #080d18 !important;
   font-weight: 700;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
 .dock-btn--accent:hover {
-  background: #ffffff;
-  color: #000000 !important;
+  filter: brightness(1.05);
+  color: #050810 !important;
 }
 
-/* Z = 28px: Smoked Liquid-Obsidian Plaques */
+/* Z = 28px: Smoked Midnight Steel Plaques */
 .plaque-grid {
   position: relative;
   transform: translateZ(28px);
@@ -222,20 +370,18 @@
 
 .plaque {
   position: relative;
-  background: linear-gradient(165deg, rgba(28, 30, 36, 0.72) 0%, rgba(8, 9, 12, 0.82) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-top-color: rgba(255, 255, 255, 0.3);
-  border-radius: 18px;
+  background: linear-gradient(165deg, rgba(16, 26, 42, 0.68) 0%, rgba(6, 10, 18, 0.84) 100%);
+  border: 1px solid rgba(186, 214, 242, 0.15);
+  border-top-color: rgba(214, 232, 248, 0.30);
+  border-radius: 16px;
   padding: 18px 20px;
-  box-shadow:
-    0 18px 34px rgba(0, 0, 0, 0.52),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(214, 232, 248, 0.08);
   transition: transform 0.25s ease, border-color 0.25s ease;
 }
 
 .plaque:hover {
   transform: translateZ(10px) translateY(-2px);
-  border-color: rgba(255, 255, 255, 0.32);
+  border-color: rgba(186, 214, 242, 0.36);
 }
 
 .plaque-top {
@@ -247,95 +393,56 @@
   flex-wrap: wrap;
 }
 
-.plaque h3 {
-  margin: 0;
-  font-size: 15.5px;
-  font-weight: 650;
-  color: #ffffff;
-}
+.plaque h3 { margin: 0; font-size: 15.5px; font-weight: 650; color: #f4f7fb; }
 
 .metric-tag {
   font-size: 11px;
   font-weight: 600;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #f3f4f6;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(186, 214, 242, 0.10);
+  color: #eaeff6;
+  border: 1px solid rgba(186, 214, 242, 0.22);
   white-space: nowrap;
 }
 
 .metric-tag--bright {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(186, 214, 242, 0.18);
   color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.32);
+  border-color: rgba(214, 232, 248, 0.36);
 }
 
-.plaque p {
-  margin: 0 0 14px;
-  font-size: 13px;
-  line-height: 1.55;
-  color: rgba(226, 228, 234, 0.76);
-}
+.plaque p { margin: 0 0 14px; font-size: 13px; line-height: 1.55; color: #98a6b8; }
 
-/* Monochrome Visualizations */
-.micro-meter {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
+.micro-meter { display: flex; flex-direction: column; gap: 7px; }
+.meter-row { display: grid; grid-template-columns: 86px 1fr; align-items: center; gap: 10px; font-size: 11px; color: #8c9bae; }
+.micro-meter .track { height: 6px; border-radius: 999px; background: rgba(4, 7, 13, 0.65); overflow: hidden; }
+.micro-meter .fill { height: 100%; border-radius: inherit; }
+.micro-meter .fill--muted  { background: rgba(164, 178, 200, 0.32); }
+.micro-meter .fill--chrome { background: linear-gradient(90deg, #3874aa, #b8d6f0); }
 
-.meter-row {
-  display: grid;
-  grid-template-columns: 86px 1fr;
-  align-items: center;
-  gap: 10px;
-  font-size: 11px;
-  color: rgba(226, 228, 234, 0.72);
-}
+.split-bar { display: flex; gap: 4px; height: 24px; border-radius: 8px; overflow: hidden; font-size: 10.5px; font-weight: 700; }
+.split-bar .seg { display: grid; place-items: center; color: #eaeff6; }
+.split-bar .seg-a { width: 50%; background: rgba(186, 214, 242, 0.22); }
+.split-bar .seg-b { width: 25%; background: rgba(114, 178, 224, 0.18); }
+.split-bar .seg-c { width: 25%; background: rgba(186, 214, 242, 0.08); color: #98a6b8; }
 
-.micro-meter .track {
-  height: 6px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.09);
-  overflow: hidden;
-}
-
-.micro-meter .fill {
-  height: 100%;
-  border-radius: inherit;
-}
-
-.micro-meter .fill--muted { background: rgba(255, 255, 255, 0.34); }
-.micro-meter .fill--chrome { background: linear-gradient(90deg, #8b919c, #ffffff); }
-
-.split-bar {
-  display: flex;
-  gap: 4px;
-  height: 24px;
-  border-radius: 8px;
-  overflow: hidden;
-  font-size: 10.5px;
-  font-weight: 700;
-}
-
-.split-bar .seg { display: grid; place-items: center; }
-.split-bar .seg-a { width: 50%; background: rgba(255, 255, 255, 0.24); color: #ffffff; }
-.split-bar .seg-b { width: 25%; background: rgba(255, 255, 255, 0.13); color: #e2e4e9; }
-.split-bar .seg-c { width: 25%; background: rgba(255, 255, 255, 0.06); color: #b8bcc4; }
-
-.galaxy-body {
-  position: relative;
-  transform: translateZ(20px);
-}
+.galaxy-body { position: relative; transform: translateZ(20px); }
 
 @media (max-width: 860px) {
   .atlas-3d-card { padding: 22px 20px 26px; }
   .atlas-3d-card .card-head { flex-direction: column; gap: 14px; }
   .plaque-grid { grid-template-columns: 1fr; }
-  .atlas-3d-stage { margin-bottom: 84px; }
+  .atlas-3d-stage { margin-bottom: 72px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .atlas-3d-card { transform: none !important; transition: none; }
+  .refractive-rim-outer,
+  .atlas-3d-card,
+  .liquid-skirt,
+  .plaque {
+    animation: none !important;
+    transform: none !important;
+    transition: none !important;
+  }
 }

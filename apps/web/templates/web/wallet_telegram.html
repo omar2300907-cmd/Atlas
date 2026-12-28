@@ -3,12 +3,12 @@
 {% block extra_head %}
 <style>
   .chat-stream {
-    height: 360px; overflow-y: auto; background: #F1F5F9; border: 1px solid var(--hairline);
+    height: 360px; overflow-y: auto; background: rgba(5, 8, 15, 0.76); border: 1px solid var(--hairline);
     border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
   }
   .bubble { max-width: 82%; padding: 10px 14px; border-radius: 16px; font-size: 0.87rem; white-space: pre-line; line-height: 1.5; }
-  .bubble.user { align-self: flex-end; background: #0D1117; color: #FFFFFF; border-bottom-right-radius: 4px; }
-  .bubble.bot { align-self: flex-start; background: #FFFFFF; border: 1px solid var(--hairline); color: var(--ink); border-bottom-left-radius: 4px; }
+  .bubble.user { align-self: flex-end; background: linear-gradient(180deg, #e2e8f0 0%, #bac5d4 100%); color: #080d18; font-weight: 500; border-bottom-right-radius: 4px; }
+  .bubble.bot { align-self: flex-start; background: rgba(186, 214, 242, 0.08); border: 1px solid rgba(186, 214, 242, 0.16); color: var(--ink); border-bottom-left-radius: 4px; }
   .bubble-meta { font-size: 0.68rem; color: var(--ink-muted); margin-top: 4px; }
 </style>
 {% endblock %}
@@ -39,7 +39,7 @@
             <span class="metric-tag" id="tg-link-status">Not Linked Yet</span>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-            <input id="tg-username-in" placeholder="@your_telegram_username" style="flex:1;min-width:170px;background:rgba(255,255,255,0.94);color:#0E1116;" />
+            <input id="tg-username-in" placeholder="@your_telegram_username" style="flex:1;min-width:170px;" />
             <button class="dock-btn" style="border:1px solid rgba(255,255,255,0.22);color:#fff;" onclick="TG.saveUsername()">Save Account</button>
             <a id="tg-open-app-btn" href="https://t.me/BotFather" target="_blank" class="dock-btn dock-btn--accent">Setup via @BotFather</a>
           </div>
@@ -55,7 +55,7 @@
               <span class="metric-tag" id="tg-bot-cfg-pill">Bot Token Needed</span>
             </summary>
             <div style="display:flex;gap:6px;margin-top:12px;">
-              <input id="tg-bot-token" type="password" placeholder="Paste @BotFather token (123456:ABC...)" style="flex:1;background:rgba(255,255,255,0.94);color:#0E1116;font-size:0.8rem;" />
+              <input id="tg-bot-token" type="password" placeholder="Paste @BotFather token (123456:ABC...)" style="flex:1;font-size:0.8rem;" />
               <button class="dock-btn dock-btn--accent" onclick="TG.saveBotToken()">Connect Bot</button>
             </div>
             <div style="font-size:0.74rem;color:rgba(226,228,234,0.72);margin-top:8px;line-height:1.5;">

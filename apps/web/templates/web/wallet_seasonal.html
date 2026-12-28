@@ -3,8 +3,10 @@
 {% block extra_head %}
 <style>
   .season-card {
-    background: #FFFFFF; border: 1px solid var(--hairline); border-radius: 18px;
+    background: var(--kpi-bg); backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%);
+    border: 1px solid rgba(186, 214, 242, 0.16); border-top-color: rgba(214, 232, 248, 0.30); border-radius: 18px;
     padding: 20px; box-shadow: var(--shadow-card); display: flex; flex-direction: column; justify-content: space-between;
+    color: var(--ink);
   }
 </style>
 {% endblock %}

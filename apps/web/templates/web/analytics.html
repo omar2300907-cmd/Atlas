@@ -33,7 +33,7 @@
   </div>
 
   <!-- Personalized Next-Country Recommender Strip (Collaborative Filtering + Macro Peers) -->
-  <div id="an-rec-strip" style="display:none;margin:-10px 0 18px;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,0.72);border:1px solid var(--hairline);align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+  <div id="an-rec-strip" style="display:none;margin:-10px 0 18px;padding:10px 14px;border-radius:12px;background:rgba(10,16,28,0.74);backdrop-filter:blur(16px);border:1px solid var(--hairline);align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
     <span id="an-rec-label" style="font-size:0.76rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:var(--ink-muted);">Recommended Next to Explore</span>
     <div id="an-rec-pills" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"></div>
   </div>
@@ -44,7 +44,7 @@
     <section class="atlas-kpi-grid" id="an-kpi-row1" style="margin-bottom:20px;"></section>
 
     <!-- Plain-Language Country Story & Action Card -->
-    <div class="studio-card" id="an-story-card" style="margin-bottom:20px;background:linear-gradient(135deg,#FFFFFF 0%,#F8FAFC 100%);">
+    <div class="studio-card" id="an-story-card" style="margin-bottom:20px;">
       <div class="studio-card-head" style="margin-bottom:10px;">
         <div>
           <h3 class="studio-card-title" id="an-story-title">What Is Happening &amp; What Should Be Done</h3>
@@ -54,13 +54,13 @@
       </div>
       <p id="an-story-para" style="margin:0 0 12px;font-size:0.9rem;line-height:1.65;color:var(--ink);"></p>
       <div class="grid-2" style="gap:12px;">
-        <div style="padding:12px 14px;border-radius:12px;background:#FFFBEB;border:1px solid #FDE68A;">
-          <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#92400E;margin-bottom:4px;">What People Face Today</div>
-          <div id="an-facing-para" style="font-size:0.83rem;line-height:1.58;color:#451A03;"></div>
+        <div style="padding:12px 14px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.32);">
+          <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#fcd34d;margin-bottom:4px;">What People Face Today</div>
+          <div id="an-facing-para" style="font-size:0.83rem;line-height:1.58;color:#eaeff6;"></div>
         </div>
-        <div style="padding:12px 14px;border-radius:12px;background:#ECFDF5;border:1px solid #A7F3D0;">
-          <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#065F46;margin-bottom:4px;">What Should Be Done</div>
-          <div id="an-action-para" style="font-size:0.83rem;line-height:1.58;color:#064E3B;"></div>
+        <div style="padding:12px 14px;border-radius:12px;background:rgba(52,211,153,0.11);border:1px solid rgba(52,211,153,0.30);">
+          <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#6ee7b7;margin-bottom:4px;">What Should Be Done</div>
+          <div id="an-action-para" style="font-size:0.83rem;line-height:1.58;color:#eaeff6;"></div>
         </div>
       </div>
     </div>
@@ -69,7 +69,7 @@
     <div class="grid-4" id="an-kpi-row2" style="margin-bottom:20px;"></div>
 
     <!-- Real-Time GDP Nowcast (MIDAS Proxy) & Multi-Horizon Outlook Card -->
-    <div class="studio-card" id="an-midas-card" style="margin-bottom:22px;background:linear-gradient(135deg,#FFFFFF 0%,#F0F9FF 100%);">
+    <div class="studio-card" id="an-midas-card" style="margin-bottom:22px;">
       <div class="studio-card-head" style="flex-wrap:wrap;gap:10px;">
         <div>
           <div style="font-size:0.7rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--ocean);" id="an-midas-eyebrow">MIDAS HIGH-FREQUENCY NOWCAST · HOURLY TO ANNUAL</div>

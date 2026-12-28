@@ -836,4 +836,58 @@ class SiteWideAssetLoadingTests(TestCase):
             content = (base / rel).read_text(encoding="utf-8")
             self.assertIsNone(emoji_re.search(content), f"Emoji detected in {rel}")
 
+    def test_midnight_steel_mercury_wallpaper_scope_and_local_three(self):
+        """
+        Fixed 3D Smoked Mercury wallpaper must render via local vendored Three.js
+        across all workspace & pricing pages, while strictly excluding Landing (/),
+        3D World Globe (/globe/), and Ask ATLAS AI Studio (/wallet/ask/).
+        """
+        import re
+
+        ver = settings.ATLAS_STATIC_VERSION
+        client = self._authed_client("mercury_wallpaper_tester")
+
+        # 1. Excluded routes: Landing, Globe, Ask ATLAS AI Chat Agent
+        for excluded in ("/", "/globe/", "/wallet/ask/"):
+            resp = client.get(excluded)
+            self.assertEqual(resp.status_code, 200, f"{excluded} did not return 200")
+            html = resp.content.decode("utf-8")
+            self.assertNotIn('id="mercury-bg-viewport"', html, f"{excluded} must omit mercury wallpaper viewport")
+            self.assertNotIn("mercury_wallpaper.js", html, f"{excluded} must omit mercury_wallpaper.js")
+            self.assertNotIn("cdn.jsdelivr.net/npm/three", html, f"{excluded} must not use external Three.js CDN")
+
+        # Landing page must keep its Warm Stone light cyclorama (no data-theme="midnight-steel")
+        landing_html = client.get("/").content.decode("utf-8")
+        self.assertNotIn('data-theme="midnight-steel"', landing_html)
+
+        # 2. Included routes: every remaining workspace & pricing page
+        included_routes = (
+            "/app/",
+            "/analytics/",
+            "/indexes/",
+            "/news/",
+            "/market/",
+            "/wallet/inflation/",
+            "/wallet/telegram/",
+            "/wallet/seasonal/",
+            "/trust/",
+            "/pricing/",
+            "/admin-panel/",
+        )
+        for route in included_routes:
+            resp = client.get(route)
+            self.assertEqual(resp.status_code, 200, f"{route} did not return 200")
+            html = resp.content.decode("utf-8")
+            self.assertIn('data-theme="midnight-steel"', html, f"{route} missing midnight-steel theme")
+            self.assertIn('id="mercury-bg-viewport"', html, f"{route} missing mercury wallpaper viewport")
+            self.assertIn(f"mercury_wallpaper.js?v={ver}", html, f"{route} missing versioned mercury_wallpaper.js")
+            self.assertIn("vendor/three/three.module.js", html, f"{route} must use local vendored Three.js")
+            self.assertNotIn("cdn.jsdelivr.net/npm/three", html, f"{route} must not reference external jsDelivr CDN")
+
+        # 3. Verify static module exists and has zero emojis & shadowMap optimization
+        wp_js = (Path(settings.BASE_DIR) / "apps" / "web" / "static" / "web" / "js" / "mercury_wallpaper.js").read_text(encoding="utf-8")
+        self.assertIn("shadowMap.autoUpdate = false", wp_js)
+        self.assertIsNone(re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]").search(wp_js))
+
+
 
