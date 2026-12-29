@@ -2023,17 +2023,3 @@ class AutonomousPlatformCoreTests(TestCase):
 
 
 
-
-    def test_analytics_midas_proxy_bars_ui_only(self):
-        """Verify MIDAS proxy contribution bars render with correct logical CSS and XSS escaping."""
-        from django.conf import settings as dj_settings
-        base = Path(dj_settings.BASE_DIR)
-        html = (base / "apps" / "web" / "templates" / "web" / "analytics.html").read_text(encoding="utf-8")
-        
-        self.assertIn('id="an-midas-bars-list"', html)
-        self.assertIn('ui_analytics_midas_proxy_bars', html)
-        self.assertIn('ATLAS_CORE.esc(label)', html)
-        self.assertIn('text-align:end', html)
-        self.assertIn('inset-inline-start', html)
-        self.assertIn('data-ar="مساهمة المؤشرات في التوقع الحالي"', html)
-        self.assertIn('this.renderMidasBars(proxies, ar)', html)

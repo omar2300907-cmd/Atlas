@@ -79,18 +79,7 @@
         <span class="pill pill-blue" id="an-midas-pill">MIDAS Live</span>
       </div>
       <div class="grid-4" id="an-midas-grid" style="margin-bottom:12px;"></div>
-      <div id="an-midas-proxies" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;"></div>
-
-      <!-- MIDAS Proxy Contribution Bars (Feature Flag: ui_analytics_midas_proxy_bars) -->
-      <div id="an-midas-bars-wrap" style="display:none;border-top:1px solid var(--hairline);padding-top:16px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-          <span style="font-size:0.72rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--ink-muted);" 
-                data-en="Proxy Contribution to GDP Nowcast" 
-                data-ar="مساهمة المؤشرات في التوقع الحالي">Proxy Contribution to GDP Nowcast</span>
-          <span class="pill pill-neutral" style="font-size:0.68rem;" data-en="Relative Impact" data-ar="التأثير النسبي">Relative Impact</span>
-        </div>
-        <div id="an-midas-bars-list" style="display:flex;flex-direction:column;gap:10px;"></div>
-      </div>
+      <div id="an-midas-proxies" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
     </div>
 
     <!-- Obsidian Starlight Growth & Inflation Chart with Interactive Layer Toggles, Neon Series & Ask AI -->
@@ -368,39 +357,12 @@ const AN = {
       .map((c) => `<option value="${c.iso3}" ${c.iso3 === this.iso ? "selected" : ""}>${c.name} (${c.iso3})</option>`).join("");
     await this.loadCountry(this.iso);
   },
-  renderMidasBars(proxies, ar) {
-    const wrap = document.getElementById("an-midas-bars-wrap");
-    const list = document.getElementById("an-midas-bars-list");
-    if (!wrap || !list) return;
-    if (!ATLAS_CORE.flags.ui_analytics_midas_proxy_bars || !proxies || !proxies.length) {
-      wrap.style.display = "none";
-      return;
-    }
-    wrap.style.display = "block";
-    const maxVal = Math.max(...proxies.map(p => Math.abs(p.contribution || 0)), 0.1);
-    
-    list.innerHTML = proxies.map(p => {
-      const pct = Math.min(100, (Math.abs(p.contribution || 0) / maxVal) * 100);
-      const isPos = (p.contribution || 0) >= 0;
-      const label = ar ? (p.label_ar || p.label) : p.label;
-      return `
-        <div style="display:grid;grid-template-columns:120px 1fr 45px;align-items:center;gap:12px;">
-          <span style="font-size:0.78rem;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${ATLAS_CORE.esc(label)}</span>
-          <div style="height:6px;background:rgba(255,255,255,0.04);border-radius:3px;position:relative;overflow:hidden;">
-            <div style="position:absolute;top:0;bottom:0;${isPos ? 'inset-inline-start:50%' : 'inset-inline-end:50%'};width:${pct/2}%;background:${isPos ? 'var(--ink-muted)' : '#64748b'};border-radius:3px;"></div>
-          </div>
-          <span style="font-size:0.72rem;font-variant-numeric:tabular-nums;color:var(--ink);text-align:end;">${isPos ? '+' : ''}${Number(p.contribution || 0).toFixed(2)}</span>
-        </div>`;
-    }).join("");
-  },
   renderMidas(mh, ar) {
     const grid = document.getElementById("an-midas-grid");
     const proxEl = document.getElementById("an-midas-proxies");
     const pill = document.getElementById("an-midas-pill");
     if (!grid || !mh || !mh.midas_realtime_gdp) return;
     const m = mh.midas_realtime_gdp;
-    const proxies = mh.proxies;
-    this.renderMidasBars(proxies, ar);
     if (pill) {
       const sign = m.hf_adjustment_pp >= 0 ? "+" : "";
       pill.textContent = `${ar ? "تعديل فوري" : "HF Bridge"}: ${sign}${m.hf_adjustment_pp} pp`;
