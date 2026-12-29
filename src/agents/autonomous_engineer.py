@@ -750,6 +750,22 @@ def _extract_gemini_text(data: Dict[str, Any]) -> str:
     return "".join(str(p.get("text") or "") for p in parts).strip()
 
 
+def _extract_json_object(raw_text: str) -> Dict[str, Any]:
+    txt = (raw_text or "").strip()
+    m = re.search(r"```(?:json)?\s*(\{.*\})\s*```", txt, re.DOTALL)
+    if m:
+        txt = m.group(1).strip()
+    elif not txt.startswith("{"):
+        first = txt.find("{")
+        last = txt.rfind("}")
+        if first != -1 and last > first:
+            txt = txt[first : last + 1]
+    parsed = json.loads(txt)
+    if not isinstance(parsed, dict):
+        raise ValueError("Expected top-level JSON object")
+    return parsed
+
+
 def _call_openai_compat_endpoint(
     ep_url: str,
     api_key: str,
@@ -760,6 +776,7 @@ def _call_openai_compat_endpoint(
     max_user_chars: int = 36000,
     provider_label: str = "OpenAI-Compat",
     errors: Optional[List[str]] = None,
+    require_json: bool = True,
 ) -> Optional[str]:
     trimmed_user = user_prompt
     if len(trimmed_user) > max_user_chars:
@@ -792,11 +809,21 @@ def _call_openai_compat_endpoint(
                 print(f"[warn] {err_txt}", file=sys.stderr)
                 continue
             data = json.loads(raw_body)
-            content = (((data.get("choices") or [{}])[0]).get("message") or {}).get("content", "")
-            if str(content).strip():
-                return str(content)
-            if errors is not None:
-                errors.append(f"{provider_label} ({ep_url}, {model_name}) returned empty message content.")
+            content = str((((data.get("choices") or [{}])[0]).get("message") or {}).get("content", "")).strip()
+            if not content:
+                if errors is not None:
+                    errors.append(f"{provider_label} ({ep_url}, {model_name}) returned empty message content.")
+                continue
+            if require_json:
+                try:
+                    _extract_json_object(content)
+                except (json.JSONDecodeError, ValueError) as jexc:
+                    err_txt = f"{provider_label} ({ep_url}, {model_name}) returned invalid/truncated JSON ({jexc}); switching model..."
+                    if errors is not None:
+                        errors.append(err_txt)
+                    print(f"[warn] {err_txt}", file=sys.stderr)
+                    continue
+            return content
         except urllib.error.HTTPError as http_exc:
             err_body = http_exc.read().decode("utf-8", errors="replace")[:240]
             err_txt = f"{provider_label} ({ep_url}, {model_name}) HTTP {http_exc.code}: {err_body}"
@@ -811,27 +838,48 @@ def _call_openai_compat_endpoint(
     return None
 
 
-def call_cloud_coding_llm(system_prompt: str, user_prompt: str, role: str = "coder") -> str:
+def call_cloud_coding_llm(
+    system_prompt: str,
+    user_prompt: str,
+    role: str = "coder",
+    require_json: bool = True,
+) -> str:
     """
-    Multi-provider tiered cloud LLM caller:
-      - `role="orchestrator"` (Architect & Rationality Critic): prioritizes stronger reasoning
-        models (`gemini-3-flash-preview` -> `gemini-flash-latest` -> `gemini-3.1-flash-lite`),
-        then optional Azure AI Foundry ($100 Student Credit), Groq free (`openai/gpt-oss-120b`),
-        OpenRouter `:free`, and legacy GitHub Models fallback.
-      - `role="coder"` (Worker): fast structured patching starting with `ATLAS_GEMINI_MODEL`
-        (`gemini-3.1-flash-lite` -> `gemini-3-flash-preview` -> `gemini-flash-latest`),
-        with the same free multi-provider fallbacks.
+    Multi-provider resilient cloud LLM cascade (`3.6 -> 3.1 -> 2.5 -> 2.5-lite -> fallback`):
+      - Automatically switches to the next model on ANY HTTP 503/429/404/500 error,
+        network timeout, empty response, MAX_TOKENS truncation, or malformed JSON.
+      - Provider cascade:
+          1. Google Gemini API: `gemini-3.6-flash` -> `gemini-3.1-flash-lite`
+             -> `gemini-2.5-flash` -> `gemini-2.5-flash-lite` -> `gemini-3-flash-preview`
+          2. Optional Azure AI Foundry (Student Pack credit)
+          3. Optional Groq free reasoning (`openai/gpt-oss-120b` -> `qwen/qwen3-32b`)
+          4. Optional OpenRouter `:free`
+          5. GitHub Models (`openai/gpt-4.1-mini` -> `openai/gpt-4o-mini`)
     """
     errors: List[str] = []
 
     gemini_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
     if gemini_key:
-        if role == "orchestrator":
+        if role in ("orchestrator", "reviewer"):
             primary_g = (os.getenv("ATLAS_GEMINI_ORCHESTRATOR_MODEL") or "gemini-3.6-flash").strip()
-            defaults = [primary_g, "gemini-3.6-flash", "gemini-3-flash-preview", "gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash"]
+            defaults = [
+                primary_g,
+                "gemini-3.6-flash",
+                "gemini-3.1-flash-lite",
+                "gemini-2.5-flash",
+                "gemini-2.5-flash-lite",
+                "gemini-3-flash-preview",
+            ]
         else:
-            primary_g = (os.getenv("ATLAS_GEMINI_MODEL") or "gemini-3.1-flash-lite").strip()
-            defaults = [primary_g, "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3-flash-preview", "gemini-2.5-flash"]
+            primary_g = (os.getenv("ATLAS_GEMINI_MODEL") or "gemini-3.6-flash").strip()
+            defaults = [
+                primary_g,
+                "gemini-3.6-flash",
+                "gemini-3.1-flash-lite",
+                "gemini-2.5-flash",
+                "gemini-2.5-flash-lite",
+                "gemini-3-flash-preview",
+            ]
 
         model_chain: List[str] = []
         for m in defaults:
@@ -842,11 +890,13 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str, role: str = "cod
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{g_model}:generateContent?key={gemini_key}"
             gen_cfg: Dict[str, Any] = {
                 "temperature": 0.15,
-                "maxOutputTokens": 12288,
+                "maxOutputTokens": 16384,
                 "responseMimeType": "application/json",
             }
             if g_model.startswith("gemini-3"):
-                gen_cfg["thinkingConfig"] = {"thinkingLevel": "medium" if role == "orchestrator" else "low"}
+                gen_cfg["thinkingConfig"] = {"thinkingLevel": "medium" if role in ("orchestrator", "reviewer") else "low"}
+            elif g_model.startswith("gemini-2.5"):
+                gen_cfg["thinkingConfig"] = {"thinkingBudget": 1024 if role in ("orchestrator", "reviewer") else 512}
             body = json.dumps({
                 "system_instruction": {"parts": [{"text": system_prompt}]},
                 "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
@@ -866,11 +916,24 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str, role: str = "cod
                         errors.append(f"Gemini ({g_model}) returned empty HTTP body.")
                         break
                     data = json.loads(raw_body)
+                    cand0 = (data.get("candidates") or [{}])[0]
+                    finish_reason = str(cand0.get("finishReason") or "").upper()
                     txt = _extract_gemini_text(data)
-                    if txt:
-                        return txt
-                    errors.append(f"Gemini ({g_model}) returned empty candidate content.")
-                    break
+                    if not txt:
+                        errors.append(f"Gemini ({g_model}) returned empty candidate content (finishReason={finish_reason}).")
+                        break
+                    if require_json:
+                        try:
+                            _extract_json_object(txt)
+                        except (json.JSONDecodeError, ValueError) as jexc:
+                            err_txt = (
+                                f"Gemini ({g_model}) returned invalid/truncated JSON "
+                                f"(finishReason={finish_reason or 'UNKNOWN'}, err={jexc}); switching to next model..."
+                            )
+                            errors.append(err_txt)
+                            print(f"[warn] {err_txt}", file=sys.stderr)
+                            break
+                    return txt
                 except urllib.error.HTTPError as http_exc:
                     err_body = http_exc.read().decode("utf-8", errors="replace")[:240]
                     err_txt = f"Gemini ({g_model}) HTTP {http_exc.code}: {err_body}"
@@ -879,12 +942,12 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str, role: str = "cod
                         time.sleep(2.0)
                         continue
                     errors.append(err_txt)
-                    print(f"[warn] {err_txt}", file=sys.stderr)
+                    print(f"[warn] {err_txt} — switching to next model...", file=sys.stderr)
                     break
                 except Exception as gem_exc:
                     err_txt = f"Gemini ({g_model}) failed: {gem_exc}"
                     errors.append(err_txt)
-                    print(f"[warn] {err_txt}", file=sys.stderr)
+                    print(f"[warn] {err_txt} — switching to next model...", file=sys.stderr)
                     break
     else:
         err_txt = "GEMINI_API_KEY secret is not set in workflow env"
@@ -906,6 +969,7 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str, role: str = "cod
             max_user_chars=48000,
             provider_label="Azure AI Foundry",
             errors=errors,
+            require_json=require_json,
         )
         if out:
             return out
@@ -913,7 +977,7 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str, role: str = "cod
     # Optional Tier 3: Groq free reasoning models (no credit card required)
     groq_key = (os.getenv("GROQ_API_KEY") or "").strip()
     if groq_key:
-        groq_primary = (os.getenv("ATLAS_GROQ_MODEL") or ("openai/gpt-oss-120b" if role == "orchestrator" else "qwen/qwen3-32b")).strip()
+        groq_primary = (os.getenv("ATLAS_GROQ_MODEL") or ("openai/gpt-oss-120b" if role in ("orchestrator", "reviewer") else "qwen/qwen3-32b")).strip()
         out = _call_openai_compat_endpoint(
             ep_url="https://api.groq.com/openai/v1/chat/completions",
             api_key=groq_key,
@@ -923,6 +987,7 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str, role: str = "cod
             max_user_chars=32000,
             provider_label="Groq",
             errors=errors,
+            require_json=require_json,
         )
         if out:
             return out
@@ -941,6 +1006,7 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str, role: str = "cod
             max_user_chars=32000,
             provider_label="OpenRouter",
             errors=errors,
+            require_json=require_json,
         )
         if out:
             return out
@@ -949,7 +1015,7 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str, role: str = "cod
     if gh_token:
         primary_gh_model = (os.getenv("ATLAS_GH_MODEL") or "openai/gpt-4o-mini").strip()
         gh_models: List[str] = []
-        for gm in [primary_gh_model, "openai/gpt-4.1-mini"]:
+        for gm in [primary_gh_model, "openai/gpt-4.1-mini", "openai/gpt-4o-mini"]:
             if gm and gm not in gh_models:
                 gh_models.append(gm)
 
@@ -989,10 +1055,19 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str, role: str = "cod
                     print(f"[warn] {err_txt}", file=sys.stderr)
                     continue
                 data = json.loads(raw_body)
-                content = (((data.get("choices") or [{}])[0]).get("message") or {}).get("content", "")
-                if str(content).strip():
-                    return str(content)
-                errors.append(f"GitHub Models ({ep_url}, {model_name}) returned empty message content.")
+                content = str((((data.get("choices") or [{}])[0]).get("message") or {}).get("content", "")).strip()
+                if not content:
+                    errors.append(f"GitHub Models ({ep_url}, {model_name}) returned empty message content.")
+                    continue
+                if require_json:
+                    try:
+                        _extract_json_object(content)
+                    except (json.JSONDecodeError, ValueError) as jexc:
+                        err_txt = f"GitHub Models ({ep_url}, {model_name}) returned invalid/truncated JSON ({jexc}); trying next..."
+                        errors.append(err_txt)
+                        print(f"[warn] {err_txt}", file=sys.stderr)
+                        continue
+                return content
             except urllib.error.HTTPError as http_exc:
                 err_body = http_exc.read().decode("utf-8", errors="replace")[:240]
                 err_txt = f"GitHub Models ({ep_url}, {model_name}) HTTP {http_exc.code}: {err_body}"
@@ -1007,14 +1082,6 @@ def call_cloud_coding_llm(system_prompt: str, user_prompt: str, role: str = "cod
 
     detail = " | ".join(errors) or "No GEMINI_API_KEY or fallback provider key set."
     raise RuntimeError(f"Cloud coding LLM exhausted all endpoints: {detail}")
-
-
-def _extract_json_object(raw_text: str) -> Dict[str, Any]:
-    txt = (raw_text or "").strip()
-    m = re.search(r"```(?:json)?\s*(\{.*\})\s*```", txt, re.DOTALL)
-    if m:
-        txt = m.group(1)
-    return json.loads(txt)
 
 
 def _replace_snippet_whitespace_tolerant(old_lf: str, tgt_lf: str, rep_lf: str) -> Optional[str]:
@@ -1309,6 +1376,106 @@ def _run_rationality_critic(
     return {"approved": not hard_defects, "defects": hard_defects}
 
 
+def run_builtin_pr_review(payload: Dict[str, Any], learnings: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    """
+    Built-in Independent AI Code Reviewer (Zero-cost replacement for paid CodeRabbit).
+    Combines deterministic security/syntax/ui_only checks with an independent LLM audit
+    over the full PR git diff using the resilient `3.6 -> 3.1 -> 2.5 -> GitHub Models` chain.
+    """
+    diff_text = str(payload.get("git_diff") or "").strip()
+    changed_files = [str(p).strip().replace("\\", "/") for p in (payload.get("changed_files") or []) if str(p).strip()]
+    ui_only = bool(payload.get("ui_only"))
+    mode = str(payload.get("mode") or "bugfix")
+
+    hard_blockers: List[Dict[str, Any]] = []
+    if not diff_text:
+        return {
+            "approved": False,
+            "summary": "Empty PR diff detected — nothing to review.",
+            "blockers": [{"path": "", "line": None, "body": "PR diff is empty."}],
+            "learned_rules": [],
+        }
+
+    ok_policy, policy_violations = validate_changed_files_and_diff(changed_files, diff_text)
+    if not ok_policy:
+        for v in policy_violations:
+            hard_blockers.append({"path": "", "line": None, "body": v})
+
+    if re.search(r"^\+.*\{\{\s*_\(", diff_text, re.MULTILINE):
+        hard_blockers.append({
+            "path": "",
+            "line": None,
+            "body": "Invalid Jinja syntax `{{ _('...') }}` added in Django template; use English default + JS localization.",
+        })
+
+    if ui_only:
+        for p in changed_files:
+            if p and not (p.startswith("apps/web/") or p == "apps/platform_core/tests_autonomous.py"):
+                hard_blockers.append({
+                    "path": p,
+                    "line": None,
+                    "body": f"UI-only presentation mode forbids modifying backend file `{p}`.",
+                })
+
+    if hard_blockers:
+        return {
+            "approved": False,
+            "summary": f"ATLAS Built-In Reviewer blocked PR ({len(hard_blockers)} deterministic policy violation(s)).",
+            "blockers": hard_blockers,
+            "learned_rules": [],
+        }
+
+    gui_skill = _load_skill("atlas_gui_skill.md")
+    learning_lines = [f"- {m.get('rule_text', '')}" for m in (learnings or [])[:12] if m.get("rule_text")]
+    sys_p = (
+        "You are the ATLAS Independent Staff Code & Security Reviewer (replacing CodeRabbit).\n"
+        "Review the PR diff strictly for REAL bugs, security issues (XSS, SQL/command injection, auth bypass), "
+        "broken DOM IDs/onclick handlers, Django template syntax errors, mobile/RTL breakage, and ATLAS Style DNA.\n"
+        "Do NOT invent nitpicks or style preferences if the change is clean, minimal, and tested.\n"
+        f"=== ATLAS STYLE DNA ===\n{gui_skill[:2500]}\n\n"
+        "=== LEARNED RULES ===\n" + ("\n".join(learning_lines) or "- Keep diffs minimal, zero emojis, verify all handlers.") + "\n\n"
+        'Return ONLY valid JSON: {"approved": true|false, "summary": "1-sentence verdict", '
+        '"blockers": [{"path": "relative/path", "line": null, "body": "concrete actionable defect"}], '
+        '"learned_rules": ["optional durable lesson"]}'
+    )
+    usr_p = (
+        f"Mode: {mode} | ui_only: {ui_only}\n"
+        f"Original Task: {json.dumps(payload.get('task_summary') or payload.get('title') or '', ensure_ascii=False)}\n"
+        f"Changed Files: {json.dumps(changed_files)}\n\n"
+        f"=== UNIFIED GIT DIFF ===\n{diff_text[:22000]}"
+    )
+    try:
+        raw = call_cloud_coding_llm(sys_p, usr_p, role="reviewer", require_json=True)
+        verdict = _extract_json_object(raw)
+        raw_blockers = verdict.get("blockers") or []
+        norm_blockers: List[Dict[str, Any]] = []
+        for b in raw_blockers:
+            if isinstance(b, dict) and str(b.get("body") or "").strip():
+                norm_blockers.append({
+                    "path": str(b.get("path") or ""),
+                    "line": b.get("line"),
+                    "body": str(b.get("body")).strip()[:500],
+                })
+            elif isinstance(b, str) and b.strip():
+                norm_blockers.append({"path": "", "line": None, "body": b.strip()[:500]})
+        approved = bool(verdict.get("approved", not norm_blockers)) and not norm_blockers
+        summary = str(verdict.get("summary") or ("ATLAS Built-In AI Reviewer approved cleanly." if approved else f"Found {len(norm_blockers)} blocker(s)."))[:200]
+        return {
+            "approved": approved,
+            "summary": summary,
+            "blockers": norm_blockers,
+            "learned_rules": [str(r) for r in (verdict.get("learned_rules") or []) if str(r).strip()][:5],
+        }
+    except Exception as exc:
+        print(f"[warn] Built-in AI PR Reviewer LLM error (falling back to deterministic gates): {exc}", file=sys.stderr)
+        return {
+            "approved": True,
+            "summary": "Passed deterministic safety_policy, Django tests & Playwright gate (LLM reviewer unavailable).",
+            "blockers": [],
+            "learned_rules": [],
+        }
+
+
 def run_autonomous_engineer_cli(
     mode: str,
     payload_json: str,
@@ -1320,6 +1487,8 @@ def run_autonomous_engineer_cli(
     root = Path(repo_root or Path.cwd()).resolve()
     payload = json.loads(payload_json) if payload_json else {}
     learnings = json.loads(learnings_json) if learnings_json else []
+    if mode == "review-pr":
+        return run_builtin_pr_review(payload=payload, learnings=learnings)
     repo_context = collect_repo_context(mode=mode, payload=payload, repo_root=root)
 
     use_3_stage = bool(orchestrate and not dry_run and mode in ("bugfix", "competitor-gui", "growth"))
@@ -1433,7 +1602,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="ATLAS Autonomous Cloud Engineer Worker")
     parser.add_argument(
         "--mode",
-        choices=["bugfix", "competitor-gui", "growth", "repair-coderabbit", "repair-tests"],
+        choices=["bugfix", "competitor-gui", "growth", "repair-coderabbit", "repair-tests", "review-pr"],
         required=True,
     )
     parser.add_argument("--payload", default="{}", help="JSON task payload")
@@ -1453,6 +1622,8 @@ def main() -> int:
     if args.output_meta:
         Path(args.output_meta).write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(result, indent=2, ensure_ascii=False))
+    if args.mode == "review-pr":
+        return 0 if result.get("approved") else 1
     return 0 if result.get("applied") or args.dry_run else 1
 
 

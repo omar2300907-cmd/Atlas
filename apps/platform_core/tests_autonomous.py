@@ -1245,7 +1245,7 @@ class AutonomousPlatformCoreTests(TestCase):
         from unittest.mock import MagicMock, patch
         from src.agents.autonomous_engineer import call_cloud_coding_llm
 
-        # 1. With GEMINI_API_KEY + GITHUB_TOKEN, Gemini 3.1-flash-lite is called FIRST (never hitting deprecated azure host)
+        # 1. With GEMINI_API_KEY + GITHUB_TOKEN, Gemini 3.6-flash is called FIRST (3.6 -> 3.1 -> 2.5 cascade, never deprecated azure host)
         fake_gem_resp = MagicMock()
         fake_gem_resp.__enter__.return_value = fake_gem_resp
         fake_gem_resp.read.return_value = json.dumps({
@@ -1264,7 +1264,68 @@ class AutonomousPlatformCoreTests(TestCase):
                 out = call_cloud_coding_llm("sys", "usr")
         self.assertIn('"gem"', out)
         self.assertEqual(len(captured_urls), 1)
-        self.assertIn("gemini-3.1-flash-lite:generateContent", captured_urls[0])
+        self.assertIn("gemini-3.6-flash:generateContent", captured_urls[0])
+
+        # 1b. Strict 3.6 -> 3.1 -> 2.5 cascade on BOTH HTTP 503 AND truncated/malformed JSON
+        import io
+        import urllib.error
+
+        cascade_urls = []
+
+        def _mock_cascade(req, timeout=60):
+            cascade_urls.append(req.full_url)
+            if "gemini-3.6-flash" in req.full_url:
+                raise urllib.error.HTTPError(req.full_url, 503, "UNAVAILABLE", {}, io.BytesIO(b'{"error":{"code":503}}'))
+            if "gemini-3.1-flash-lite" in req.full_url:
+                bad_resp = MagicMock()
+                bad_resp.__enter__.return_value = bad_resp
+                bad_resp.read.return_value = json.dumps({
+                    "candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": '{"summary":"truncated...'}]}}]
+                }).encode("utf-8")
+                return bad_resp
+            ok_resp = MagicMock()
+            ok_resp.__enter__.return_value = ok_resp
+            ok_resp.read.return_value = json.dumps({
+                "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": '{"summary":"recovered_25","edits":[]}'}]}}]
+            }).encode("utf-8")
+            return ok_resp
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "fake_gkey", "GITHUB_TOKEN": "fake_ghtok"}, clear=False):
+            with patch("time.sleep", return_value=None):
+                with patch("urllib.request.urlopen", side_effect=_mock_cascade):
+                    out_casc = call_cloud_coding_llm("sys", "usr", role="coder")
+        self.assertIn("recovered_25", out_casc)
+        self.assertTrue(any("gemini-3.6-flash" in u for u in cascade_urls))
+        self.assertTrue(any("gemini-3.1-flash-lite" in u for u in cascade_urls))
+        self.assertTrue(any("gemini-2.5-flash" in u for u in cascade_urls))
+
+        # 1c. Built-in zero-cost AI PR Reviewer replaces expired CodeRabbit trial cleanly
+        from src.agents.autonomous_engineer import run_autonomous_engineer_cli
+
+        bad_diff = "+++ b/apps/api/routers_macro.py\n+x = 1\n"
+        rev_blocked = run_autonomous_engineer_cli(
+            mode="review-pr",
+            payload_json=json.dumps({
+                "mode": "competitor-gui",
+                "ui_only": True,
+                "changed_files": ["apps/api/routers_macro.py"],
+                "git_diff": bad_diff,
+            }),
+        )
+        self.assertFalse(rev_blocked["approved"])
+        self.assertTrue(rev_blocked["blockers"])
+
+        with patch("src.agents.autonomous_engineer.call_cloud_coding_llm", return_value='{"approved":true,"summary":"Clean UI polish.","blockers":[],"learned_rules":[]}'):
+            rev_ok = run_autonomous_engineer_cli(
+                mode="review-pr",
+                payload_json=json.dumps({
+                    "mode": "competitor-gui",
+                    "ui_only": True,
+                    "changed_files": ["apps/web/templates/web/overview.html"],
+                    "git_diff": "+++ b/apps/web/templates/web/overview.html\n+<div class=\"kpi-card\">ok</div>\n",
+                }),
+            )
+        self.assertTrue(rev_ok["approved"])
 
         # 2. Without GEMINI_API_KEY, GitHub Models adds X-GitHub-Api-Version, trims >16K prompts, & reports missing Gemini clearly if all fail
         fake_gh_resp = MagicMock()
