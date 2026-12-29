@@ -910,7 +910,7 @@ def call_cloud_coding_llm(
             )
             for attempt in range(2):
                 try:
-                    with urllib.request.urlopen(req, timeout=90) as resp:
+                    with urllib.request.urlopen(req, timeout=50) as resp:
                         raw_body = resp.read().decode("utf-8", errors="replace").strip()
                     if not raw_body:
                         errors.append(f"Gemini ({g_model}) returned empty HTTP body.")

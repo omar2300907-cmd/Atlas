@@ -73,12 +73,14 @@ class StaticCachingTests(TestCase):
         self.assertIn(f"i18n_full.js?v={ver}", brief_body)
 
     def test_pricing_template_emits_static_ver(self):
+        import re
+
         ver = settings.ATLAS_STATIC_VERSION
         resp = Client().get("/pricing/")
         self.assertEqual(resp.status_code, 200)
         body = resp.content.decode("utf-8")
         self.assertIn(f"studio.css?v={ver}", body)
-        self.assertNotIn("studio.css?v=9", body)
+        self.assertNotRegex(body, r'studio\.css\?v=9(?=["\'\s>])')
         pricing_tpl = (
             Path(settings.BASE_DIR) / "apps" / "web" / "templates" / "web" / "pricing.html"
         ).read_text(encoding="utf-8")
@@ -410,9 +412,30 @@ class GlobeStaticAssetsTests(TestCase):
                 return str(val).upper()
         return ""
 
-    def test_webp_globe_textures_exist_valid_and_compact(self):
-        from PIL import Image
+    @staticmethod
+    def _inspect_webp(path: Path) -> tuple[str, int]:
+        try:
+            from PIL import Image
 
+            with Image.open(path) as img:
+                return str(img.format or ""), int(img.width)
+        except ModuleNotFoundError:
+            hdr = path.read_bytes()[:32]
+            if len(hdr) < 30 or hdr[:4] != b"RIFF" or hdr[8:12] != b"WEBP":
+                return "UNKNOWN", 0
+            chunk = hdr[12:16]
+            if chunk == b"VP8X":
+                width = 1 + int.from_bytes(hdr[24:27], "little")
+            elif chunk == b"VP8L" and hdr[20] == 0x2F:
+                bits = int.from_bytes(hdr[21:25], "little")
+                width = (bits & 0x3FFF) + 1
+            elif chunk == b"VP8 " and hdr[23:26] == b"\x9d\x01\x2a":
+                width = int.from_bytes(hdr[26:28], "little") & 0x3FFF
+            else:
+                width = 0
+            return "WEBP", width
+
+    def test_webp_globe_textures_exist_valid_and_compact(self):
         globe_dir = Path(settings.BASE_DIR) / "apps" / "web" / "static" / "web" / "img" / "globe"
         originals = (
             "earth-night.jpg",
@@ -436,9 +459,10 @@ class GlobeStaticAssetsTests(TestCase):
         for name in webp_names:
             webp_path = globe_dir / name
             self.assertTrue(webp_path.is_file(), f"WebP texture missing: {webp_path}")
-            with Image.open(webp_path) as img:
-                self.assertEqual(img.format, "WEBP", f"Expected WEBP format for {name}, got {img.format}")
-                self.assertLessEqual(img.width, 2048, f"Expected width <= 2048 for {name}, got {img.width}")
+            fmt, width = self._inspect_webp(webp_path)
+            self.assertEqual(fmt, "WEBP", f"Expected WEBP format for {name}, got {fmt}")
+            self.assertGreater(width, 0, f"Expected positive width for {name}")
+            self.assertLessEqual(width, 2048, f"Expected width <= 2048 for {name}, got {width}")
 
         boot_triplet = ("earth-night.webp", "earth-topology.webp", "night-sky.webp")
         boot_bytes = sum((globe_dir / name).stat().st_size for name in boot_triplet)

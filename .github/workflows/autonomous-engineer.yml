@@ -60,7 +60,7 @@ jobs:
       - name: Install runtime & test dependencies
         run: |
           pip install -q -r requirements-hf.txt
-          pip install -q playwright
+          pip install -q playwright pillow
           playwright install --with-deps chromium
 
       - name: Determine mode, task payload & fetch Agent Self-Learning Memory
