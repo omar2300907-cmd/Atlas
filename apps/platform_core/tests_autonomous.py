@@ -2007,6 +2007,52 @@ class AutonomousPlatformCoreTests(TestCase):
         self.assertNotIn(">Ask AI<", ask_html)
         self.assertIsNone(emoji_rx.search(ask_html), "wallet_ask.html contains emoji")
 
+    def test_core_esc_live_feature_flags_and_authenticated_playwright_gate(self):
+        """Regression for PR #8 (/analytics/ crash): ATLAS_CORE exposes esc() + live feature_flags Proxy, and Hard Gate 3 visits edited authenticated pages."""
+        import yaml
+        from django.conf import settings as dj_settings
+        from django.test import Client
+        from apps.platform_core.models import FeatureFlag
+
+        base = Path(dj_settings.BASE_DIR)
+
+        # 1. Live DB FeatureFlag values flow into window.ATLAS_CONFIG.feature_flags on /analytics/
+        FeatureFlag.objects.update_or_create(
+            key="ui_analytics_midas_proxy_bars",
+            defaults={"is_enabled": False, "description": "test toggle"},
+        )
+        FeatureFlag.objects.update_or_create(
+            key="ui_test_enabled_flag",
+            defaults={"is_enabled": True, "description": "test enabled"},
+        )
+        c = Client()
+        c.post("/api/auth/demo-login", data=json.dumps({"role": "admin"}), content_type="application/json")
+        resp = c.get("/analytics/")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode("utf-8")
+        self.assertIn('"feature_flags"', html)
+        self.assertIn('"ui_analytics_midas_proxy_bars": false', html)
+        self.assertIn('"ui_test_enabled_flag": true', html)
+
+        # 2. core.js defines safe ATLAS_CORE.flags Proxy, flagEnabled(), and esc()
+        core_js = (base / "apps" / "web" / "static" / "web" / "js" / "core.js").read_text(encoding="utf-8")
+        for token in ("flags: SAFE_FLAGS", "flagEnabled(", "esc(value)", "window.ATLAS_CONFIG.feature_flags"):
+            self.assertIn(token, core_js)
+
+        # 3. Hard Gate 3 in autonomous-engineer.yml is valid YAML, logs in as admin, visits edited routes, and has Playwright self-repair
+        wf_path = base / ".github" / "workflows" / "autonomous-engineer.yml"
+        wf_txt = wf_path.read_text(encoding="utf-8")
+        wf_data = yaml.safe_load(wf_txt)
+        self.assertIn("engineer_and_ship", wf_data["jobs"])
+        for token in (
+            "/api/auth/demo-login",
+            "TEMPLATE_ROUTE_MAP",
+            '"apps/web/templates/web/analytics.html": "/analytics/"',
+            "page.on(\"pageerror\"",
+            "[repair-playwright]",
+        ):
+            self.assertIn(token, wf_txt)
+
 
 
 

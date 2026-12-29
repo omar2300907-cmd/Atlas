@@ -81,5 +81,8 @@ Every Chart.js or SVG data visualization across ATLAS (Overview, Country Analyti
   - **PRESERVE 100% of existing functionality:** NEVER remove, rename, or alter existing DOM `id="..."` hooks, `onclick`/`oninput`/`onchange` handlers, JS method names, API endpoint URLs, request payloads, or data bindings.
 - Apply style and UX upgrades **one component at a time** — keep every PR tightly scoped to the requested component without rewriting unrelated sections of the page.
 - NEVER fabricate mock prices, placeholder macro figures, or fake charts. Every UI metric, badge, or visualization MUST bind strictly to existing verified ATLAS REST endpoints (`/api/forecast/multi-horizon/{iso}`, `/api/trust/track-record`, `/api/indexes/live`, `/api/globe/risk-data`, `/api/nowcast/history/{iso}`, etc.).
-- Escape all API-sourced strings rendered via `innerHTML` with an HTML escaper (`esc()`) to prevent XSS.
-- Wrap major autonomous UI additions in a `FeatureFlag` key so Platform Admin can disable any release instantaneously without waiting for redeploy.
+- Escape all API-sourced strings rendered via `innerHTML` using `ATLAS_CORE.esc(str)` (NEVER call bare `esc()` unless defined in that file).
+- Wrap major autonomous UI additions in a `FeatureFlag` check using `ATLAS_CORE.flagEnabled("my_flag_key", true)` (or `ATLAS_CORE.flags.my_flag_key`, backed live by `window.ATLAS_CONFIG.feature_flags`) so Platform Admin can disable any release instantaneously without waiting for redeploy.
+- **Exact `ATLAS_CORE` Public API (NEVER invent nonexistent helpers or JSON keys):**
+  - Available globals on `ATLAS_CORE`: `ATLAS_CORE.lang` (`"en"` or `"ar"`), `ATLAS_CORE.api(path, opts)`, `ATLAS_CORE.esc(val)`, `ATLAS_CORE.flagEnabled(key, true)`, `ATLAS_CORE.flags`, `ATLAS_CORE.toast(msg)`, `ATLAS_CORE.chartDarkTooltip()`, `ATLAS_CORE.chartDarkScale()`, `ATLAS_CORE.explainAnyChart(opts)`, `ATLAS_CORE.aiBtnMarkup(opts)`.
+  - Always inspect the existing template's real API payload keys (for example, `mh.midas_realtime_gdp.proxies_used` with `px.proxy` and `px.gdp_impact_pp`, NEVER guessed keys like `mh.proxies` or `p.contribution`).

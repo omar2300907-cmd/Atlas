@@ -16,12 +16,48 @@
     admin: '<svg class="svg-ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
   };
 
+  const RAW_FLAGS = Object.assign(
+    {},
+    (window.ATLAS_CONFIG && window.ATLAS_CONFIG.feature_flags) || {}
+  );
+  const SAFE_FLAGS = typeof Proxy === "function"
+    ? new Proxy(RAW_FLAGS, {
+        get(target, prop) {
+          if (typeof prop === "symbol" || prop === "toJSON" || prop === "valueOf") {
+            return target[prop];
+          }
+          if (Object.prototype.hasOwnProperty.call(target, prop)) {
+            return Boolean(target[prop]);
+          }
+          return prop === "enforce_subscription_paywalls" ? false : true;
+        },
+      })
+    : RAW_FLAGS;
+
   const CORE = {
     ms: MS,
     lang: localStorage.getItem("atlas_lang") || "en",
     token: localStorage.getItem("atlas_token") || "",
     session: { authenticated: false, user: null, profile: null },
     icons: ICONS,
+    flags: SAFE_FLAGS,
+
+    flagEnabled(key, defaultVal = true) {
+      if (!key) return Boolean(defaultVal);
+      if (Object.prototype.hasOwnProperty.call(RAW_FLAGS, key)) {
+        return Boolean(RAW_FLAGS[key]);
+      }
+      return Boolean(defaultVal);
+    },
+
+    esc(value) {
+      return String(value == null ? "" : value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    },
 
     getVoterId() {
       let vid = localStorage.getItem("atlas_voter_id");

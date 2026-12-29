@@ -24,7 +24,15 @@ from src.nowcasting.inference import get_country_forecast, get_active_calendar_y
 
 def _base_context(active_page: str) -> dict:
     from django.conf import settings as dj_settings
-    ms = get_milestone_summary()
+    from apps.platform_core.models import FeatureFlag
+    ms = dict(get_milestone_summary())
+    try:
+        ms["feature_flags"] = {
+            k: bool(v)
+            for k, v in FeatureFlag.objects.values_list("key", "is_enabled")
+        }
+    except Exception:
+        ms["feature_flags"] = {}
     return {
         "milestone_json": json.dumps(ms),
         "active_milestone": ms["active_milestone"],

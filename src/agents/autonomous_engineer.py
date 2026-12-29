@@ -1430,7 +1430,9 @@ def run_builtin_pr_review(payload: Dict[str, Any], learnings: Optional[List[Dict
     sys_p = (
         "You are the ATLAS Independent Staff Code & Security Reviewer (replacing CodeRabbit).\n"
         "Review the PR diff strictly for REAL bugs, security issues (XSS, SQL/command injection, auth bypass), "
-        "broken DOM IDs/onclick handlers, Django template syntax errors, mobile/RTL breakage, and ATLAS Style DNA.\n"
+        "broken DOM IDs/onclick handlers, undefined JS globals/helpers (only valid ATLAS_CORE helpers are lang, api, esc, "
+        "flagEnabled, flags, toast, chartDarkTooltip, chartDarkScale, explainAnyChart, aiBtnMarkup), mismatched API JSON "
+        "field names (compare against existing code in the diff), Django template syntax errors, mobile/RTL breakage, and ATLAS Style DNA.\n"
         "Do NOT invent nitpicks or style preferences if the change is clean, minimal, and tested.\n"
         f"=== ATLAS STYLE DNA ===\n{gui_skill[:2500]}\n\n"
         "=== LEARNED RULES ===\n" + ("\n".join(learning_lines) or "- Keep diffs minimal, zero emojis, verify all handlers.") + "\n\n"

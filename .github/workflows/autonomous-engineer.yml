@@ -220,31 +220,176 @@ jobs:
           raise SystemExit(1)
           PY
 
-      - name: Hard Gate 3 — Headless Playwright Mobile (375px) & RTL Check
+      - name: Hard Gate 3 — Headless Playwright Auth + Edited-Page + Mobile (375px) Gate (with Max 2 Self-Repair Loops)
         id: pw_gate
         run: |
           python manage.py migrate --noinput
           python manage.py seed_atlas_v2_demo
-          python manage.py runserver 127.0.0.1:8011 --noreload &
-          SRV_PID=$!
-          sleep 4
           python - <<'PY'
+          import json, os, subprocess, sys, time
           from playwright.sync_api import sync_playwright
-          with sync_playwright() as p:
-              browser = p.chromium.launch()
-              page = browser.new_page(viewport={"width": 375, "height": 812})
-              errors = []
-              page.on("pageerror", lambda err: errors.append(str(err)))
-              for path in ("/", "/pricing/"):
-                  resp = page.goto(f"http://127.0.0.1:8011{path}", wait_until="domcontentloaded", timeout=15000)
-                  assert resp and resp.status == 200, f"Unexpected HTTP status on {path}"
-                  overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 8")
-                  assert not overflow, f"Horizontal mobile overflow detected at 375px on {path}"
-              browser.close()
-              assert not errors, f"Console page errors detected: {errors}"
-          print("[Playwright 375px Mobile Gate] PASS")
+
+          TEMPLATE_ROUTE_MAP = {
+              "apps/web/templates/web/analytics.html": "/analytics/",
+              "apps/web/templates/web/overview.html": "/app/",
+              "apps/web/templates/web/admin_panel.html": "/admin-panel/",
+              "apps/web/templates/web/globe.html": "/globe/",
+              "apps/web/templates/web/indexes.html": "/indexes/",
+              "apps/web/templates/web/news.html": "/news/",
+              "apps/web/templates/web/market.html": "/market/",
+              "apps/web/templates/web/trust.html": "/trust/",
+              "apps/web/templates/web/lab.html": "/lab/",
+              "apps/web/templates/web/org_portal.html": "/org/",
+              "apps/web/templates/web/wallet_ask.html": "/wallet/ask/",
+              "apps/web/templates/web/wallet_inflation.html": "/wallet/inflation/",
+              "apps/web/templates/web/wallet_seasonal.html": "/wallet/seasonal/",
+              "apps/web/templates/web/wallet_telegram.html": "/wallet/telegram/",
+          }
+          SHARED_ASSETS = (
+              "apps/web/templates/web/base_app.html",
+              "apps/web/static/web/js/core.js",
+              "apps/web/static/web/css/studio.css",
+              "apps/web/static/web/css/galaxy_card.css",
+              "apps/web/static/web/js/galaxy_card.js",
+              "apps/web/static/web/js/mercury_wallpaper.js",
+          )
+
+          def _edited_auth_routes():
+              changed = [c.strip() for c in subprocess.check_output(["git", "diff", "--name-only", "origin/main"], text=True).splitlines() if c.strip()]
+              routes = []
+              for c in changed:
+                  if c in TEMPLATE_ROUTE_MAP and TEMPLATE_ROUTE_MAP[c] not in routes:
+                      routes.append(TEMPLATE_ROUTE_MAP[c])
+                  elif c in SHARED_ASSETS:
+                      for r in ("/app/", "/analytics/", "/admin-panel/"):
+                          if r not in routes:
+                              routes.append(r)
+              if not routes:
+                  routes.append("/app/")
+              return routes
+
+          def _run_playwright():
+              srv = subprocess.Popen(
+                  [sys.executable, "manage.py", "runserver", "127.0.0.1:8011", "--noreload"],
+                  stdout=subprocess.DEVNULL,
+                  stderr=subprocess.PIPE,
+                  text=True,
+              )
+              time.sleep(4)
+              failures = []
+              try:
+                  auth_routes = _edited_auth_routes()
+                  print(f"[Playwright Gate] Verifying public (/, /pricing/) + authenticated edited routes: {auth_routes}")
+                  with sync_playwright() as p:
+                      browser = p.chromium.launch()
+                      # 1. Public pages at 375px mobile
+                      pub_ctx = browser.new_context(viewport={"width": 375, "height": 812})
+                      pub_page = pub_ctx.new_page()
+                      pub_errors = []
+                      pub_page.on("pageerror", lambda err: pub_errors.append(f"public pageerror: {err}"))
+                      for path in ("/", "/pricing/"):
+                          resp = pub_page.goto(f"http://127.0.0.1:8011{path}", wait_until="domcontentloaded", timeout=20000)
+                          pub_page.wait_for_timeout(600)
+                          if not resp or resp.status != 200:
+                              failures.append(f"Unexpected HTTP status on {path}: {resp.status if resp else None}")
+                          overflow = pub_page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 8")
+                          if overflow:
+                              failures.append(f"Horizontal mobile overflow detected at 375px on {path}")
+                      failures.extend(pub_errors)
+                      pub_ctx.close()
+
+                      # 2. Authenticated Admin session visiting EVERY edited route (desktop + 375px mobile)
+                      auth_ctx = browser.new_context(viewport={"width": 1280, "height": 820})
+                      login_res = auth_ctx.request.post(
+                          "http://127.0.0.1:8011/api/auth/demo-login",
+                          data=json.dumps({"role": "admin"}),
+                          headers={"Content-Type": "application/json"},
+                      )
+                      if login_res.status != 200:
+                          failures.append(f"Demo admin login failed with HTTP {login_res.status}")
+                      else:
+                          login_data = login_res.json()
+                          tok = login_data.get("token") or ""
+                          page = auth_ctx.new_page()
+                          if tok:
+                              page.add_init_script(f"localStorage.setItem('atlas_token', {json.dumps(tok)});")
+                          for route in auth_routes:
+                              route_errs = []
+                              api_500s = []
+                              on_err = lambda err, r=route, buf=route_errs: buf.append(f"{r} pageerror: {err}")
+                              on_resp = lambda res, r=route, buf=api_500s: buf.append(f"{r} API {res.status} on {res.url}") if ("/api/" in res.url and res.status >= 500) else None
+                              page.on("pageerror", on_err)
+                              page.on("response", on_resp)
+                              try:
+                                  page.set_viewport_size({"width": 1280, "height": 820})
+                                  resp = page.goto(f"http://127.0.0.1:8011{route}", wait_until="domcontentloaded", timeout=25000)
+                                  try:
+                                      page.wait_for_load_state("networkidle", timeout=10000)
+                                  except Exception:
+                                      pass
+                                  page.wait_for_timeout(1200)
+                                  if not resp or resp.status != 200:
+                                      failures.append(f"Auth route {route} returned HTTP {resp.status if resp else None}")
+                                  if "/?auth_required" in page.url:
+                                      failures.append(f"Auth route {route} unexpectedly redirected to login ({page.url})")
+                                  page.set_viewport_size({"width": 375, "height": 812})
+                                  page.wait_for_timeout(400)
+                                  overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 8")
+                                  if overflow:
+                                      failures.append(f"Horizontal mobile overflow at 375px on {route}")
+                              finally:
+                                  page.remove_listener("pageerror", on_err)
+                                  page.remove_listener("response", on_resp)
+                              failures.extend(route_errs)
+                              failures.extend(api_500s)
+                      auth_ctx.close()
+                      browser.close()
+              finally:
+                  srv.terminate()
+                  try:
+                      srv.wait(timeout=5)
+                  except Exception:
+                      srv.kill()
+              return failures
+
+          errs = _run_playwright()
+          if not errs:
+              print("[Playwright Auth + Mobile 375px Gate] PASS")
+              raise SystemExit(0)
+
+          print("[Playwright Gate] FAILED:", "\n".join(errs))
+          for attempt in range(2):
+              print(f"[repair-playwright] Attempt {attempt + 1}/2: invoking Autonomous Engineer to fix live browser errors...")
+              base_payload = json.loads(open("/tmp/task_payload.json", encoding="utf-8").read()) if os.path.exists("/tmp/task_payload.json") else {}
+              changed = subprocess.check_output(["git", "diff", "--name-only", "origin/main"], text=True).splitlines()
+              git_diff = subprocess.check_output(["git", "diff", "origin/main"], text=True)[:4500]
+              repair_payload = json.dumps({
+                  "page_path": base_payload.get("page_path", ""),
+                  "title": base_payload.get("title", "Fix live browser runtime error detected by Playwright"),
+                  "description": "Playwright visited the edited page(s) in a real authenticated browser and caught live JS/API/layout errors. Fix the root cause cleanly without breaking tests.",
+                  "changed_files": [c.strip() for c in changed if c.strip()],
+                  "git_diff": git_diff,
+                  "error_output": "\n".join(errs)[:4000],
+              })
+              learnings = open("/tmp/task_learnings.json", encoding="utf-8").read() if os.path.exists("/tmp/task_learnings.json") else "[]"
+              rc = subprocess.call([
+                  sys.executable, "-m", "src.agents.autonomous_engineer",
+                  "--mode", "repair-tests",
+                  "--payload", repair_payload,
+                  "--learnings", learnings,
+                  "--output-meta", "/tmp/engineer_meta.json",
+              ])
+              if rc == 0:
+                  subprocess.check_call([sys.executable, "-m", "src.agents.safety_policy", "--base", "origin/main"])
+                  subprocess.check_call([sys.executable, "manage.py", "test", "apps"])
+                  errs = _run_playwright()
+                  if not errs:
+                      print(f"[Playwright Auth + Mobile 375px Gate] PASS after repair attempt {attempt + 1}!")
+                      raise SystemExit(0)
+                  print(f"[Playwright Gate] Still failing after repair {attempt + 1}:", "\n".join(errs))
+
+          raise SystemExit(1)
           PY
-          kill $SRV_PID || true
 
       - name: Commit, Push & Open Pull Request for Independent AI Code Review
         id: pr
