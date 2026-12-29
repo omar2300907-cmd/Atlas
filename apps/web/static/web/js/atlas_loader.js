@@ -273,7 +273,15 @@
   // Never cover PDF / Print output
   window.addEventListener("beforeprint", () => hide(true));
 
-  // On internal link clicks, ONLY show loader if navigation stalls past 2000ms (2 seconds)
+  function cancelNav() {
+    clearTimers("nav");
+    if (visible && !keepPreview && activeTasks.size === 0 && pageLoaded) {
+      hide(true);
+    }
+  }
+
+  // On internal link clicks, ONLY show loader if navigation was NOT prevented and actually stalls past 2000ms.
+  // Must run in bubble phase (false) so inline onclick guards (e.g. guardLandingNav) run first and set defaultPrevented.
   document.addEventListener(
     "click",
     (e) => {
@@ -282,6 +290,15 @@
       }
       const link = e.target && e.target.closest ? e.target.closest("a[href]") : null;
       if (!link) return;
+
+      // Never arm the full-screen emblem loader for auth-gated landing links when user is not signed in
+      if (link.hasAttribute("data-requires-auth")) {
+        const s = window.ATLAS_CORE && window.ATLAS_CORE.session;
+        if (!s || !s.authenticated || s.needs_onboarding || window._inGoogleOnboard) {
+          cancelNav();
+          return;
+        }
+      }
 
       const rawHref = (link.getAttribute("href") || "").trim();
       if (
@@ -309,13 +326,14 @@
 
       scheduleNavLoader();
     },
-    true
+    false
   );
 
   window.ATLAS_LOADER = {
     show,
     hide,
     navigate,
+    cancelNav,
     beginLongLoad,
     endLongLoad,
   };

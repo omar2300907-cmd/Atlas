@@ -490,6 +490,21 @@
 
       const retBtn = document.getElementById("btn-return-admin");
       if (retBtn) retBtn.style.display = this.session?.admin_preview_active ? "block" : "none";
+
+      // Dynamic sidebar Sign In button: hidden for real signed-in accounts, shown ONLY for Guest Mode or signed-out visitors
+      const isSignedIn = Boolean(this.session?.authenticated && u);
+      const isGuest = Boolean(isSignedIn && (u.is_guest || this.session?.session?.is_guest));
+      const authBtn = document.getElementById("btn-open-auth-modal");
+      const signOutBtn = document.getElementById("btn-sidebar-signout");
+      if (authBtn) {
+        authBtn.style.display = (!isSignedIn || isGuest) ? "inline-flex" : "none";
+        authBtn.textContent = isGuest
+          ? (this.lang === "ar" ? "تسجيل الدخول" : "Sign In")
+          : (this.lang === "ar" ? "تسجيل الدخول / حساب" : "Sign In / Account");
+      }
+      if (signOutBtn) {
+        signOutBtn.style.display = isSignedIn ? "inline-flex" : "none";
+      }
     },
 
     authConfig: null,

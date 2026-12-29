@@ -2138,6 +2138,26 @@ class AutonomousPlatformCoreTests(TestCase):
             self.assertIn(token, landing_html)
         self.assertNotIn("Skip for now", landing_html)
 
+    def test_dynamic_sidebar_signin_and_no_loader_on_guarded_landing_click(self):
+        """Sidebar hides Sign In for real signed-in users (shows for Guests); landing auth-guard clicks never trigger 395-triangle loader."""
+        from django.conf import settings as dj_settings
+
+        base = Path(dj_settings.BASE_DIR)
+        base_html = (base / "apps" / "web" / "templates" / "web" / "base_app.html").read_text(encoding="utf-8")
+        core_js = (base / "apps" / "web" / "static" / "web" / "js" / "core.js").read_text(encoding="utf-8")
+        loader_js = (base / "apps" / "web" / "static" / "web" / "js" / "atlas_loader.js").read_text(encoding="utf-8")
+        landing_html = (base / "apps" / "web" / "templates" / "web" / "landing.html").read_text(encoding="utf-8")
+
+        self.assertIn('id="btn-sidebar-signout"', base_html)
+        self.assertIn("(!isSignedIn || isGuest)", core_js)
+        self.assertIn("btn-open-auth-modal", core_js)
+        self.assertIn("btn-sidebar-signout", core_js)
+
+        self.assertIn("function cancelNav()", loader_js)
+        self.assertIn('link.hasAttribute("data-requires-auth")', loader_js)
+        self.assertIn("scheduleNavLoader();\n    },\n    false", loader_js)
+        self.assertIn("window.ATLAS_LOADER.cancelNav()", landing_html)
+
 
 
 

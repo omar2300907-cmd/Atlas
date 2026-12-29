@@ -1049,6 +1049,9 @@
         return true;
       }
       if (event && typeof event.preventDefault === "function") event.preventDefault();
+      if (window.ATLAS_LOADER && typeof window.ATLAS_LOADER.cancelNav === "function") {
+        window.ATLAS_LOADER.cancelNav();
+      }
       window._postAuthNext = _safeNextUrl(targetUrl);
       const ar = ATLAS_CORE.lang === "ar";
       if (ATLAS_CORE.session && (ATLAS_CORE.session.needs_onboarding || window._inGoogleOnboard)) {
