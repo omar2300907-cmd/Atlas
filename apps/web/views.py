@@ -60,6 +60,9 @@ def require_web_session(view_fn):
                 return redirect("/?expired=idle")
             nxt = quote(request.get_full_path() or "/app/", safe="/?=&")
             return redirect(f"/?auth_required=1&next={nxt}")
+        profile = getattr(user, "atlas_profile", None)
+        if profile and profile.auth_provider == "google_pending":
+            return redirect("/?complete_signup=1")
         return view_fn(request, *args, **kwargs)
     return _wrapped
 

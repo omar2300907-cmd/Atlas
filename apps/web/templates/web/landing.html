@@ -589,32 +589,72 @@
           <button type="button" class="ap-btn-primary" onclick="doRegister()">Create Citizen Account &amp; Verify Email</button>
         </div>
 
-        <!-- Pane 2b: First-Time Google Sign-Up Setup (Fill Important Details & Continue) -->
-        <div id="auth-pane-google-onboard" style="display:none;max-height:440px;overflow-y:auto;padding-inline-end:4px;">
-          <div style="padding:10px 12px;border-radius:10px;background:#ECFDF5;border:1px solid #A7F3D0;margin-bottom:12px;font-size:0.8rem;color:#065F46;">
-            <strong id="go-welcome">Google Account Connected</strong>
-            <div id="go-email-note" style="font-size:0.75rem;margin-top:2px;opacity:0.9;">Finish these quick household details to personalize ATLAS.</div>
+        <!-- Pane 2b: First-Time Google Sign-Up Setup (Step 2 of 2: Complete Profile & Monthly Bills) -->
+        <div id="auth-pane-google-onboard" style="display:none;">
+          <button type="button" class="ap-subview-back" onclick="cancelGoogleOnboard()">&larr; Back / Use Another Account</button>
+          <div style="padding:10px 12px;border-radius:10px;background:#F3F2EE;border:1px solid rgba(35,36,38,0.16);margin-bottom:12px;font-size:0.8rem;color:#232426;">
+            <strong id="go-welcome">Step 2 of 2 — Complete Your Sign-Up</strong>
+            <div id="go-email-note" style="font-size:0.75rem;margin-top:2px;color:#52525B;">Google email verified. Fill in your details and optional monthly bills below to finish creating your account.</div>
           </div>
           <div class="form-group">
             <label class="field-label" for="go-email-input">Verified Google Email</label>
-            <input id="go-email-input" type="email" readonly style="background:#F3F4F6;color:#374151;cursor:default;" />
+            <input id="go-email-input" type="email" readonly style="background:#EAE7DF;color:#374151;cursor:default;" />
           </div>
           <div class="grid-2" style="gap:10px;">
-            <div class="form-group"><label class="field-label">Country</label>
-              <select id="go-iso"><option value="EGY" selected>Egypt (EGY)</option><option value="SAU">Saudi Arabia</option><option value="ARE">UAE</option><option value="JOR">Jordan</option><option value="MAR">Morocco</option><option value="TUR">Turkiye</option><option value="USA">United States</option><option value="GBR">United Kingdom</option></select>
+            <div class="form-group"><label class="field-label" for="go-name">Full Name</label><input id="go-name" placeholder="Your full name" /></div>
+            <div class="form-group"><label class="field-label" for="go-user">Username</label><input id="go-user" placeholder="your_username" /></div>
+            <div class="form-group"><label class="field-label" for="go-iso">Country</label>
+              <select id="go-iso">
+                <option value="EGY" selected>Egypt (EGY)</option>
+                <option value="SAU">Saudi Arabia (SAU)</option>
+                <option value="ARE">United Arab Emirates (ARE)</option>
+                <option value="KWT">Kuwait (KWT)</option>
+                <option value="QAT">Qatar (QAT)</option>
+                <option value="OMN">Oman (OMN)</option>
+                <option value="BHR">Bahrain (BHR)</option>
+                <option value="JOR">Jordan (JOR)</option>
+                <option value="LBN">Lebanon (LBN)</option>
+                <option value="MAR">Morocco (MAR)</option>
+                <option value="TUN">Tunisia (TUN)</option>
+                <option value="DZA">Algeria (DZA)</option>
+                <option value="TUR">Turkiye (TUR)</option>
+                <option value="USA">United States (USA)</option>
+                <option value="GBR">United Kingdom (GBR)</option>
+                <option value="DEU">Germany (DEU)</option>
+                <option value="FRA">France (FRA)</option>
+                <option value="CAN">Canada (CAN)</option>
+                <option value="IND">India (IND)</option>
+              </select>
             </div>
-            <div class="form-group"><label class="field-label">City</label><input id="go-city" value="Cairo" /></div>
-            <div class="form-group"><label class="field-label">Family Size</label><input id="go-fam" type="number" value="4" min="1" max="12" /></div>
-            <div class="form-group"><label class="field-label">Income Range</label>
-              <select id="go-inc"><option value="5000-10000">5,000 – 10,000</option><option value="10000-15000" selected>10,000 – 15,000</option><option value="15000-25000">15,000 – 25,000</option><option value="25000-45000">25,000 – 45,000</option><option value="45000+">45,000+</option></select>
+            <div class="form-group"><label class="field-label" for="go-city">City</label><input id="go-city" value="Cairo" /></div>
+            <div class="form-group"><label class="field-label" for="go-fam">Family Size</label><input id="go-fam" type="number" value="4" min="1" max="15" /></div>
+            <div class="form-group"><label class="field-label" for="go-inc">Income Range</label>
+              <select id="go-inc">
+                <option value="0-5000">Under 5,000</option>
+                <option value="5000-10000">5,000 – 10,000</option>
+                <option value="10000-15000" selected>10,000 – 15,000</option>
+                <option value="15000-25000">15,000 – 25,000</option>
+                <option value="25000-45000">25,000 – 45,000</option>
+                <option value="45000+">45,000+</option>
+              </select>
             </div>
-            <div class="form-group"><label class="field-label">Monthly Rent</label><input id="go-rent" type="number" value="3500" min="0" /></div>
-            <div class="form-group"><label class="field-label">Telegram @handle (Optional)</label><input id="go-tg" placeholder="@username" /></div>
+            <div class="form-group"><label class="field-label" for="go-rent">Monthly Rent</label><input id="go-rent" type="number" value="3500" min="0" /></div>
+            <div class="form-group"><label class="field-label" for="go-savings">Current Savings (Optional)</label><input id="go-savings" type="number" value="0" min="0" placeholder="e.g. 50000" /></div>
           </div>
-          <button type="button" class="ap-btn-primary" onclick="doFinishGoogleOnboard()">Save &amp; Continue to ATLAS</button>
-          <div class="ap-guest-row" style="margin-top:8px;">
-            <button type="button" class="ap-link-action" onclick="window.location.href='/app/'">Skip for now &rarr;</button>
+          <div class="form-group">
+            <label class="field-label" for="go-tg">Telegram @handle (Optional)</label>
+            <input id="go-tg" placeholder="@username" />
           </div>
+          <div style="border-top:1px solid var(--ap-border);padding-top:10px;margin:4px 0 12px;">
+            <label class="field-label">Additional Monthly Bills / Other Options (Optional)</label>
+            <div style="display:flex;gap:6px;margin-bottom:6px;">
+              <input id="go-exp-name" placeholder="e.g. Tuition, Loan, Utilities" style="flex:1;padding:7px 10px;font-size:0.8rem;" onkeydown="if(event.key==='Enter'){event.preventDefault();addOnboardExp('go');}" />
+              <input id="go-exp-amt" type="number" placeholder="1500" min="0" style="width:86px;padding:7px 10px;font-size:0.8rem;" onkeydown="if(event.key==='Enter'){event.preventDefault();addOnboardExp('go');}" />
+              <button type="button" class="ap-btn-secondary" style="width:auto;padding:7px 12px;" onclick="addOnboardExp('go')">+ Add</button>
+            </div>
+            <div id="go-exp-list" style="display:flex;flex-wrap:wrap;gap:5px;"></div>
+          </div>
+          <button type="button" class="ap-btn-primary" id="go-submit-btn" onclick="doFinishGoogleOnboard()">Complete Sign Up &amp; Enter ATLAS</button>
         </div>
 
         <!-- Pane 3: Passwordless Email Code (Opened from Email Code button or after Register) -->
@@ -870,7 +910,7 @@
     }
   </script>
   <script>
-    const onboardExps = { g: [], r: [] };
+    const onboardExps = { g: [], r: [], go: [] };
     function addOnboardExp(prefix) {
       const nm = document.getElementById(prefix + "-exp-name").value.trim();
       const amt = parseFloat(document.getElementById(prefix + "-exp-amt").value || "0");
@@ -885,8 +925,10 @@
       renderOnboardExps(prefix);
     }
     function renderOnboardExps(prefix) {
-      document.getElementById(prefix + "-exp-list").innerHTML = onboardExps[prefix].map((e, i) =>
-        `<span class="pill pill-neutral" style="font-size:0.72rem;cursor:pointer;" onclick="removeOnboardExp('${prefix}', ${i})" title="Remove">${e.name}: ${e.amount} ×</span>`
+      const el = document.getElementById(prefix + "-exp-list");
+      if (!el) return;
+      el.innerHTML = onboardExps[prefix].map((e, i) =>
+        `<span class="pill pill-neutral" style="font-size:0.72rem;cursor:pointer;" onclick="removeOnboardExp('${prefix}', ${i})" title="Remove">${ATLAS_CORE.esc(e.name)}: ${e.amount} ×</span>`
       ).join("");
     }
     function toggleLandingPass(inputId, btn) {
@@ -936,11 +978,46 @@
       if (authCard) authCard.style.display = "flex";
       if (memberPanel) memberPanel.style.display = "none";
       const u = sessionData?.user || {};
+      const p = sessionData?.profile || {};
       const wEl = document.getElementById("go-welcome");
       const eInput = document.getElementById("go-email-input");
-      if (wEl) wEl.textContent = `Welcome, ${u.full_name || u.username || "Citizen"}!`;
+      const nInput = document.getElementById("go-name");
+      const uInput = document.getElementById("go-user");
+      const isoSel = document.getElementById("go-iso");
+      const cityIn = document.getElementById("go-city");
+      const famIn = document.getElementById("go-fam");
+      const incSel = document.getElementById("go-inc");
+      const rentIn = document.getElementById("go-rent");
+      const savIn = document.getElementById("go-savings");
+      const tgIn = document.getElementById("go-tg");
+      if (wEl) wEl.textContent = "Step 2 of 2 — Complete Your Sign-Up";
       if (eInput) eInput.value = u.email || "";
+      if (nInput) nInput.value = u.full_name || "";
+      if (uInput) uInput.value = u.username || "";
+      if (isoSel && p.country_iso3) isoSel.value = p.country_iso3;
+      if (cityIn && p.city) cityIn.value = p.city;
+      if (famIn && p.family_size) famIn.value = p.family_size;
+      if (incSel && p.income_bracket) incSel.value = p.income_bracket;
+      if (rentIn && p.monthly_rent != null) rentIn.value = p.monthly_rent;
+      if (savIn && p.savings_amount != null) savIn.value = p.savings_amount;
+      if (tgIn && p.telegram_username) tgIn.value = p.telegram_username;
+      onboardExps.go = Array.isArray(p.additional_expenses) ? p.additional_expenses.map((x) => ({ name: x.name, amount: x.amount })) : [];
+      renderOnboardExps("go");
       switchAuthTab("google-onboard");
+      const sec = document.getElementById("auth-section");
+      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    async function cancelGoogleOnboard() {
+      window._inGoogleOnboard = false;
+      onboardExps.go = [];
+      renderOnboardExps("go");
+      try {
+        await ATLAS_CORE.api("/auth/logout", { method: "POST" });
+      } catch (e) {}
+      ATLAS_CORE.token = "";
+      localStorage.removeItem("atlas_token");
+      ATLAS_CORE.session = { authenticated: false, user: null, profile: null };
+      switchAuthTab("register");
     }
     function _safeNextUrl(candidate) {
       const c = String(candidate || "").trim();
@@ -968,12 +1045,22 @@
       el.style.display = "block";
     }
     function guardLandingNav(event, targetUrl) {
-      if (ATLAS_CORE.session && ATLAS_CORE.session.authenticated) {
+      if (ATLAS_CORE.session && ATLAS_CORE.session.authenticated && !ATLAS_CORE.session.needs_onboarding && !window._inGoogleOnboard) {
         return true;
       }
       if (event && typeof event.preventDefault === "function") event.preventDefault();
       window._postAuthNext = _safeNextUrl(targetUrl);
       const ar = ATLAS_CORE.lang === "ar";
+      if (ATLAS_CORE.session && (ATLAS_CORE.session.needs_onboarding || window._inGoogleOnboard)) {
+        const msg = ar
+          ? "أكمل بيانات ملفك الشخصي واضغط على إتمام التسجيل للمتابعة إلى أطلس."
+          : "Please complete your profile details and click Complete Sign Up to enter ATLAS.";
+        showLandingNotice(msg, "warn");
+        ATLAS_CORE.toast(msg);
+        const sec = document.getElementById("auth-section");
+        if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+        return false;
+      }
       const msg = ar
         ? "سجّل الدخول أو أنشئ حساباً أو ابدأ معاينة الضيف (٦٠ ثانية) للدخول إلى منصة أطلس."
         : "Please sign in, create an account, or start the 60-second Guest Preview to enter ATLAS.";
@@ -987,20 +1074,34 @@
 
     async function doFinishGoogleOnboard() {
       try {
-        await ATLAS_CORE.api("/auth/profile", {
+        // Auto-capture a typed additional bill even if user forgot to click "+ Add"
+        const pendingNm = (document.getElementById("go-exp-name")?.value || "").trim();
+        const pendingAmt = parseFloat(document.getElementById("go-exp-amt")?.value || "0");
+        if (pendingNm && pendingAmt > 0) addOnboardExp("go");
+
+        const fullName = (document.getElementById("go-name")?.value || "").trim();
+        const username = (document.getElementById("go-user")?.value || "").trim();
+        const updated = await ATLAS_CORE.api("/auth/profile", {
           method: "PATCH",
           body: JSON.stringify({
+            full_name: fullName || undefined,
+            username: username || undefined,
             country_iso3: document.getElementById("go-iso").value,
             city: document.getElementById("go-city").value.trim() || "Cairo",
             family_size: parseInt(document.getElementById("go-fam").value || "4", 10),
             income_bracket: document.getElementById("go-inc").value,
             monthly_rent: parseFloat(document.getElementById("go-rent").value || "3500"),
+            savings_amount: parseFloat(document.getElementById("go-savings")?.value || "0") || 0,
+            additional_expenses: onboardExps.go,
             telegram_username: (document.getElementById("go-tg").value || "").trim(),
             preferred_lang: ATLAS_CORE.lang,
+            complete_onboarding: true,
           }),
         });
+        ATLAS_CORE.session = updated;
         window._inGoogleOnboard = false;
-        ATLAS_CORE.toast("Profile saved! Opening your ATLAS workspace...");
+        const displayName = updated?.user?.full_name || fullName || "Citizen";
+        ATLAS_CORE.toast(`Welcome to ATLAS, ${displayName}! Opening your workspace...`);
         const dest = getPostAuthDest();
         if (window.ATLAS_LOADER) window.ATLAS_LOADER.navigate(dest);
         else window.location.href = dest;
@@ -1077,6 +1178,10 @@
       const enterCta = document.getElementById("land-enter-cta");
       const ar = ATLAS_CORE.lang === "ar";
       if (s && s.authenticated && s.user) {
+        if (s.needs_onboarding) {
+          openGoogleOnboard(s);
+          return;
+        }
         authCard.style.display = "none";
         memberPanel.style.display = "flex";
         if (enterCta) enterCta.textContent = ar ? "افتح مساحة العمل" : "Open Workspace";

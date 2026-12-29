@@ -2053,6 +2053,91 @@ class AutonomousPlatformCoreTests(TestCase):
         ):
             self.assertIn(token, wf_txt)
 
+    def test_google_signup_two_step_onboarding_and_full_options(self):
+        """Google Sign-Up holds user in Step 2 (needs_onboarding=True) until profile + additional bills are saved, without premature Welcome."""
+        from unittest.mock import MagicMock, patch
+        from django.conf import settings as dj_settings
+        from django.test import Client, override_settings
+
+        fake_tok = MagicMock()
+        fake_tok.status_code = 200
+        fake_tok.json.return_value = {
+            "aud": "test-google-client-id",
+            "email_verified": "true",
+            "sub": "google-sub-onboard-999",
+            "email": "omar_new_google@example.com",
+            "given_name": "Omar",
+            "family_name": "Tester",
+        }
+        c = Client()
+        with override_settings(GOOGLE_CLIENT_ID="test-google-client-id"):
+            with patch("apps.api.routers_auth.requests.get", return_value=fake_tok):
+                g_res = c.post(
+                    "/api/auth/google",
+                    data=json.dumps({"credential": "x" * 60}),
+                    content_type="application/json",
+                )
+        self.assertEqual(g_res.status_code, 200)
+        g_data = g_res.json()
+        self.assertTrue(g_data["needs_onboarding"])
+        self.assertTrue(g_data["is_new_user"])
+        self.assertEqual(g_data["user"]["auth_provider"], "google_pending")
+
+        # Cannot jump straight into /app/ until Step 2 onboarding is completed
+        blocked = c.get("/app/")
+        self.assertEqual(blocked.status_code, 302)
+        self.assertIn("complete_signup=1", blocked["Location"])
+
+        # Complete Step 2 with full_name, custom username, savings, and additional monthly bills
+        p_res = c.patch(
+            "/api/auth/profile",
+            data=json.dumps({
+                "full_name": "Omar Hassan",
+                "username": "omar_atlas_custom",
+                "country_iso3": "SAU",
+                "city": "Riyadh",
+                "family_size": 5,
+                "income_bracket": "15000-25000",
+                "monthly_rent": 4200,
+                "savings_amount": 30000,
+                "additional_expenses": [
+                    {"name": "Tuition", "amount": 1800},
+                    {"name": "Internet", "amount": 350},
+                ],
+                "telegram_username": "@omar_tg",
+                "complete_onboarding": True,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(p_res.status_code, 200)
+        p_data = p_res.json()
+        self.assertFalse(p_data["needs_onboarding"])
+        self.assertEqual(p_data["user"]["auth_provider"], "google")
+        self.assertEqual(p_data["user"]["username"], "omar_atlas_custom")
+        self.assertEqual(p_data["user"]["full_name"], "Omar Hassan")
+        self.assertEqual(p_data["profile"]["country_iso3"], "SAU")
+        self.assertEqual(p_data["profile"]["savings_amount"], 30000.0)
+        self.assertEqual(len(p_data["profile"]["additional_expenses"]), 2)
+
+        # Now /app/ loads cleanly
+        ok_app = c.get("/app/")
+        self.assertEqual(ok_app.status_code, 200)
+
+        # Landing HTML includes full Step 2 controls (no premature Welcome, has + Add bills & Back button)
+        landing_html = (Path(dj_settings.BASE_DIR) / "apps" / "web" / "templates" / "web" / "landing.html").read_text(encoding="utf-8")
+        for token in (
+            "Step 2 of 2 — Complete Your Sign-Up",
+            "cancelGoogleOnboard()",
+            'id="go-name"',
+            'id="go-user"',
+            'id="go-savings"',
+            'id="go-exp-name"',
+            "addOnboardExp('go')",
+            "complete_onboarding: true",
+        ):
+            self.assertIn(token, landing_html)
+        self.assertNotIn("Skip for now", landing_html)
+
 
 
 

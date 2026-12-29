@@ -538,8 +538,8 @@
                 localStorage.setItem("atlas_token", this.token);
                 this.session = d;
                 this.renderUserChrome();
-                if (d.is_new_user && typeof this._gsiOnNewUser === "function") {
-                  this.toast(`Welcome ${d.user.full_name}! Finish your quick profile to continue.`);
+                if ((d.needs_onboarding || d.is_new_user) && typeof this._gsiOnNewUser === "function") {
+                  this.toast("Google email verified — complete your profile details below to finish sign-up.");
                   this._gsiOnNewUser(d);
                   return;
                 }
@@ -614,29 +614,72 @@
       }
     },
 
+    _modalGoExps: [],
+    addModalGoExp() {
+      const nmEl = document.getElementById("mgo-exp-name");
+      const amtEl = document.getElementById("mgo-exp-amt");
+      const nm = (nmEl?.value || "").trim();
+      const amt = parseFloat(amtEl?.value || "0");
+      if (!nm || amt <= 0) return;
+      this._modalGoExps.push({ name: nm, amount: amt });
+      if (nmEl) nmEl.value = "";
+      if (amtEl) amtEl.value = "";
+      this.renderModalGoExps();
+    },
+    removeModalGoExp(idx) {
+      this._modalGoExps.splice(idx, 1);
+      this.renderModalGoExps();
+    },
+    renderModalGoExps() {
+      const el = document.getElementById("mgo-exp-list");
+      if (!el) return;
+      el.innerHTML = this._modalGoExps.map((e, i) =>
+        `<span class="pill pill-neutral" style="font-size:0.72rem;cursor:pointer;" onclick="ATLAS_CORE.removeModalGoExp(${i})" title="Remove">${this.esc(e.name)}: ${e.amount} ×</span>`
+      ).join("");
+    },
     openModalGoogleOnboard(sessionData) {
       const u = sessionData?.user || {};
+      const p = sessionData?.profile || {};
       const wEl = document.getElementById("mgo-welcome");
       const eEl = document.getElementById("mgo-email");
-      if (wEl) wEl.textContent = `Welcome, ${u.full_name || u.username || "Citizen"}!`;
+      const nEl = document.getElementById("mgo-name");
+      const uEl = document.getElementById("mgo-user");
+      const savEl = document.getElementById("mgo-savings");
+      const tgEl = document.getElementById("mgo-tg");
+      if (wEl) wEl.textContent = "Step 2 of 2 — Complete Your Sign-Up";
       if (eEl) eEl.value = u.email || "";
+      if (nEl) nEl.value = u.full_name || "";
+      if (uEl) uEl.value = u.username || "";
+      if (savEl && p.savings_amount != null) savEl.value = p.savings_amount;
+      if (tgEl && p.telegram_username) tgEl.value = p.telegram_username;
+      this._modalGoExps = Array.isArray(p.additional_expenses) ? p.additional_expenses.map((x) => ({ name: x.name, amount: x.amount })) : [];
+      this.renderModalGoExps();
       this.switchModalAuth("google-onboard");
     },
 
     async finishModalGoogleOnboard() {
       try {
+        const pendingNm = (document.getElementById("mgo-exp-name")?.value || "").trim();
+        const pendingAmt = parseFloat(document.getElementById("mgo-exp-amt")?.value || "0");
+        if (pendingNm && pendingAmt > 0) this.addModalGoExp();
         await this.api("/auth/profile", {
           method: "PATCH",
           body: JSON.stringify({
+            full_name: (document.getElementById("mgo-name")?.value || "").trim() || undefined,
+            username: (document.getElementById("mgo-user")?.value || "").trim() || undefined,
             country_iso3: document.getElementById("mgo-iso")?.value || "EGY",
             city: (document.getElementById("mgo-city")?.value || "Cairo").trim(),
             family_size: parseInt(document.getElementById("mgo-fam")?.value || "4", 10),
             income_bracket: document.getElementById("mgo-inc")?.value || "10000-15000",
             monthly_rent: parseFloat(document.getElementById("mgo-rent")?.value || "3500"),
+            savings_amount: parseFloat(document.getElementById("mgo-savings")?.value || "0") || 0,
+            additional_expenses: this._modalGoExps,
+            telegram_username: (document.getElementById("mgo-tg")?.value || "").trim(),
             preferred_lang: this.lang,
+            complete_onboarding: true,
           }),
         });
-        this.toast("Profile saved!");
+        this.toast("Welcome to ATLAS! Profile saved.");
         this.closeModal("modal-roles");
         window.location.reload();
       } catch (e) {}

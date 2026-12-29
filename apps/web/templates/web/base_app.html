@@ -229,22 +229,35 @@
 
       <div id="mauth-pane-google-onboard" style="display:none;">
         <div class="atlas-notice-box">
-          <strong id="mgo-welcome">Google Account Connected</strong>
-          <div class="atlas-notice-sub">Complete your quick household details to personalize ATLAS.</div>
+          <strong id="mgo-welcome">Step 2 of 2 — Complete Your Sign-Up</strong>
+          <div class="atlas-notice-sub">Google email verified. Complete your details and optional monthly bills below.</div>
         </div>
         <div class="form-group"><label class="field-label">Verified Google Email</label><input id="mgo-email" type="email" readonly class="input-readonly" /></div>
         <div class="grid-2" style="gap:10px;">
+          <div class="form-group"><label class="field-label">Full Name</label><input id="mgo-name" placeholder="Your full name" /></div>
+          <div class="form-group"><label class="field-label">Username</label><input id="mgo-user" placeholder="your_username" /></div>
           <div class="form-group"><label class="field-label">Country</label>
-            <select id="mgo-iso"><option value="EGY" selected>Egypt (EGY)</option><option value="SAU">Saudi Arabia</option><option value="ARE">UAE</option><option value="JOR">Jordan</option><option value="MAR">Morocco</option><option value="TUR">Turkiye</option><option value="USA">United States</option><option value="GBR">United Kingdom</option></select>
+            <select id="mgo-iso"><option value="EGY" selected>Egypt (EGY)</option><option value="SAU">Saudi Arabia</option><option value="ARE">UAE</option><option value="KWT">Kuwait</option><option value="QAT">Qatar</option><option value="OMN">Oman</option><option value="JOR">Jordan</option><option value="MAR">Morocco</option><option value="TUR">Turkiye</option><option value="USA">United States</option><option value="GBR">United Kingdom</option><option value="DEU">Germany</option></select>
           </div>
           <div class="form-group"><label class="field-label">City</label><input id="mgo-city" value="Cairo" /></div>
-          <div class="form-group"><label class="field-label">Family Size</label><input id="mgo-fam" type="number" value="4" min="1" max="12" /></div>
+          <div class="form-group"><label class="field-label">Family Size</label><input id="mgo-fam" type="number" value="4" min="1" max="15" /></div>
           <div class="form-group"><label class="field-label">Income Range</label>
-            <select id="mgo-inc"><option value="5000-10000">5,000 – 10,000</option><option value="10000-15000" selected>10,000 – 15,000</option><option value="15000-25000">15,000 – 25,000</option><option value="25000-45000">25,000 – 45,000</option><option value="45000+">45,000+</option></select>
+            <select id="mgo-inc"><option value="0-5000">Under 5,000</option><option value="5000-10000">5,000 – 10,000</option><option value="10000-15000" selected>10,000 – 15,000</option><option value="15000-25000">15,000 – 25,000</option><option value="25000-45000">25,000 – 45,000</option><option value="45000+">45,000+</option></select>
           </div>
+          <div class="form-group"><label class="field-label">Monthly Rent</label><input id="mgo-rent" type="number" value="3500" min="0" /></div>
+          <div class="form-group"><label class="field-label">Savings (Optional)</label><input id="mgo-savings" type="number" value="0" min="0" /></div>
         </div>
-        <div class="form-group"><label class="field-label">Monthly Rent</label><input id="mgo-rent" type="number" value="3500" min="0" /></div>
-        <button type="button" class="btn-glass-dark" style="width:100%;" onclick="ATLAS_CORE.finishModalGoogleOnboard()">Save &amp; Continue</button>
+        <div class="form-group"><label class="field-label">Telegram @handle (Optional)</label><input id="mgo-tg" placeholder="@username" /></div>
+        <div style="border-top:1px solid var(--hairline);padding-top:10px;margin:4px 0 12px;">
+          <label class="field-label">Additional Monthly Bills / Other Options (Optional)</label>
+          <div style="display:flex;gap:6px;margin-bottom:6px;">
+            <input id="mgo-exp-name" placeholder="e.g. Tuition, Loan" style="flex:1;padding:7px 10px;font-size:0.8rem;" />
+            <input id="mgo-exp-amt" type="number" placeholder="1500" min="0" style="width:86px;padding:7px 10px;font-size:0.8rem;" />
+            <button type="button" class="btn-glass btn-sm" onclick="ATLAS_CORE.addModalGoExp()">+ Add</button>
+          </div>
+          <div id="mgo-exp-list" style="display:flex;flex-wrap:wrap;gap:5px;"></div>
+        </div>
+        <button type="button" class="btn-glass-dark" style="width:100%;" onclick="ATLAS_CORE.finishModalGoogleOnboard()">Complete Sign Up &amp; Continue</button>
       </div>
     </div>
   </div>

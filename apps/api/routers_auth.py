@@ -230,6 +230,8 @@ class GuestStartSchema(Schema):
 
 
 class ProfilePatchSchema(Schema):
+    full_name: Optional[str] = None
+    username: Optional[str] = None
     preferred_lang: Optional[str] = None
     large_text_mode: Optional[bool] = None
     country_iso3: Optional[str] = None
@@ -245,6 +247,7 @@ class ProfilePatchSchema(Schema):
     telegram_username: Optional[str] = None
     daily_brief_time: Optional[str] = None
     daily_brief_enabled: Optional[bool] = None
+    complete_onboarding: Optional[bool] = None
 
 
 class TelegramConnectSchema(Schema):
@@ -336,6 +339,7 @@ def _serialize_session(user: User, profile: UserProfile, token: Optional[str] = 
 
     return {
         "authenticated": True,
+        "needs_onboarding": profile.auth_provider == "google_pending",
         "token": token,
         "admin_preview_active": _is_admin_preview_session(request) if request is not None else False,
         "session": {
@@ -610,7 +614,7 @@ def google_sign_in(request, payload: GoogleAuthSchema):
                     currency=cur_code,
                     is_guest=False,
                     email_verified=True,
-                    auth_provider="google",
+                    auth_provider="google_pending",
                 )
                 _ensure_household(user, profile)
 
@@ -626,8 +630,10 @@ def google_sign_in(request, payload: GoogleAuthSchema):
         django_login(request, user)
         _stamp_authenticated_session(request, is_guest=False)
 
+    needs_onboarding = bool(created_new or profile.auth_provider == "google_pending")
     payload_out = _serialize_session(user, profile, token=tok.key, request=request)
     payload_out["is_new_user"] = created_new
+    payload_out["needs_onboarding"] = needs_onboarding
     return payload_out
 
 
@@ -768,6 +774,25 @@ def update_profile(request, payload: ProfilePatchSchema):
     user, profile = require_auth(request)
     data = payload.dict(exclude_none=True)
 
+    user_dirty = []
+    if "full_name" in data:
+        parts = str(data["full_name"] or "").strip().split()
+        if parts:
+            user.first_name = parts[0][:150]
+            user.last_name = " ".join(parts[1:])[:150]
+            user_dirty.extend(["first_name", "last_name"])
+    if "username" in data:
+        new_uname = re.sub(r"[^a-zA-Z0-9_.-]", "", str(data["username"] or "").strip())
+        if len(new_uname) < 3:
+            raise HttpError(400, "Username must be at least 3 characters (letters, numbers, _, ., -).")
+        if new_uname.lower() != user.username.lower():
+            if User.objects.filter(username__iexact=new_uname).exclude(id=user.id).exists():
+                raise HttpError(400, "Username is already taken.")
+            user.username = new_uname
+            user_dirty.append("username")
+    if user_dirty:
+        user.save(update_fields=list(dict.fromkeys(user_dirty)))
+
     if "country_iso3" in data:
         iso = data["country_iso3"].upper()
         profile.country_iso3 = iso
@@ -785,6 +810,9 @@ def update_profile(request, payload: ProfilePatchSchema):
             setattr(profile, field, val)
     if "additional_expenses" in data:
         profile.additional_expenses = _clean_additional_expenses(data["additional_expenses"])
+    if data.get("complete_onboarding") or profile.auth_provider == "google_pending":
+        if profile.auth_provider == "google_pending":
+            profile.auth_provider = "google"
     profile.save()
 
     hh = _ensure_household(user, profile)
