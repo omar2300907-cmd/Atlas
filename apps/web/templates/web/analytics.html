@@ -358,6 +358,23 @@ const AN = {
     await this.loadCountry(this.iso);
   },
   renderMidas(mh, ar) {
+    if (mh && mh.midas_realtime_gdp && ATLAS_CORE.flagEnabled("ui_analytics_midas_proxy_bars", true)) {
+      const pxEl = document.getElementById("an-midas-proxies");
+      if (pxEl) {
+        const proxies = mh.midas_realtime_gdp.proxies_used || mh.midas_realtime_gdp.proxies || [];
+        if (proxies.length > 0) {
+          const maxVal = Math.max(...proxies.map(p => Math.abs(p.gdp_impact_pp ?? p.contribution ?? p.weight ?? 0.1)), 0.1);
+          const barsHtml = proxies.map(px => {
+            const name = px.proxy || px.name || px.label || "Signal";
+            const val = Number(px.gdp_impact_pp ?? px.contribution ?? px.weight ?? 0);
+            const absPct = Math.min(100, Math.round((Math.abs(val) / maxVal) * 100));
+            const valStr = (val >= 0 ? "+" : "") + val.toFixed(2) + " pp";
+            return `<div class="midas-proxy-item" style="flex:1 1 200px;min-width:180px;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);display:flex;flex-direction:column;gap:6px;"><div style="display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;"><span style="font-weight:600;color:var(--ink,#f4f4f6);">${ATLAS_CORE.esc(name)}</span><span style="font-family:monospace;font-variant-numeric:tabular-nums;color:var(--ink-muted,#94a3b8);font-size:0.72rem;">${valStr}</span></div><div style="height:4px;width:100%;border-radius:2px;background:rgba(255,255,255,0.08);overflow:hidden;"><div style="height:100%;width:${absPct}%;background:linear-gradient(90deg, rgba(255,255,255,0.3), rgba(255,255,255,0.7));border-radius:2px;transition:width 0.3s ease;"></div></div></div>`;
+          }).join("");
+          pxEl.innerHTML = `<div style="width:100%;display:flex;flex-direction:column;gap:6px;margin-top:6px;"><div style="font-size:0.7rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--ink-muted,#94a3b8);">${ar ? 'مساهمات الإشارات عالية التردد (MIDAS)' : 'MIDAS Signal High-Frequency Contributions'}</div><div style="display:flex;gap:8px;flex-wrap:wrap;">${barsHtml}</div></div>`;
+        }
+      }
+    }
     const grid = document.getElementById("an-midas-grid");
     const proxEl = document.getElementById("an-midas-proxies");
     const pill = document.getElementById("an-midas-pill");
