@@ -2174,3 +2174,11 @@ class AutonomousPlatformCoreTests(TestCase):
 
 
 
+    def test_analytics_template_midas_optional_chaining(self):
+        """Verify analytics.html contains safe optional chaining for mh parameter in renderMidas."""
+        from django.conf import settings as dj_settings
+        from pathlib import Path
+        analytics_path = Path(dj_settings.BASE_DIR) / "apps" / "web" / "templates" / "web" / "analytics.html"
+        content = analytics_path.read_text(encoding="utf-8")
+        self.assertIn("mh?.midas_realtime_gdp?.proxies_used", content)
+        self.assertNotIn("mh.midas_realtime_gdp?.proxies_used", content)

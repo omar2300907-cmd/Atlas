@@ -1090,7 +1090,7 @@ const originalRenderMidas = AN.renderMidas;
 AN.renderMidas = function(mh, ar) {
     originalRenderMidas.apply(this, arguments);
     if (ATLAS_CORE.flagEnabled("ui_analytics_midas_proxy_bars", true)) {
-        const proxies = mh.midas_realtime_gdp?.proxies_used || [];
+        const proxies = mh?.midas_realtime_gdp?.proxies_used || [];
         const container = document.getElementById("an-midas-proxies");
         if (container) {
             container.innerHTML = proxies.map(p => {
