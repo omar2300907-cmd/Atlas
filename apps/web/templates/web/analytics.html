@@ -1086,6 +1086,29 @@ const AN = {
     });
   },
 };
+const originalRenderMidas = AN.renderMidas;
+AN.renderMidas = function(mh, ar) {
+    originalRenderMidas.apply(this, arguments);
+    if (ATLAS_CORE.flagEnabled("ui_analytics_midas_proxy_bars", true)) {
+        const proxies = mh.midas_realtime_gdp?.proxies_used || [];
+        const container = document.getElementById("an-midas-proxies");
+        if (container) {
+            container.innerHTML = proxies.map(p => {
+                const impact = p.gdp_impact_pp || 0;
+                const width = Math.min(Math.abs(impact) * 10, 100);
+                return `
+                    <div style="display:flex; align-items:center; gap:10px; width:100%; margin-bottom:4px;">
+                        <span style="font-size:0.75rem; width:100px; color:var(--ink-muted);">${ATLAS_CORE.esc(p.proxy)}</span>
+                        <div style="flex:1; height:6px; background:rgba(255,255,255,0.06); border-radius:3px; overflow:hidden;">
+                            <div style="width:${width}%; height:100%; background:rgba(255,255,255,0.25);"></div>
+                        </div>
+                        <span style="font-size:0.75rem; width:40px; text-align:right; font-variant-numeric:tabular-nums;">${impact.toFixed(1)}%</span>
+                    </div>
+                `;
+            }).join("");
+        }
+    }
+};
 document.addEventListener("DOMContentLoaded", () => AN.init());
 window.addEventListener("atlas:lang", () => {
   if (!AN._renderedLang || AN._renderedLang === ATLAS_CORE.lang) return;
